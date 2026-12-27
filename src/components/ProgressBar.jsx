@@ -1,13 +1,13 @@
 import { FLAGS } from '../config.js';
-import { flagOf, taskKey } from '../lib/graph.js';
+import { leafTasks } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
 // Done fills up from the left.
 const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));
 
-/** All tasks of the open request, split by flag. */
+/** All tasks of the open network, including those inside other tasks, split by flag. */
 export default function ProgressBar({ graph }) {
-  const tasks = graph.nodes.flatMap((n) => n.tasks.map((t) => flagOf(graph, taskKey(n.id, t.id))));
+  const tasks = leafTasks(graph).map((t) => t.flag);
   const parts = ORDER.map((s) => ({ ...s, count: tasks.filter((flag) => flag === s.id).length }));
   return (
     <section className="progress" aria-label="Progress">

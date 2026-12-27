@@ -101,6 +101,15 @@ textarea { resize: vertical; display: block; }
 .is-refused { stroke: var(--refuse); }
 .wire-remove { position: absolute; z-index: 4; transform: translate(-50%, -50%) scale(var(--unzoom)); height: 32px; padding: 0 12px; white-space: nowrap; background: #e4e4e4; color: var(--ink); font-weight: 600; border-radius: 3px; }
 
+/* Where you are, when inside a task. */
+.crumbs { position: absolute; z-index: 5; top: 10px; left: 10px; max-width: calc(100% - 20px); display: flex; align-items: center; background: var(--pane); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 3px 12px #0005; }
+.crumbs ol { display: flex; overflow-x: auto; list-style: none; padding: 0; white-space: nowrap; }
+.crumbs li { display: flex; align-items: center; }
+.crumbs li:not(:last-child)::after { content: '/'; color: #7d7d7d; }
+.crumbs li > * { padding: 5px 9px; }
+.crumbs li > span { font-weight: 600; padding-right: 13px; }
+.crumbs li > button { color: var(--muted); }
+
 /* Nodes */
 .node { position: absolute; width: 264px; background: var(--node); border-radius: 5px; box-shadow: 0 0 0 1px #1e1e1e, 0 3px 10px #0004; }
 .node.is-selected { box-shadow: 0 0 0 2.5px var(--select), 0 3px 10px #0004; z-index: 2; }
@@ -147,6 +156,11 @@ textarea { resize: vertical; display: block; }
 .cut-reason { margin: 8px 0; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
+/* A task with a network inside. */
+.task-inside { align-self: center; flex: none; width: 26px; height: 26px; margin-right: 6px; display: grid; place-items: center; border-radius: 3px; background: #2a2a2a; color: #f0f0f0; }
+.task-inside .icon { width: 15px; height: 15px; }
+.fold-inside { display: flex; align-items: center; gap: 7px; min-height: 30px; margin: 0 14px 9px 32px; color: var(--muted); }
+.inside-button { width: 100%; margin-top: 8px; }
 /* Initials of an owner. */
 .owner-mark { align-self: center; flex: none; width: 24px; height: 24px; margin-right: 7px; display: grid; place-items: center; border-radius: 50%; background: #1f1f1f; color: #f0f0f0; font-size: 11px; font-weight: 700; line-height: 1; text-decoration: none; user-select: none; }
 a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
@@ -173,6 +187,8 @@ a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
 .node-title, .task-name { position: relative; }
 @media (hover: hover) {
   .port:hover::after { background: #fff; box-shadow: 0 0 0 3px #fff6; }
+  .task-inside:hover { background: #111; }
+  .fold-inside:hover, .crumbs li > button:hover { color: #fff; }
   .add-task:hover { color: #fff; background: var(--raised); }
 }
 .is-wiring, .is-wiring * { cursor: crosshair !important; }
@@ -212,6 +228,8 @@ small { font-size: 14px; color: var(--muted); }
 .segments button { font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .segments button:focus-visible { outline-offset: -2px; }
 .segments .flag-mark { width: 14px; height: 14px; }
+button.is-derived:disabled { opacity: 1; }
+.segments p { grid-column: 1 / -1; padding: 5px 9px; background: var(--pane); color: var(--muted); font-size: 14px; }
 .segments button[aria-pressed='true'] { font-weight: 600; }
 .pane-actions { display: flex; justify-content: space-between; margin-top: 8px; }
 .ready button { width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; background: var(--node); border-radius: 3px; }
@@ -266,6 +284,7 @@ small { font-size: 14px; color: var(--muted); }
   .segments button, .menu button { min-height: 40px; }
   .parameters { border-left: 0; border-top: 1px solid #1f1f1f; }
   input:not([type]), select, textarea { font-size: 16px; min-height: 42px; } /* 16px stops iOS from zooming in */
+  .crumbs li > * { min-height: 42px; display: flex; align-items: center; }
   .add-menu { max-height: calc(100% - 16px); overflow-y: auto; }
   .more .menu { top: 46px; }
 }

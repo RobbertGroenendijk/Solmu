@@ -14,7 +14,7 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph: source, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddTask, onEdit, onMessage }) {
+export default function NetworkView({ ref, graph: source, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddTask, onEnter, onEdit, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -261,6 +261,8 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
   };
 
   const onDoubleClick = (e) => {
+    const row = e.target.closest('.task-row');
+    if (row && !e.target.closest('.flag, a, .task-inside, [data-port]')) { onEnter(row.dataset.key); return; }
     if (e.target.closest('.menu, .scrim, [data-port], .tasks, .add-task')) return;
     if (e.target.closest('[data-node]')) onEdit();
     else if (!e.target.closest('[data-wire], .wire-remove')) openMenu(local(e));
@@ -304,7 +306,7 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
         </svg>
         {graph.nodes.map((n) => (
           <NodeView key={n.id} graph={graph} node={n} x={place(n).x} y={place(n).y} selected={selected}
-            onMeasure={onMeasure} onOpenFlag={openFlag} onAddTask={onAddTask} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onAddTask={onAddTask} onEnter={onEnter} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">

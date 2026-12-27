@@ -6,6 +6,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 - **Nodes** have a name, a department, a description and a list of tasks.
 - **Tasks** show their name. Click one to fold out its description.
+- **Networks inside tasks**: any task can be broken up into a network of its own, from request to done, as many levels deep as you like. Such a task has a network icon, and its flag follows the tasks inside. Work inside waits for whatever the task itself depends on, and is blocked or cut along with it.
 - **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a task's flag to mark it.
   - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
@@ -27,6 +28,8 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 | Show everything / the selected node | `H` / `F` | Toolbar |
 | Auto layout on or off | `L` | Toolbar |
 | Show or hide parameters | `P` | Toolbar |
+| Open the network inside a task | Double-click the task, or select it and press `I` | Its network icon, or fold it out |
+| Up one level | `U` | The bar at the top left |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 
 ## Where the data is

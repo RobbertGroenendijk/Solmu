@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Breadcrumbs from './components/Breadcrumbs.jsx';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
@@ -17,7 +18,9 @@ const focusSoon = (id) => setTimeout(() => {
 }, 30);
 
 export default function App() {
-  const { doc, graph, change, editGraph, undo, redo, open, canUndo, canRedo, saved } = useDocument();
+  const { doc, graphs, path, change, editGraph, undo, redo, open, dive, canUndo, canRedo, saved } = useDocument();
+  const root = graphs[0]; // The request
+  const graph = graphs.at(-1); // The open network: the request itself, or the inside of a task
   const [selected, setSelected] = useState(null);
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
@@ -39,6 +42,20 @@ export default function App() {
   useEffect(() => { if (messageDoc.current !== doc) setMessage((m) => (m?.undo ? null : m)); }, [doc]);
 
   const show = (id) => { open(id); setSelected(null); };
+
+  const enter = useCallback((key) => { dive((p) => [...p, key]); setSelected(null); }, [dive]);
+  /** Leaves for an outer network, with the task you were in selected. */
+  const goUp = (level) => {
+    if (level < 0 || level >= path.length) return;
+    const { nodeId, taskId } = g.splitKey(path[level]);
+    dive((p) => p.slice(0, level));
+    setSelected({ type: 'node', id: nodeId, taskId });
+  };
+  const openNode = (id, taskId, inside) => {
+    if (inside.length) dive((p) => [...p, ...inside]);
+    else network.current.frame([id]);
+    setSelected({ type: 'node', id, taskId });
+  };
 
   const addNode = (department, at, wire) => {
     const node = g.makeNode(department.id, department.name, wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22);
@@ -62,11 +79,18 @@ export default function App() {
   const setFlag = useCallback((nodeId, taskId, flag) => editGraph((x) => g.setFlag(x, nodeId, taskId, flag)), [editGraph]);
 
   const removeNode = (id) => {
-    if (g.find(graph, id).node?.kind !== 'work') { say('Every request keeps its request and done nodes.'); return; }
+    if (g.find(graph, id).node?.kind !== 'work') { say('The request and done nodes always stay.'); return; }
     const name = g.labelOf(graph, id);
     editGraph((x) => g.removeNode(x, id));
     setSelected(null);
     say(`Deleted “${name}”.`, true);
+  };
+
+  const removeTask = (nodeId, taskId) => {
+    const name = g.labelOf(graph, g.taskKey(nodeId, taskId));
+    const inside = g.hasNetwork(g.find(graph, g.taskKey(nodeId, taskId)).task);
+    editGraph((x) => g.removeTask(x, nodeId, taskId));
+    say(`Deleted “${name}”${inside ? ' and the network inside it' : ''}.`, true);
   };
 
   const removeWire = (id) => { editGraph((x) => g.removeWire(x, id)); setSelected(null); };
@@ -80,7 +104,7 @@ export default function App() {
   };
 
   const deleteRequest = () => {
-    const title = g.titleOf(graph);
+    const title = g.titleOf(root);
     change((d) => {
       const rest = d.graphs.filter((x) => x.id !== d.current);
       const graphs = rest.length ? rest : [g.emptyGraph()];
@@ -105,8 +129,8 @@ export default function App() {
 
   const exportFile = () => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' }));
-    link.download = `${g.titleOf(graph).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'request'}.json`;
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(root, null, 2)], { type: 'application/json' }));
+    link.download = `${g.titleOf(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'request'}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
@@ -151,6 +175,8 @@ export default function App() {
     if (key === 'h') network.current.frame();
     if (key === 'f') network.current.frame(selected?.type === 'node' ? [selected.id] : null);
     if (key === 'l') toggleAuto();
+    if (key === 'i' && selected?.taskId) enter(g.taskKey(selected.id, selected.taskId));
+    if (key === 'u') goUp(path.length - 1);
     if (key === 'p') setPane((v) => !v);
   };
   useEffect(() => {
@@ -170,7 +196,7 @@ export default function App() {
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
         <h1>{APP_NAME}</h1>
-        <select className="request-select" aria-label="Request" value={graph.id} onChange={(e) => show(e.target.value)}>
+        <select className="request-select" aria-label="Request" value={root.id} onChange={(e) => show(e.target.value)}>
           {doc.graphs.map((x) => <option key={x.id} value={x.id}>{g.titleOf(x)}</option>)}
         </select>
         <button className="button" onClick={newRequest}><span>New<span className="wide-only"> request</span></span></button>
@@ -201,11 +227,12 @@ export default function App() {
       </div>
 
       <main>
-        <NetworkView key={graph.id} ref={network} graph={graph} selected={selected} onSelect={setSelected}
+        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={(from, to) => editGraph((v) => g.addWire(v, from, to))}
-          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onAddTask={addTask}
+          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onAddTask={addTask} onEnter={enter}
           onEdit={() => setPane(true)} onMessage={say} />
+        <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">
             {message.text}
@@ -214,11 +241,11 @@ export default function App() {
         )}
       </main>
 
-      <ProgressBar key={`progress-${graph.id}`} graph={graph} />
+      <ProgressBar key={`progress-${[root.id, ...path].join(' ')}`} graph={graph} />
 
       {pane && (
-        <Parameters graph={graph} people={peopleIn(doc.graphs)} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode} onNotify={setNotifying}
-          onOpenNode={(id, taskId) => { setSelected({ type: 'node', id, taskId }); network.current.frame([id]); }}
+        <Parameters graph={graph} people={peopleIn(doc.graphs)} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode} onRemoveTask={removeTask} onEnter={enter} onNotify={setNotifying}
+          onOpenNode={openNode}
           onClose={() => setPane(false)} />
       )}
 

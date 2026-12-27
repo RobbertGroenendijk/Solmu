@@ -1,4 +1,4 @@
-import { readIssue } from './jira.js';
+import { readIssue, siteOf } from './jira.js';
 import { readOwner } from './people.js';
 
 // All rules about nodes, tasks and wires live here, as pure functions without React.
@@ -6,7 +6,8 @@ import { readOwner } from './people.js';
 // graph = { id, auto, nodes: [node], wires: [{ id, from, to }] }
 // With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
 // node  = { id, kind: 'request' | 'work' | 'done', name, description, department, owner, cut, x, y, tasks: [task] }
-// task  = { id, name, description, status, jira, owner }
+// task  = { id, name, description, status, jira, owner, network }
+// network is a graph of its own inside the task, or null. See "Networks inside tasks" below.
 // jira is the address of an issue, or null. For owner see people.js.
 //
 // A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done' | 'cut'.
@@ -32,7 +33,7 @@ export function find(graph, key) {
 /** Who a node or task belongs to. A task without an owner belongs to the owner of its node. */
 export const ownerOf = (graph, key) => {
   const { node, task } = find(graph, key);
-  return task?.owner || node.owner;
+  return task?.owner || node.owner || graph.context?.owner || null;
 };
 
 export function labelOf(graph, key) {
@@ -61,13 +62,21 @@ function once(graph, question, answer) {
 /** The status, where work that comes after something cut counts as blocked, however far downstream. */
 export const statusOf = (graph, key) => once(graph, `status ${key}`, () => {
   const { node, task } = find(graph, key);
+  const outside = graph.context;
+  if (outside?.cut) return 'cut';
+  const stopped = () => cutBefore(graph, key).length > 0 || outside?.causes.length > 0;
   if (task) {
-    if (node.cut) return 'cut';
-    if (task.status === 'cut' || task.status === 'done') return task.status;
-    return cutBefore(graph, key).length ? 'blocked' : task.status;
+    if (node.cut || task.status === 'cut') return 'cut';
+    if (hasNetwork(task)) return networkStatus(networkOf(graph, key));
+    if (task.status === 'done') return 'done';
+    return stopped() ? 'blocked' : task.status;
   }
-  // A request exists as soon as it is written, so nothing ever waits on it.
-  if (node.kind === 'request') return 'done';
+  // A request exists as soon as it is written, so nothing waits on it. Inside a task it stands for
+  // everything that has to happen before that task.
+  if (node.kind === 'request') {
+    if (outside?.causes.length) return 'blocked';
+    return outside?.waiting.length ? 'todo' : 'done';
+  }
   // The done node follows everything wired into it.
   if (node.kind === 'done') {
     const sources = graph.wires
@@ -76,27 +85,36 @@ export const statusOf = (graph, key) => once(graph, `status ${key}`, () => {
     return combine(sources.map((s) => (s === 'cut' ? 'blocked' : s)));
   }
   if (node.cut) return 'cut';
-  if (!node.tasks.length) return cutBefore(graph, key).length ? 'blocked' : 'todo';
+  if (!node.tasks.length) return stopped() ? 'blocked' : 'todo';
   // A cut task no longer counts for its node, unless nothing else is left.
   const left = node.tasks.map((t) => statusOf(graph, taskKey(node.id, t.id))).filter((s) => s !== 'cut');
   return left.length ? combine(left) : 'cut';
 });
 
-/** The cut nodes and tasks that something depends on, directly or through other work. */
+/** Names of the cut work that something depends on, directly or through other work. */
 export const cutBefore = (graph, key) => once(graph, `cut ${key}`, () => {
   const { nodeId, taskId } = splitKey(key);
   const found = new Set();
   for (const { from, to } of graph.wires) {
     if (to !== key && !(taskId && to === nodeId)) continue;
     const status = statusOf(graph, from);
-    if (status === 'cut') found.add(find(graph, from).node.cut ? splitKey(from).nodeId : from);
+    if (status === 'cut') found.add(labelOf(graph, find(graph, from).node.cut ? splitKey(from).nodeId : from));
     if (status === 'cut' || status === 'done') continue;
     const { node, task } = find(graph, from);
     const through = task ? [from] : [from, ...node.tasks.map((t) => taskKey(node.id, t.id))];
-    for (const k of through) if (statusOf(graph, k) === 'blocked') cutBefore(graph, k).forEach((c) => found.add(c));
+    for (const k of through) if (statusOf(graph, k) === 'blocked') causesOf(graph, k).forEach((c) => found.add(c));
   }
   return [...found];
 });
+
+/** Cut work before a node or task, or somewhere in the network inside it. */
+function causesOf(graph, key) {
+  const { task } = find(graph, key);
+  if (!task || !hasNetwork(task)) return cutBefore(graph, key);
+  const inside = networkOf(graph, key);
+  const keys = inside.nodes.flatMap((n) => [n.id, ...n.tasks.map((t) => taskKey(n.id, t.id))]);
+  return [...cutBefore(graph, key), ...keys.filter((k) => statusOf(inside, k) === 'blocked').flatMap((k) => causesOf(inside, k))];
+}
 
 const unfinishedBefore = (graph, key) =>
   graph.wires.filter((w) => w.to === key && statusOf(graph, w.from) !== 'done').map((w) => w.from);
@@ -105,19 +123,24 @@ const unfinishedBefore = (graph, key) =>
 export const waitingOn = (graph, key) =>
   (['done', 'cut'].includes(statusOf(graph, key)) ? [] : unfinishedBefore(graph, key).filter((k) => statusOf(graph, k) !== 'cut'));
 
+/** Names of what a node or task still needs. */
+export const needs = (graph, key) => (find(graph, key).node.kind === 'request' && statusOf(graph, key) === 'todo'
+  ? graph.context.waiting : waitingOn(graph, key).map((k) => labelOf(graph, k)));
+
+/** Names of the cut work that blocks a task or node. Empty when it is blocked by hand, or not at all. */
+export const blockedByCut = (graph, key) =>
+  (statusOf(graph, key) === 'blocked' ? [...new Set([...causesOf(graph, key), ...(graph.context?.causes || [])])] : []);
+
 /** For example: “Final sheet” was cut. */
 export function cutReason(graph, key) {
-  const names = blockedByCut(graph, key).map((k) => `“${labelOf(graph, k)}”`);
+  const names = blockedByCut(graph, key).map((name) => `“${name}”`);
   if (!names.length) return null;
   return names.length === 1 ? `${names[0]} was cut` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were cut`;
 }
 
-/** The cut work that blocks a task or node. Empty when it is blocked by hand, or not at all. */
-export const blockedByCut = (graph, key) => (statusOf(graph, key) === 'blocked' ? cutBefore(graph, key) : []);
-
-/** Whether everything in front of a task, and in front of its node, is done. */
+/** Whether everything in front of a task, in front of its node and in front of the task they are inside, is done. */
 export const canStart = (graph, nodeId, taskId) =>
-  !unfinishedBefore(graph, nodeId).length && !unfinishedBefore(graph, taskKey(nodeId, taskId)).length;
+  !graph.context?.waiting.length && !unfinishedBefore(graph, nodeId).length && !unfinishedBefore(graph, taskKey(nodeId, taskId)).length;
 
 /** The flag to show. A node that has not started is ready as soon as one of its tasks is. */
 export function flagOf(graph, key) {
@@ -125,14 +148,77 @@ export function flagOf(graph, key) {
   const { node, task } = find(graph, key);
   if (status !== 'todo' || node.kind !== 'work') return status;
   const ready = task
-    ? canStart(graph, node.id, task.id)
+    ? canStart(graph, node.id, task.id) || (hasNetwork(task) && leafTasks(networkOf(graph, key)).some((t) => t.flag === 'ready'))
     : node.tasks.some((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready');
   return ready ? 'ready' : 'todo';
 }
 
-export const readyTasks = (graph) =>
-  graph.nodes.flatMap((node) =>
-    node.tasks.filter((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready').map((task) => ({ node, task })));
+// ---- Networks inside tasks ----
+//
+// The network inside a task is saved without knowing where it sits. networkOf() gives it to the rest of
+// the app with its surroundings filled in: the request node takes the name, description and owner of the
+// task, and `context` says what happens outside:
+// context = { cut, causes, waiting, owner, site }
+// causes are the names of cut work before the task, waiting the names of unfinished work before it.
+
+/** Whether a task follows the network inside it. An empty network does not count. */
+export const hasNetwork = (task) => Boolean(task?.network?.nodes.some((n) => n.kind === 'work'));
+
+export const networkOf = (graph, key) => once(graph, `inside ${key}`, () => {
+  const { node, task } = find(graph, key);
+  const outside = graph.context;
+  const unfinished = [...unfinishedBefore(graph, key), ...unfinishedBefore(graph, node.id)].filter((k) => statusOf(graph, k) !== 'cut');
+  const stored = task.network || emptyGraph('', task.id);
+  return {
+    ...stored,
+    nodes: stored.nodes.map((n) => (n.kind === 'request' ? { ...n, name: task.name, description: task.description, owner: task.owner } : n)),
+    context: {
+      cut: Boolean(outside?.cut || node.cut || task.status === 'cut'),
+      causes: [...new Set([...cutBefore(graph, key), ...(outside?.causes || [])])],
+      waiting: [...new Set([...unfinished.map((k) => labelOf(graph, k)), ...(outside?.waiting || [])])],
+      owner: ownerOf(graph, key),
+      site: siteOf(graph),
+    },
+  };
+});
+
+function networkStatus(graph) {
+  const left = graph.nodes.filter((n) => n.kind === 'work').map((n) => statusOf(graph, n.id)).filter((s) => s !== 'cut');
+  return left.length ? combine(left) : 'cut';
+}
+
+/** Edits the network at a path of task keys, and passes the change up to the graph that holds it all. */
+export function editInside(graph, path, fn) {
+  if (!path.length) return fn(graph);
+  const [key, ...rest] = path;
+  const before = networkOf(graph, key);
+  const after = editInside(before, rest, fn);
+  if (after === before) return graph;
+  const { context, ...network } = after;
+  const { name, description, owner } = network.nodes.find((n) => n.kind === 'request');
+  const { nodeId, taskId } = splitKey(key);
+  return updateTask(graph, nodeId, taskId, { name, description, owner, network });
+}
+
+/** The graphs from the outside in, along a path of task keys. Stops early when a task is gone. */
+export function graphsAlong(graph, path) {
+  const graphs = [graph];
+  for (const key of path) {
+    if (!find(graphs.at(-1), key).task) break;
+    graphs.push(networkOf(graphs.at(-1), key));
+  }
+  return graphs;
+}
+
+/** The tasks people actually work on: one that holds a network is replaced by the tasks inside it. */
+export const leafTasks = (graph, path = []) =>
+  graph.nodes.flatMap((node) => node.tasks.flatMap((task) => {
+    const key = taskKey(node.id, task.id);
+    const inside = hasNetwork(task) ? leafTasks(networkOf(graph, key), [...path, key]) : [];
+    return inside.length ? inside : [{ path, node, task, flag: flagOf(graph, key) }];
+  }));
+
+export const readyTasks = (graph) => leafTasks(graph).filter((t) => t.flag === 'ready');
 
 // A node's tasks sit between its input and its output. This lets a task in A feed a task in B
 // that feeds another task in A, while real loops are still caught.
@@ -204,7 +290,7 @@ export function removeNode(graph, id) {
 
 const withTasks = (graph, nodeId, fn) => updateNode(graph, nodeId, { tasks: fn(find(graph, nodeId).node.tasks) });
 
-export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo', jira: null, owner: null });
+export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo', jira: null, owner: null, network: null });
 export const addTask = (graph, nodeId, task) => withTasks(graph, nodeId, (ts) => [...ts, task]);
 export const updateTask = (graph, nodeId, taskId, patch) =>
   withTasks(graph, nodeId, (ts) => ts.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
@@ -229,14 +315,14 @@ export const moveTask = (graph, nodeId, taskId, step) =>
     return copy;
   });
 
-export function emptyGraph(name = 'New request') {
+export function emptyGraph(name = 'New request', id = newId()) {
   const base = { description: '', department: null, owner: null, tasks: [], y: 0 };
   return {
-    id: newId(),
+    id,
     auto: true,
     nodes: [
-      { ...base, id: newId(), kind: 'request', name, x: 0 },
-      { ...base, id: newId(), kind: 'done', name: 'Done', x: 800 },
+      { ...base, id: 'request', kind: 'request', name, x: 0 },
+      { ...base, id: 'done', kind: 'done', name: 'Done', x: 800 },
     ],
     wires: [],
   };
@@ -317,6 +403,7 @@ export function readGraph(raw) {
       status: ['ready', 'progress', 'blocked', 'done', 'cut'].includes(t.status) ? t.status : 'todo',
       jira: readIssue(t.jira),
       owner: readOwner(t.owner),
+      network: t.network ? readGraph(t.network) : null,
     })),
   }));
   for (const kind of ['request', 'done']) {

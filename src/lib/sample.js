@@ -2,7 +2,7 @@ import { arrange, readGraph } from './graph.js';
 
 const node = (id, department, name, description, tasks = [], kind = 'work') => ({
   id, kind, department, name, description,
-  tasks: tasks.map(([tid, tname, status, tdesc]) => ({ id: tid, name: tname, status, description: tdesc })),
+  tasks: tasks.map(([tid, tname, status, tdesc, network]) => ({ id: tid, name: tname, status, description: tdesc, network })),
 });
 
 function example(id, nodes, wires) {
@@ -11,8 +11,30 @@ function example(id, nodes, wires) {
   return arrange(readGraph({ id, auto: true, nodes, wires: wires.map(([from, to]) => ({ from, to })) }), sizes);
 }
 
+// The network inside the final sheet, one level down.
+const finalSheet = () => example('final-sheet', [
+  node('request', null, '', '', [], 'request'),
+  node('views', 'concept', 'Line art', 'Every side of the character, in the same pose.', [
+    ['front', 'Front', 'done', 'Arms slightly out, so the sides stay visible.'],
+    ['side', 'Side and back', 'done', 'Line up the heights with the front.'],
+  ]),
+  node('colours', 'concept', 'Colours', 'What everything is made of.', [
+    ['base', 'Base colours', 'progress', 'Two variations next to each other.'],
+    ['materials', 'Material notes', 'todo', 'Cloth, metal and skin, with photos.'],
+  ]),
+  node('face', 'concept', 'Face', 'Close-up for the model and the portrait.', [
+    ['expressions', 'Expressions', 'todo', 'Neutral, happy and angry.'],
+  ]),
+  node('review', 'design', 'Review', 'Check the sheet against the brief.', [
+    ['approve', 'Approve the sheet', 'todo', 'With the art director.'],
+  ]),
+  node('done', null, 'Done', 'The sheet is ready to model from.', [], 'done'),
+], [
+  ['request', 'views'], ['views/front', 'colours'], ['views/front', 'face'], ['colours', 'review'], ['face', 'review'], ['review', 'done'],
+]);
+
 // Four departments can work side by side once the concept and the controls are there.
-const characterModel = () => example('example-character', [
+const characterModel = () => example('example-character-2', [
   node('request', null, 'Make a character model', 'A playable character, from first sketch to working in the game.', [], 'request'),
   node('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', [
     ['role', 'Role and abilities', 'done', 'What the player can do with this character.'],
@@ -20,7 +42,7 @@ const characterModel = () => example('example-character', [
   ]),
   node('concept', 'concept', 'Character concept', 'Final look, ready to model from.', [
     ['shape', 'Silhouette sketches', 'done', 'A few options, pick one together.'],
-    ['sheet', 'Final sheet', 'progress', 'Front, side and back, with material notes.'],
+    ['sheet', 'Final sheet', 'todo', 'Front, side and back, with material notes.', finalSheet()],
   ]),
   node('controls', 'code', 'Character controls', 'Move a stand-in through a test level.', [
     ['move', 'Walk and run', 'done', 'Speeds from the brief.'],

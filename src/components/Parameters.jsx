@@ -40,7 +40,7 @@ function CutReason({ graph, id }) {
   return <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the dependency.</p>;
 }
 
-function TaskFields({ graph, node, task, index, focused, edit, people }) {
+function TaskFields({ graph, node, task, index, focused, edit, people, onRemove, onEnter }) {
   const ref = useRef(null);
   const set = (patch, group) => edit((x) => g.updateTask(x, node.id, task.id, patch), group && `${task.id}:${group}`);
   useEffect(() => { if (focused) ref.current.scrollIntoView({ block: 'nearest' }); }, [focused]);
@@ -51,7 +51,7 @@ function TaskFields({ graph, node, task, index, focused, edit, people }) {
           onChange={(e) => set({ name: e.target.value }, 'name')} />
         <button className="icon-button" aria-label="Move task up" disabled={index === 0} onClick={() => edit((x) => g.moveTask(x, node.id, task.id, -1))}><Icon name="up" /></button>
         <button className="icon-button" aria-label="Move task down" disabled={index === node.tasks.length - 1} onClick={() => edit((x) => g.moveTask(x, node.id, task.id, 1))}><Icon name="down" /></button>
-        <button className="icon-button" aria-label="Delete task" onClick={() => edit((x) => g.removeTask(x, node.id, task.id))}><Icon name="trash" /></button>
+        <button className="icon-button" aria-label="Delete task" onClick={() => onRemove(node.id, task.id)}><Icon name="trash" /></button>
       </div>
       <textarea rows={2} value={task.description} placeholder="Task description" aria-label="Task description"
         onChange={(e) => set({ description: e.target.value }, 'description')} />
@@ -59,8 +59,9 @@ function TaskFields({ graph, node, task, index, focused, edit, people }) {
         <FlagChoices graph={graph} nodeId={node.id} taskId={task.id} onPick={(flag) => edit((x) => g.setFlag(x, node.id, task.id, flag))} />
       </div>
       <CutReason graph={graph} id={g.taskKey(node.id, task.id)} />
-      <OwnerField id={`owner-${task.id}`} owner={task.owner} fallback={node.owner} people={people} onChange={(owner) => set({ owner })} />
+      <OwnerField id={`owner-${task.id}`} owner={task.owner} fallback={node.owner || graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />
       <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
+      <button className="button inside-button" onClick={() => onEnter(g.taskKey(node.id, task.id))}><Icon name="network" />{g.hasNetwork(task) ? 'Open network' : 'Break up into a network'}</button>
       <DependsOn graph={graph} id={g.taskKey(node.id, task.id)} edit={edit} />
     </li>
   );
@@ -69,22 +70,22 @@ function TaskFields({ graph, node, task, index, focused, edit, people }) {
 function Overview({ graph, onOpenNode }) {
   const ready = g.readyTasks(graph);
   if (graph.nodes.length === 2) {
-    return <p className="hint">Add a node for each department that works on this request. Then pull wires between the round ports to show what depends on what.</p>;
+    return <p className="hint">Add a node for each department that works on this {graph.context ? 'task' : 'request'}. Then pull wires between the round ports to show what depends on what.</p>;
   }
   return (
     <>
       <h3 className="first">Awaiting</h3>
       {!ready.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
-        {ready.map(({ node, task }) => (
-          <li key={task.id}><button onClick={() => onOpenNode(node.id, task.id)}>{task.name || 'Untitled task'}<small>{node.name}</small></button></li>
+        {ready.map(({ path, node, task }) => (
+          <li key={[...path, task.id].join(' ')}><button onClick={() => onOpenNode(node.id, task.id, path)}>{task.name || 'Untitled task'}<small>{[...g.graphsAlong(graph, path).slice(1).map(g.titleOf), node.name].join(' / ')}</small></button></li>
         ))}
       </ul>
     </>
   );
 }
 
-export default function Parameters({ graph, people, selected, edit, onAddTask, onRemoveNode, onNotify, onOpenNode, onClose }) {
+export default function Parameters({ graph, people, selected, edit, onAddTask, onRemoveNode, onRemoveTask, onEnter, onNotify, onOpenNode, onClose }) {
   const node = selected?.type === 'node' && graph.nodes.find((n) => n.id === selected.id);
   const set = (patch, group) => edit((x) => g.updateNode(x, node.id, patch), group && `${node.id}:${group}`);
   return (
@@ -128,7 +129,7 @@ export default function Parameters({ graph, people, selected, edit, onAddTask, o
                 <h3>Tasks</h3>
                 <ul className="task-list">
                   {node.tasks.map((t, i) => (
-                    <TaskFields key={t.id} graph={graph} node={node} task={t} index={i} focused={selected.taskId === t.id} edit={edit} people={people} />
+                    <TaskFields key={t.id} graph={graph} node={node} task={t} index={i} focused={selected.taskId === t.id} edit={edit} people={people} onRemove={onRemoveTask} onEnter={onEnter} />
                   ))}
                 </ul>
                 <div className="pane-actions">

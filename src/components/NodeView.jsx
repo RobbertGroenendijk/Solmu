@@ -1,10 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
 import { issueKey } from '../lib/jira.js';
-import { cutReason, flagOf, labelOf, ownerOf, taskKey, waitingOn } from '../lib/graph.js';
+import { cutReason, flagOf, hasNetwork, labelOf, ownerOf, taskKey, needs, waitingOn } from '../lib/graph.js';
 import { OwnerMark } from './Owner.jsx';
 import { displayName } from '../lib/people.js';
-import { FlagMark } from './Icons.jsx';
+import { FlagMark, Icon } from './Icons.jsx';
 
 function Port({ id, side, label }) {
   return (
@@ -13,12 +13,13 @@ function Port({ id, side, label }) {
   );
 }
 
-function TaskRow({ graph, node, task, selected, onOpenFlag }) {
+function TaskRow({ graph, node, task, selected, onOpenFlag, onEnter }) {
   const [open, setOpen] = useState(false);
   const key = taskKey(node.id, task.id);
   const waiting = waitingOn(graph, key);
   const reason = cutReason(graph, key);
   const owner = ownerOf(graph, key);
+  const inside = hasNetwork(task);
   const flag = flagOf(graph, key);
   const name = task.name || 'Untitled task';
   return (
@@ -29,6 +30,9 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
         </button>
+        {inside && (
+          <button className="task-inside" title="Open the network inside (I)" aria-label={`Open the network inside ${name}`} onClick={() => onEnter(key)}><Icon name="network" /></button>
+        )}
         <OwnerMark owner={task.owner} />
         {task.jira && (
           <a className="task-jira" href={task.jira} target="_blank" rel="noreferrer" draggable={false} title="Open in Jira">{issueKey(task.jira)}</a>
@@ -46,13 +50,14 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           {reason && <p className="stopped">Blocked: {reason}</p>}
           {waiting.length > 0 && <p className="waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
+          <button className="fold-inside" onClick={() => onEnter(key)}><Icon name="network" />{inside ? 'Open network' : 'Break up into a network'}</button>
         </div>
       </div>
     </li>
   );
 }
 
-function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTask }) {
+function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTask, onEnter }) {
   const ref = useRef(null);
 
   // Wires need to know where every port is. Measure after each render and while a task folds.
@@ -78,7 +83,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
 
   const department = node.kind === 'work' ? departmentOf(node.department) : null;
   const status = flagOf(graph, node.id);
-  const waiting = waitingOn(graph, node.id);
+  const waiting = needs(graph, node.id);
   const reason = cutReason(graph, node.id);
   const name = node.name || 'Untitled';
   const nodeSelected = selected?.type === 'node' && selected.id === node.id;
@@ -102,13 +107,13 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
       </header>
       {node.description && <p className="node-text">{node.description}</p>}
       {reason && <p className="node-text stopped">Blocked: {reason}</p>}
-      {node.kind === 'work' && waiting.length > 0 && (
-        <p className="node-text waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>
+      {node.kind !== 'done' && waiting.length > 0 && (
+        <p className="node-text waiting">Needs {waiting.join(', ')}</p>
       )}
       {node.tasks.length > 0 && (
         <ul className="tasks">
           {node.tasks.map((task) => (
-            <TaskRow key={task.id} graph={graph} node={node} task={task} onOpenFlag={onOpenFlag}
+            <TaskRow key={task.id} graph={graph} node={node} task={task} onOpenFlag={onOpenFlag} onEnter={onEnter}
               selected={nodeSelected && selected.taskId === task.id} />
           ))}
         </ul>

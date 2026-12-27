@@ -20,7 +20,7 @@ test('everything downstream of a cut task is blocked, the rest is not', () => {
   assert.equal(flags(graph, 'a/1', 'a/2', 'a'), 'cut ready ready');
   assert.equal(flags(graph, 'b/1', 'b/2', 'b'), 'blocked ready blocked');
   assert.equal(flags(graph, 'c/1', 'c/2', 'c', 'd'), 'blocked blocked blocked blocked');
-  assert.deepEqual(g.blockedByCut(graph, 'c/1'), ['a/1']);
+  assert.deepEqual(g.blockedByCut(graph, 'c/1'), ['a1']);
   assert.deepEqual(g.waitingOn(graph, 'b/1'), []);
   assert.equal(g.cutReason(mark(graph, 'b/2', 'cut'), 'c/1'), '“a1” was cut');
   const both = mark(g.addWire(graph, 'a/2', 'b/2'), 'a/2', 'cut');

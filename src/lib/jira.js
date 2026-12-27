@@ -22,6 +22,7 @@ export function readIssue(text, site = null) {
 
 /** The Jira site this request already links to, so that a key alone is enough for the next task. */
 export function siteOf(graph) {
-  const linked = graph.nodes.flatMap((n) => n.tasks).find((t) => t.jira);
-  return linked ? linked.jira.slice(0, linked.jira.lastIndexOf('/browse/')) : null;
+  const linked = (nodes) => nodes.flatMap((n) => n.tasks).map((t) => t.jira || (t.network && linked(t.network.nodes))).find(Boolean);
+  const issue = linked(graph.nodes);
+  return issue ? issue.slice(0, issue.lastIndexOf('/browse/')) : graph.context?.site || null;
 }
