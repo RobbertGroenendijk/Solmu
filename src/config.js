@@ -19,10 +19,11 @@ export const DEPARTMENTS = [
 export const departmentOf = (id) =>
   DEPARTMENTS.find((d) => d.id === id) || { id, name: 'Other', color: '#a8a8a8' };
 
-// Awaiting turns into ready by itself, once everything a task depends on is done.
+// To do turns into awaiting by itself, once everything a task depends on is done.
+// The id of awaiting is 'ready', so that saved requests and exported files keep working.
 export const FLAGS = [
-  { id: 'awaiting', name: 'Awaiting' },
-  { id: 'ready', name: 'Ready' },
+  { id: 'todo', name: 'To do' },
+  { id: 'ready', name: 'Awaiting' },
   { id: 'progress', name: 'In progress' },
   { id: 'blocked', name: 'Blocked' },
   { id: 'done', name: 'Done' },

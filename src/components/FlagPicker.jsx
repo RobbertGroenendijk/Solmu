@@ -3,13 +3,13 @@ import { FLAGS } from '../config.js';
 import { canStart, flagOf, taskKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-/** The five flags as buttons. Awaiting is off when there is nothing left to wait for. */
+/** The five flags as buttons. To do is off when everything before the task is done, because then it is awaiting. */
 export function FlagChoices({ graph, nodeId, taskId, onPick, role }) {
   const flag = flagOf(graph, taskKey(nodeId, taskId));
   const free = canStart(graph, nodeId, taskId);
   return FLAGS.map((f) => (
-    <button key={f.id} role={role} disabled={f.id === 'awaiting' && free} onClick={() => onPick(f.id)}
-      title={f.id === 'awaiting' && free ? 'Nothing left to wait for' : undefined}
+    <button key={f.id} role={role} disabled={f.id === 'todo' && free} onClick={() => onPick(f.id)}
+      title={f.id === 'todo' && free ? 'Everything it depends on is done' : undefined}
       className={`choice-${f.id}${flag === f.id ? ` is-current flag-${f.id}` : ''}`}
       {...(role ? { 'aria-checked': flag === f.id } : { 'aria-pressed': flag === f.id })}>
       <FlagMark status={f.id} />{f.name}

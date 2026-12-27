@@ -3,7 +3,7 @@ import { flagOf, taskKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
 // Done fills up from the left.
-const ORDER = ['done', 'progress', 'ready', 'blocked', 'awaiting'].map((id) => FLAGS.find((f) => f.id === id));
+const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo'].map((id) => FLAGS.find((f) => f.id === id));
 
 /** All tasks of the open request, split by flag. */
 export default function ProgressBar({ graph }) {

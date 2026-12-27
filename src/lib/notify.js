@@ -27,10 +27,10 @@ function lineFor(graph, { from, to }) {
   const flag = flagOf(graph, to);
   const name = labelOf(graph, to);
   let effect = `${name} is ${flagName(flag).toLowerCase()}.`;
-  if (flag === 'ready') effect = `${name} is ready to start.`;
-  if (flag === 'awaiting') {
+  if (flag === 'ready') effect = `${name} can start now.`;
+  if (flag === 'todo') {
     const waits = waitingOn(graph, to);
-    if (waits.length) effect = `${name} is waiting on ${list(waits.map((k) => labelOf(graph, k)))}.`;
+    if (waits.length) effect = `${name} still needs ${list(waits.map((k) => labelOf(graph, k)))}.`;
   }
   // A request has no progress to report.
   if (find(graph, from).node.kind === 'request') return `- ${effect}`;

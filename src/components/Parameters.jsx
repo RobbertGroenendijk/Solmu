@@ -63,7 +63,7 @@ function Overview({ graph, onOpenNode }) {
   }
   return (
     <>
-      <h3 className="first">Ready to start</h3>
+      <h3 className="first">Awaiting</h3>
       {!ready.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
         {ready.map(({ node, task }) => (

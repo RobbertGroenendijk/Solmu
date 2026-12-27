@@ -6,9 +6,9 @@ import { readIssue } from './jira.js';
 // node  = { id, kind: 'request' | 'work' | 'done', name, description, department, x, y, tasks: [task] }
 // task  = { id, name, description, status, jira } where jira is the address of an issue, or null
 //
-// A task's status is what is saved: 'awaiting' | 'ready' | 'progress' | 'blocked' | 'done'.
-// Its flag is what is shown: 'awaiting' shows as ready when nothing is left to wait for.
-// A saved 'ready' means someone marked it ready before everything in front of it was done.
+// A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done'.
+// Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
+// A saved 'ready' means someone marked it Awaiting before that.
 //
 // A wire end is a key: "nodeId" for a whole node, "nodeId/taskId" for a single task.
 
@@ -35,7 +35,7 @@ export const titleOf = (graph) => graph.nodes.find((n) => n.kind === 'request')?
 
 function combine(statuses) {
   if (statuses.includes('blocked')) return 'blocked';
-  if (statuses.every((s) => s === 'awaiting' || s === 'ready')) return 'awaiting';
+  if (statuses.every((s) => s === 'todo' || s === 'ready')) return 'todo';
   return statuses.every((s) => s === 'done') ? 'done' : 'progress';
 }
 
@@ -68,11 +68,11 @@ export const canStart = (graph, nodeId, taskId) =>
 export function flagOf(graph, key) {
   const status = statusOf(graph, key);
   const { node, task } = find(graph, key);
-  if (status !== 'awaiting' || node.kind !== 'work') return status;
+  if (status !== 'todo' || node.kind !== 'work') return status;
   const ready = task
     ? canStart(graph, node.id, task.id)
     : node.tasks.some((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready');
-  return ready ? 'ready' : 'awaiting';
+  return ready ? 'ready' : 'todo';
 }
 
 export const readyTasks = (graph) =>
@@ -149,14 +149,14 @@ export function removeNode(graph, id) {
 
 const withTasks = (graph, nodeId, fn) => updateNode(graph, nodeId, { tasks: fn(find(graph, nodeId).node.tasks) });
 
-export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'awaiting', jira: null });
+export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo', jira: null });
 export const addTask = (graph, nodeId, task) => withTasks(graph, nodeId, (ts) => [...ts, task]);
 export const updateTask = (graph, nodeId, taskId, patch) =>
   withTasks(graph, nodeId, (ts) => ts.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
 
 /** Marks a task. Ready is only saved when it overrules unfinished work; otherwise it follows from the wires. */
 export const setFlag = (graph, nodeId, taskId, flag) =>
-  updateTask(graph, nodeId, taskId, { status: flag === 'ready' && canStart(graph, nodeId, taskId) ? 'awaiting' : flag });
+  updateTask(graph, nodeId, taskId, { status: flag === 'ready' && canStart(graph, nodeId, taskId) ? 'todo' : flag });
 
 export function removeTask(graph, nodeId, taskId) {
   const key = taskKey(nodeId, taskId);
@@ -251,8 +251,8 @@ export function readGraph(raw) {
       id: id(t.id),
       name: text(t.name),
       description: text(t.description),
-      // Anything else, such as 'todo' from earlier versions, starts as awaiting.
-      status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'awaiting',
+      // Anything else, such as 'awaiting' from an earlier version, has not started.
+      status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'todo',
       jira: readIssue(t.jira),
     })),
   }));

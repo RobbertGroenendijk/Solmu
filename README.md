@@ -6,9 +6,9 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 - **Nodes** have a name, a department, a description and a list of tasks.
 - **Tasks** show their name. Click one to fold out its description.
-- **Flags** are awaiting, ready, in progress, blocked or done. Click a task's flag to mark it.
-  - A task that has not started is awaiting, and turns ready by itself once everything it and its node depend on is done. Mark it ready by hand to start earlier.
-  - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, ready when at least one can start, and otherwise awaiting. The done node follows everything wired into it.
+- **Flags** are to do, awaiting, in progress, blocked or done. Click a task's flag to mark it.
+  - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
+  - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
 - **The progress bar** at the bottom shows how many tasks of the open request have each flag.
 - **Jira**: paste the link of a Jira issue on a task to show its key on the node and open it from there. Nothing is read from or written to Jira.
 - **Notify downstream**, in the parameters of a node, writes a message for everyone who depends directly on it, to copy or share. Solmu does not send it itself yet.

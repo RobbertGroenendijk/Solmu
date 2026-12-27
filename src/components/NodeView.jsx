@@ -38,7 +38,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
           <p>{task.description || 'No description yet.'}</p>
-          {waiting.length > 0 && <p className="waiting">Waiting on {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
+          {waiting.length > 0 && <p className="waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
         </div>
       </div>
     </li>
@@ -93,7 +93,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
       </header>
       {node.description && <p className="node-text">{node.description}</p>}
       {node.kind === 'work' && waiting.length > 0 && (
-        <p className="node-text waiting">Waiting on {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>
+        <p className="node-text waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>
       )}
       {node.tasks.length > 0 && (
         <ul className="tasks">

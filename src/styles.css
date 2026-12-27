@@ -9,7 +9,7 @@
   --text: #e6e6e6;
   --muted: #b4b4b4;
   --ink: #1b1b1b;
-  --awaiting: #8c8c8c;
+  --todo: #8c8c8c;
   --ready: #58aaf0;
   --progress: #f0b429;
   --blocked: #f0705c;
@@ -118,7 +118,7 @@ textarea { resize: vertical; display: block; }
 .node-done .node-head:last-child, .node-done .node-head:last-child .flag { border-bottom-right-radius: 24px; }
 
 .flag { display: grid; place-items: center; width: 40px; flex: none; color: var(--ink); }
-.flag-awaiting { background: var(--awaiting); color: var(--ink); }
+.flag-todo { background: var(--todo); color: var(--ink); }
 .flag-ready { background: var(--ready); color: var(--ink); }
 .flag-progress { background: var(--progress); color: var(--ink); }
 .flag-blocked { background: var(--blocked); color: var(--ink); }
@@ -190,7 +190,7 @@ small { font-size: 14px; color: var(--muted); }
 .task-top .icon-button { width: 28px; }
 .segments { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
 .segments button { grid-column: span 2; font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
-.segments .choice-awaiting, .segments .choice-ready { grid-column: span 3; }
+.segments .choice-todo, .segments .choice-ready { grid-column: span 3; }
 .segments button:focus-visible { outline-offset: -2px; }
 .segments .flag-mark { width: 14px; height: 14px; }
 .segments button[aria-pressed='true'] { font-weight: 600; }
