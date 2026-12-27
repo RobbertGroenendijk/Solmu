@@ -5,11 +5,11 @@ import { readOwner } from './people.js';
 //
 // graph = { id, auto, nodes: [node], wires: [{ id, from, to }] }
 // With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
-// node  = { id, kind: 'request' | 'work' | 'done', name, description, department, owner, x, y, tasks: [task] }
+// node  = { id, kind: 'request' | 'work' | 'done', name, description, department, owner, cut, x, y, tasks: [task] }
 // task  = { id, name, description, status, jira, owner }
 // jira is the address of an issue, or null. For owner see people.js.
 //
-// A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done'.
+// A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done' | 'cut'.
 // Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
 // A saved 'ready' means someone marked it Awaiting before that.
 //
@@ -48,9 +48,24 @@ function combine(statuses) {
   return statuses.every((s) => s === 'done') ? 'done' : 'progress';
 }
 
-export function statusOf(graph, key) {
+// Statuses follow each other through the wires. Graphs are never changed in place, so every answer
+// is worked out once per graph.
+const answers = new WeakMap();
+function once(graph, question, answer) {
+  if (!answers.has(graph)) answers.set(graph, new Map());
+  const known = answers.get(graph);
+  if (!known.has(question)) known.set(question, answer());
+  return known.get(question);
+}
+
+/** The status, where work that comes after something cut counts as blocked, however far downstream. */
+export const statusOf = (graph, key) => once(graph, `status ${key}`, () => {
   const { node, task } = find(graph, key);
-  if (task) return task.status;
+  if (task) {
+    if (node.cut) return 'cut';
+    if (task.status === 'cut' || task.status === 'done') return task.status;
+    return cutBefore(graph, key).length ? 'blocked' : task.status;
+  }
   // A request exists as soon as it is written, so nothing ever waits on it.
   if (node.kind === 'request') return 'done';
   // The done node follows everything wired into it.
@@ -58,16 +73,47 @@ export function statusOf(graph, key) {
     const sources = graph.wires
       .filter((w) => w.to === key && find(graph, w.from).node.kind !== 'request')
       .map((w) => statusOf(graph, w.from));
-    return combine(sources);
+    return combine(sources.map((s) => (s === 'cut' ? 'blocked' : s)));
   }
-  return combine(node.tasks.map((t) => t.status));
-}
+  if (node.cut) return 'cut';
+  if (!node.tasks.length) return cutBefore(graph, key).length ? 'blocked' : 'todo';
+  // A cut task no longer counts for its node, unless nothing else is left.
+  const left = node.tasks.map((t) => statusOf(graph, taskKey(node.id, t.id))).filter((s) => s !== 'cut');
+  return left.length ? combine(left) : 'cut';
+});
+
+/** The cut nodes and tasks that something depends on, directly or through other work. */
+export const cutBefore = (graph, key) => once(graph, `cut ${key}`, () => {
+  const { nodeId, taskId } = splitKey(key);
+  const found = new Set();
+  for (const { from, to } of graph.wires) {
+    if (to !== key && !(taskId && to === nodeId)) continue;
+    const status = statusOf(graph, from);
+    if (status === 'cut') found.add(find(graph, from).node.cut ? splitKey(from).nodeId : from);
+    if (status === 'cut' || status === 'done') continue;
+    const { node, task } = find(graph, from);
+    const through = task ? [from] : [from, ...node.tasks.map((t) => taskKey(node.id, t.id))];
+    for (const k of through) if (statusOf(graph, k) === 'blocked') cutBefore(graph, k).forEach((c) => found.add(c));
+  }
+  return [...found];
+});
 
 const unfinishedBefore = (graph, key) =>
   graph.wires.filter((w) => w.to === key && statusOf(graph, w.from) !== 'done').map((w) => w.from);
 
-/** Keys wired directly into `key` that are not done yet. Empty once `key` itself is done. */
-export const waitingOn = (graph, key) => (statusOf(graph, key) === 'done' ? [] : unfinishedBefore(graph, key));
+/** Keys wired directly into `key` that still have to be done. Empty once `key` itself is done or cut. */
+export const waitingOn = (graph, key) =>
+  (['done', 'cut'].includes(statusOf(graph, key)) ? [] : unfinishedBefore(graph, key).filter((k) => statusOf(graph, k) !== 'cut'));
+
+/** For example: “Final sheet” was cut. */
+export function cutReason(graph, key) {
+  const names = blockedByCut(graph, key).map((k) => `“${labelOf(graph, k)}”`);
+  if (!names.length) return null;
+  return names.length === 1 ? `${names[0]} was cut` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} were cut`;
+}
+
+/** The cut work that blocks a task or node. Empty when it is blocked by hand, or not at all. */
+export const blockedByCut = (graph, key) => (statusOf(graph, key) === 'blocked' ? cutBefore(graph, key) : []);
 
 /** Whether everything in front of a task, and in front of its node, is done. */
 export const canStart = (graph, nodeId, taskId) =>
@@ -142,7 +188,7 @@ export const updateNode = (graph, id, patch) => ({
 });
 
 export const makeNode = (department, name, x, y) => ({
-  id: newId(), kind: 'work', name, description: '', department, owner: null, x, y, tasks: [],
+  id: newId(), kind: 'work', name, description: '', department, owner: null, cut: false, x, y, tasks: [],
 });
 
 export const addNode = (graph, node) => ({ ...graph, nodes: [...graph.nodes, node] });
@@ -260,6 +306,7 @@ export function readGraph(raw) {
     description: text(n.description),
     department: n.department ?? null,
     owner: readOwner(n.owner),
+    cut: n.cut === true,
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
     tasks: (Array.isArray(n.tasks) ? n.tasks : []).map((t) => ({
@@ -267,7 +314,7 @@ export function readGraph(raw) {
       name: text(t.name),
       description: text(t.description),
       // Anything else, such as 'awaiting' from an earlier version, has not started.
-      status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'todo',
+      status: ['ready', 'progress', 'blocked', 'done', 'cut'].includes(t.status) ? t.status : 'todo',
       jira: readIssue(t.jira),
       owner: readOwner(t.owner),
     })),

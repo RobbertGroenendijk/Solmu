@@ -1,16 +1,24 @@
 import { useEffect, useRef } from 'react';
 import { FLAGS } from '../config.js';
-import { canStart, flagOf, taskKey } from '../lib/graph.js';
+import { canStart, cutBefore, find, flagOf, taskKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-/** The five flags as buttons. To do is off when everything before the task is done, because then it is awaiting. */
+/** Every flag as a button. A flag that could not show is off, with the reason in its tooltip. */
 export function FlagChoices({ graph, nodeId, taskId, onPick, role }) {
-  const flag = flagOf(graph, taskKey(nodeId, taskId));
+  const key = taskKey(nodeId, taskId);
+  const flag = flagOf(graph, key);
+  const nodeCut = find(graph, nodeId).node.cut;
   const free = canStart(graph, nodeId, taskId);
+  const afterCut = cutBefore(graph, key).length > 0;
+  const reasonOff = (id) => {
+    if (nodeCut) return 'The whole node is cut';
+    if (afterCut && ['todo', 'ready', 'progress'].includes(id)) return 'It depends on something that was cut';
+    if (free && id === 'todo') return 'Everything it depends on is done';
+    return undefined;
+  };
   return FLAGS.map((f) => (
-    <button key={f.id} role={role} disabled={f.id === 'todo' && free} onClick={() => onPick(f.id)}
-      title={f.id === 'todo' && free ? 'Everything it depends on is done' : undefined}
-      className={`choice-${f.id}${flag === f.id ? ` is-current flag-${f.id}` : ''}`}
+    <button key={f.id} role={role} disabled={Boolean(reasonOff(f.id))} title={reasonOff(f.id)} onClick={() => onPick(f.id)}
+      className={flag === f.id ? `is-current flag-${f.id}` : ''}
       {...(role ? { 'aria-checked': flag === f.id } : { 'aria-pressed': flag === f.id })}>
       <FlagMark status={f.id} />{f.name}
     </button>
@@ -22,13 +30,14 @@ export function FlagMenu({ x, y, onClose, ...choices }) {
   const ref = useRef(null);
   useEffect(() => {
     const opener = document.activeElement;
-    ref.current.querySelector('.is-current')?.focus({ preventScroll: true });
+    (ref.current.querySelector('.is-current:not(:disabled)') || ref.current.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
     return () => opener?.focus?.({ preventScroll: true });
   }, []);
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const all = [...ref.current.querySelectorAll('button:not(:disabled)')];
+      if (!all.length) return;
       all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();

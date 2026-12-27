@@ -26,7 +26,8 @@ export function Icon({ name }) {
 export function FlagMark({ status }) {
   return (
     <svg className="flag-mark" viewBox="0 0 16 16" aria-hidden="true">
-      {status === 'blocked' ? <path d="m4.2 4.2 7.6 7.6m0-7.6-7.6 7.6" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      {status === 'cut' ? <path d="M3.5 8h9" fill="none" stroke="currentColor" strokeWidth="2.6" />
+        : status === 'blocked' ? <path d="m4.2 4.2 7.6 7.6m0-7.6-7.6 7.6" fill="none" stroke="currentColor" strokeWidth="2.4" />
         : status === 'done' ? <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.4" />
         : status === 'ready' ? <path d="M5.5 3.5v9l7-4.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
         : <circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" strokeWidth="2" />}

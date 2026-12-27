@@ -8,7 +8,7 @@ const KEY = 'solmu:v1';
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
   const said = JSON.stringify([
-    graph.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.tasks.map((t) => [t.id, t.name, t.description, t.status, t.jira, t.owner])]),
+    graph.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.tasks.map((t) => [t.id, t.name, t.description, t.status, t.jira, t.owner]), ...(n.cut ? ['cut'] : [])]),
     graph.wires.map((w) => [w.from, w.to]),
   ]);
   let code = 0;

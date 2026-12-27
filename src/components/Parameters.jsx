@@ -33,6 +33,13 @@ function DependsOn({ graph, id, edit }) {
   );
 }
 
+/** Says what was cut upstream, and how to get going again. */
+function CutReason({ graph, id }) {
+  const reason = g.cutReason(graph, id);
+  if (!reason) return null;
+  return <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the dependency.</p>;
+}
+
 function TaskFields({ graph, node, task, index, focused, edit, people }) {
   const ref = useRef(null);
   const set = (patch, group) => edit((x) => g.updateTask(x, node.id, task.id, patch), group && `${task.id}:${group}`);
@@ -51,6 +58,7 @@ function TaskFields({ graph, node, task, index, focused, edit, people }) {
       <div className="segments" role="group" aria-label="Status">
         <FlagChoices graph={graph} nodeId={node.id} taskId={task.id} onPick={(flag) => edit((x) => g.setFlag(x, node.id, task.id, flag))} />
       </div>
+      <CutReason graph={graph} id={g.taskKey(node.id, task.id)} />
       <OwnerField id={`owner-${task.id}`} owner={task.owner} fallback={node.owner} people={people} onChange={(owner) => set({ owner })} />
       <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
       <DependsOn graph={graph} id={g.taskKey(node.id, task.id)} edit={edit} />
@@ -107,6 +115,7 @@ export default function Parameters({ graph, people, selected, edit, onAddTask, o
             <label className="field"><span>Description</span>
               <textarea rows={3} value={node.description} onChange={(e) => set({ description: e.target.value }, 'description')} />
             </label>
+            {node.kind !== 'request' && <CutReason graph={graph} id={node.id} />}
             <DependsOn graph={graph} id={node.id} edit={edit} />
             {node.kind !== 'done' && (
               <button className="button notify-button" disabled={!downstreamOf(graph, node.id).length} onClick={() => onNotify(node.id)}
@@ -124,6 +133,7 @@ export default function Parameters({ graph, people, selected, edit, onAddTask, o
                 </ul>
                 <div className="pane-actions">
                   <button className="button" onClick={() => onAddTask(node.id)}><Icon name="plus" />Add task</button>
+                  <button className="button is-quiet" aria-pressed={node.cut} onClick={() => set({ cut: !node.cut })}>{node.cut ? 'Bring back' : 'Cut node'}</button>
                   <button className="button is-quiet" onClick={() => onRemoveNode(node.id)}>Delete node</button>
                 </div>
               </>

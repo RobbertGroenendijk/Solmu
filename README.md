@@ -6,9 +6,10 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 - **Nodes** have a name, a department, a description and a list of tasks.
 - **Tasks** show their name. Click one to fold out its description.
-- **Flags** are to do, awaiting, in progress, blocked or done. Click a task's flag to mark it.
+- **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a task's flag to mark it.
   - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
+  - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut task no longer counts for its own node. Cut a whole node in its parameters.
 - **The progress bar** at the bottom shows how many tasks of the open request have each flag.
 - **Auto layout** keeps nodes arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Moving a node by hand turns it off.
 - **Owners**: give a node or a task an owner, with a link to their Slack profile if you like. A task without one belongs to the owner of its node. The initials on the node open Slack.

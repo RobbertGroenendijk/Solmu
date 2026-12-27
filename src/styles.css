@@ -13,6 +13,7 @@
   --ready: #58aaf0;
   --progress: #f0b429;
   --blocked: #f0705c;
+  --cut: #1f1f1f;
   --done: #62b86f;
   --select: #ffffff;
   --refuse: #f0705c;
@@ -91,8 +92,9 @@ textarea { resize: vertical; display: block; }
 .wire-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .wire-line { stroke: #8f8f8f; stroke-width: 2; stroke-dasharray: 7 6; pointer-events: none; }
 .wire.is-met .wire-line { stroke: var(--done); stroke-dasharray: none; }
+.wire.is-cut .wire-line { stroke: var(--blocked); stroke-dasharray: 2 6; stroke-linecap: round; }
 .wire.is-near .wire-line, .wire:hover .wire-line { stroke-width: 3.5; }
-.wire.is-near:not(.is-met) .wire-line { stroke: #cfcfcf; }
+.wire.is-near:not(.is-met, .is-cut) .wire-line { stroke: #cfcfcf; }
 .wire.is-selected .wire-line { stroke: var(--select); stroke-width: 3.5; }
 .wire-pull { stroke: var(--select); stroke-width: 3; }
 .wire-snap { fill: none; stroke: var(--select); stroke-width: 2.5; }
@@ -108,6 +110,7 @@ textarea { resize: vertical; display: block; }
 .node-title strong { font-size: 16px; }
 .node-title span { font-size: 13px; }
 .node-text { padding: 8px 14px; color: #d6d6d6; overflow-wrap: anywhere; }
+.node-text.stopped { color: #ff9483; }
 .node-text + .node-text { padding-top: 0; }
 .waiting { color: var(--progress); }
 
@@ -125,6 +128,7 @@ textarea { resize: vertical; display: block; }
 .flag-todo { background: var(--todo); color: var(--ink); }
 .flag-ready { background: var(--ready); color: var(--ink); }
 .flag-progress { background: var(--progress); color: var(--ink); }
+.flag-cut { background: var(--cut) repeating-linear-gradient(135deg, #0000 0 4px, #ffffff1f 4px 6px); color: #d0d0d0; }
 .flag-blocked { background: var(--blocked); color: var(--ink); }
 .flag-done { background: var(--done); color: var(--ink); }
 .flag-mark { width: 17px; height: 17px; }
@@ -135,6 +139,12 @@ textarea { resize: vertical; display: block; }
 .task-row { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #414141; }
 .task-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 14px; text-align: left; }
 .task-name span { overflow-wrap: anywhere; line-height: 1.25; }
+/* Cut work stays readable, but clearly out of the running. */
+.task.is-cut .task-name span, .node.is-cut .node-title strong { text-decoration: line-through; }
+.task.is-cut .task-name span { color: #989898; }
+.node.is-cut .node-head { background: #8a8a8a; }
+.stopped { color: #ff9483; }
+.cut-reason { margin: 8px 0; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
 /* Initials of an owner. */
@@ -150,6 +160,7 @@ a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
 .fold > div { overflow: hidden; min-height: 0; }
 .fold p { padding: 0 14px 9px 32px; color: #d6d6d6; overflow-wrap: anywhere; }
 .fold p:first-child { padding-top: 8px; }
+.fold .stopped { color: #ff9483; }
 .fold .waiting { color: var(--progress); }
 .add-task { display: block; width: 100%; min-height: 32px; padding: 0 14px; text-align: left; color: var(--muted); border-radius: 0 0 5px 5px; }
 
@@ -197,9 +208,8 @@ small { font-size: 14px; color: var(--muted); }
 .task-top { display: flex; margin-bottom: 6px; }
 .task-top input { flex: 1; min-width: 0; font-weight: 600; }
 .task-top .icon-button { width: 28px; }
-.segments { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
-.segments button { grid-column: span 2; font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
-.segments .choice-todo, .segments .choice-ready { grid-column: span 3; }
+.segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
+.segments button { font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .segments button:focus-visible { outline-offset: -2px; }
 .segments .flag-mark { width: 14px; height: 14px; }
 .segments button[aria-pressed='true'] { font-weight: 600; }

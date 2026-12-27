@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
 import { issueKey } from '../lib/jira.js';
-import { flagOf, labelOf, ownerOf, taskKey, waitingOn } from '../lib/graph.js';
+import { cutReason, flagOf, labelOf, ownerOf, taskKey, waitingOn } from '../lib/graph.js';
 import { OwnerMark } from './Owner.jsx';
 import { displayName } from '../lib/people.js';
 import { FlagMark } from './Icons.jsx';
@@ -17,11 +17,12 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
   const [open, setOpen] = useState(false);
   const key = taskKey(node.id, task.id);
   const waiting = waitingOn(graph, key);
+  const reason = cutReason(graph, key);
   const owner = ownerOf(graph, key);
   const flag = flagOf(graph, key);
   const name = task.name || 'Untitled task';
   return (
-    <li className={`task${selected ? ' is-selected' : ''}${waiting.length ? ' is-waiting' : ''}`}>
+    <li className={`task${selected ? ' is-selected' : ''}${waiting.length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={key}>
         <Port id={key} side="in" label={name} />
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -43,6 +44,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
         <div>
           <p>{task.description || 'No description yet.'}</p>
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
+          {reason && <p className="stopped">Blocked: {reason}</p>}
           {waiting.length > 0 && <p className="waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
         </div>
       </div>
@@ -77,11 +79,12 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
   const department = node.kind === 'work' ? departmentOf(node.department) : null;
   const status = flagOf(graph, node.id);
   const waiting = waitingOn(graph, node.id);
+  const reason = cutReason(graph, node.id);
   const name = node.name || 'Untitled';
   const nodeSelected = selected?.type === 'node' && selected.id === node.id;
 
   return (
-    <article ref={ref} className={`node node-${node.kind}${nodeSelected ? ' is-selected' : ''}`} data-node={node.id}
+    <article ref={ref} className={`node node-${node.kind}${nodeSelected ? ' is-selected' : ''}${status === 'cut' ? ' is-cut' : ''}`} data-node={node.id}
       style={{ left: x, top: y, '--department': department?.color }} aria-label={name}>
       <header className="node-head" data-key={node.id}>
         {node.kind !== 'request' && <Port id={node.id} side="in" label={name} />}
@@ -98,6 +101,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
         {node.kind !== 'done' && <Port id={node.id} side="out" label={name} />}
       </header>
       {node.description && <p className="node-text">{node.description}</p>}
+      {reason && <p className="node-text stopped">Blocked: {reason}</p>}
       {node.kind === 'work' && waiting.length > 0 && (
         <p className="node-text waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>
       )}

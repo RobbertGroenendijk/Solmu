@@ -109,7 +109,7 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
       taskId,
       x: clamp(rect.right - r.left - 160, 8, Math.max(8, r.width - 168)),
       // Below the flag, or above it when there is no room.
-      y: rect.bottom - r.top + 220 > r.height ? Math.max(8, rect.top - r.top - 218) : rect.bottom - r.top + 4,
+      y: rect.bottom - r.top + 262 > r.height ? Math.max(8, rect.top - r.top - 260) : rect.bottom - r.top + 4,
     });
   }, []);
 
@@ -293,7 +293,7 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
             if (!a || !b) return null;
             const d = curve(a, b);
             const near = selected?.type === 'node' && [w.from, w.to].some((k) => splitKey(k).nodeId === selected.id);
-            const state = `${statusOf(graph, w.from) === 'done' ? ' is-met' : ''}${near ? ' is-near' : ''}${chosen === w ? ' is-selected' : ''}`;
+            const state = `${{ done: ' is-met', cut: ' is-cut' }[statusOf(graph, w.from)] || ''}${near ? ' is-near' : ''}${chosen === w ? ' is-selected' : ''}`;
             return (
               <g key={w.id} className={`wire${state}`} data-wire={w.id}>
                 <path className="wire-hit" d={d} />

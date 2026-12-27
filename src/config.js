@@ -27,6 +27,7 @@ export const FLAGS = [
   { id: 'progress', name: 'In progress' },
   { id: 'blocked', name: 'Blocked' },
   { id: 'done', name: 'Done' },
+  { id: 'cut', name: 'Cut' }, // No longer part of the request. Everything downstream becomes blocked.
 ];
 
 export const flagName = (id) => FLAGS.find((s) => s.id === id).name;
