@@ -1,8 +1,10 @@
+import { readIssue } from './jira.js';
+
 // All rules about nodes, tasks and wires live here, as pure functions without React.
 //
 // graph = { id, nodes: [node], wires: [{ id, from, to }] }
 // node  = { id, kind: 'request' | 'work' | 'done', name, description, department, x, y, tasks: [task] }
-// task  = { id, name, description, status }
+// task  = { id, name, description, status, jira } where jira is the address of an issue, or null
 //
 // A task's status is what is saved: 'awaiting' | 'ready' | 'progress' | 'blocked' | 'done'.
 // Its flag is what is shown: 'awaiting' shows as ready when nothing is left to wait for.
@@ -147,7 +149,7 @@ export function removeNode(graph, id) {
 
 const withTasks = (graph, nodeId, fn) => updateNode(graph, nodeId, { tasks: fn(find(graph, nodeId).node.tasks) });
 
-export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'awaiting' });
+export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'awaiting', jira: null });
 export const addTask = (graph, nodeId, task) => withTasks(graph, nodeId, (ts) => [...ts, task]);
 export const updateTask = (graph, nodeId, taskId, patch) =>
   withTasks(graph, nodeId, (ts) => ts.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
@@ -251,6 +253,7 @@ export function readGraph(raw) {
       description: text(t.description),
       // Anything else, such as 'todo' from earlier versions, starts as awaiting.
       status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'awaiting',
+      jira: readIssue(t.jira),
     })),
   }));
   for (const kind of ['request', 'done']) {

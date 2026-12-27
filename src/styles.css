@@ -133,6 +133,7 @@ textarea { resize: vertical; display: block; }
 .task-name span { overflow-wrap: anywhere; line-height: 1.25; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
+.task-jira { align-self: center; padding: 6px 8px 6px 2px; font-size: 13px; color: #a9d0f5; white-space: nowrap; text-underline-offset: 2px; }
 .chevron { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; transition: transform .15s; }
 [aria-expanded='true'] .chevron { transform: rotate(90deg); }
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .15s; }
@@ -196,6 +197,12 @@ small { font-size: 14px; color: var(--muted); }
 .pane-actions { display: flex; justify-content: space-between; margin-top: 8px; }
 .ready button { width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; background: var(--node); border-radius: 3px; }
 .ready small { display: block; }
+
+.jira, .jira-add { margin-top: 8px; }
+.jira { display: flex; align-items: center; gap: 6px; }
+.jira a { color: #a9d0f5; font-weight: 600; }
+.jira span { flex: 1; color: var(--muted); }
+.jira-add p { margin-top: 4px; }
 
 /* Notify */
 .notify-button { width: 100%; }

@@ -3,6 +3,7 @@ import { DEPARTMENTS } from '../config.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
+import JiraField from './JiraField.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 
 function DependsOn({ graph, id, edit }) {
@@ -49,6 +50,7 @@ function TaskFields({ graph, node, task, index, focused, edit }) {
       <div className="segments" role="group" aria-label="Status">
         <FlagChoices graph={graph} nodeId={node.id} taskId={task.id} onPick={(flag) => edit((x) => g.setFlag(x, node.id, task.id, flag))} />
       </div>
+      <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
       <DependsOn graph={graph} id={g.taskKey(node.id, task.id)} edit={edit} />
     </li>
   );

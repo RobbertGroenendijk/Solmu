@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
+import { issueKey } from '../lib/jira.js';
 import { flagOf, labelOf, taskKey, waitingOn } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
@@ -24,6 +25,9 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
         </button>
+        {task.jira && (
+          <a className="task-jira" href={task.jira} target="_blank" rel="noreferrer" draggable={false} title="Open in Jira">{issueKey(task.jira)}</a>
+        )}
         <button className={`flag flag-${flag}`} aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`}
           aria-label={`${name}: ${flagName(flag)}. Change.`}
           onClick={(e) => onOpenFlag(node.id, task.id, e.currentTarget.getBoundingClientRect())}>
