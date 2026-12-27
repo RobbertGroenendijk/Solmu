@@ -4,8 +4,8 @@ import { emptyGraph } from '../src/lib/graph.js';
 import { sampleGraphs } from '../src/lib/sample.js';
 import { fingerprint, load } from '../src/lib/storage.js';
 
-const withSaved = (doc) => {
-  globalThis.localStorage = { getItem: () => (doc ? JSON.stringify(doc) : null) };
+const withSaved = (doc, where = 'solmu:v2') => {
+  globalThis.localStorage = { getItem: (key) => (doc && key === where ? JSON.stringify(doc) : null) };
   return load();
 };
 
@@ -16,7 +16,7 @@ test('starts with the examples', () => {
 test('changed old examples and own requests survive an update of the examples', () => {
   const mine = emptyGraph('Mine');
   const changed = { ...emptyGraph('Changed'), id: 'example-model' };
-  const doc = withSaved({ graphs: [changed, mine], current: mine.id });
+  const doc = withSaved({ graphs: [changed, mine], current: mine.id }, 'solmu:v1');
   const names = doc.graphs.map((g) => g.nodes[0].name);
   assert.deepEqual(names.slice(-2), ['Changed', 'Mine']);
   assert.equal(doc.graphs.length, 4);

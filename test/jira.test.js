@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGraph } from '../src/lib/graph.js';
+import { find } from '../src/lib/graph.js';
 import { issueKey, readIssue, siteOf } from '../src/lib/jira.js';
+import { graph, levelOf, t } from './helpers.js';
 
 const site = 'https://studio.atlassian.net';
 
@@ -20,10 +21,10 @@ test('refuses everything else', () => {
 });
 
 test('links survive saving, and unsafe ones in a file are dropped', () => {
-  const graph = readGraph({
-    nodes: [{ kind: 'request' }, { kind: 'done' }, { id: 'a', tasks: [{ jira: 'javascript:alert(1)' }, { jira: `${site}/browse/GAME-1` }, {}] }],
-    wires: [],
-  });
-  assert.deepEqual(graph.nodes[2].tasks.map((t) => t.jira), [null, `${site}/browse/GAME-1`, null]);
-  assert.equal(siteOf(graph), site);
+  const link = (jira) => ({ ...t('x'), jira });
+  const top = graph([{ ...t('a', [t('deep')]), jira: 'javascript:alert(1)' }, t('b', [link(`${site}/browse/GAME-1`)])]);
+  assert.equal(find(top, 'a').jira, null);
+  assert.equal(find(top, 'b/x').jira, `${site}/browse/GAME-1`);
+  assert.equal(siteOf(top), site);
+  assert.equal(siteOf(levelOf(top, 'a/deep')), site); // Known everywhere in the request.
 });

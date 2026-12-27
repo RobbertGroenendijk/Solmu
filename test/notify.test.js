@@ -1,32 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGraph, setFlag } from '../src/lib/graph.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
+import { graph, levelOf, mark, t } from './helpers.js';
 
-const task = (id, name, status = 'todo') => ({ id, name, status });
-const model = readGraph({
-  nodes: [
-    { id: 'request', kind: 'request', name: 'Make a character model' },
-    { id: 'concept', name: 'Character concept', department: 'concept', tasks: [task('shape', 'Sketches', 'done'), task('sheet', 'Final sheet', 'progress')] },
-    { id: 'model', name: 'Character model', department: 'art3d', tasks: [task('block', 'Blockout', 'done'), task('final', 'Final model'), task('textures', 'Textures')] },
-    { id: 'anim', name: 'Animations', department: 'animation', tasks: [task('rig', 'Rig')] },
-    { id: 'code', name: 'Add to the game', department: 'code', tasks: [task('import', 'Import')] },
-    { id: 'done', kind: 'done', name: 'Done' },
-  ],
-  wires: [
-    ['request', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'],
-    ['model/block', 'anim/rig'], ['model', 'code/import'], ['code', 'done'],
-  ].map(([from, to]) => ({ from, to })),
+const named = (task, name, department) => ({ ...task, name, department });
+const model = (() => {
+  const g = graph([
+    named(t('concept', [named(t('shape', 'done'), 'Sketches'), named(t('sheet', [named(t('art', 'progress'), 'Line art'), named(t('review'), 'Review', 'design')], [['art', 'review']]), 'Final sheet')]), 'Character concept', 'concept'),
+    named(t('model', [named(t('block', 'done'), 'Blockout'), named(t('final'), 'Final model'), named(t('textures'), 'Textures')]), 'Character model', 'art3d'),
+    named(t('anim'), 'Animations', 'animation'),
+    named(t('code'), 'Add to the game', 'code'),
+  ], [['request', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'], ['model/block', 'anim'], ['model', 'code'], ['code', 'done']]);
+  return { ...g, nodes: g.nodes.map((n) => (n.kind === 'request' ? { ...n, name: 'Make a character model' } : n)) };
+})();
+const targets = (g, id) => downstreamOf(g, id).map((d) => d.node.id).sort();
+
+test('finds the tasks directly after a task, but not the done node', () => {
+  assert.deepEqual(targets(model, 'model'), ['anim', 'code']);
+  assert.deepEqual(targets(model, 'code'), []);
 });
 
-test('finds the nodes directly after a node, but not the done node', () => {
-  assert.deepEqual(downstreamOf(model, 'model').map((d) => d.node.id).sort(), ['anim', 'code']);
-  assert.deepEqual(downstreamOf(model, 'code'), []);
+test('the last work inside a task reaches what comes after that task', () => {
+  const sheet = levelOf(model, 'concept/sheet/review');
+  assert.deepEqual(targets(sheet, 'art'), ['review']);
+  assert.deepEqual(targets(sheet, 'review'), ['model']);
+  assert.deepEqual(targets(levelOf(model, 'concept/sheet'), 'sheet'), ['model']);
+  assert.match(messageFor(sheet, 'review'), /^Make a character model: update from Review \(Game design\)\n\nCharacter model \(3D art\)\n- Final sheet is in progress\. Final model still needs Final sheet\./);
 });
 
 test('the message says what changed and what it means', () => {
-  assert.match(messageFor(model, 'concept'), /Final sheet is in progress\. Final model still needs Final sheet\./);
-  const after = setFlag(model, 'concept', 'sheet', 'done');
+  const after = mark(mark(model, 'concept/sheet/art', 'done'), 'concept/sheet/review', 'done');
   assert.equal(messageFor(after, 'concept'), [
     'Make a character model: update from Character concept (Concept art)',
     '',
@@ -34,6 +37,6 @@ test('the message says what changed and what it means', () => {
     '- Final sheet is done. Final model can start now.',
     '- Final sheet is done. Textures can start now.',
   ].join('\n'));
-  assert.match(messageFor(setFlag(model, 'concept', 'sheet', 'blocked'), 'concept'), /Final sheet is blocked\. Final model still needs/);
+  assert.match(messageFor(mark(model, 'concept/sheet', 'cut'), 'concept'), /Final sheet is cut\. Final model is blocked\./);
   assert.match(messageFor(model, 'request'), /^New request: Make a character model/);
 });

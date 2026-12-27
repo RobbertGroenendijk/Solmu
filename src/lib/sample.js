@@ -1,79 +1,65 @@
 import { arrange, readGraph } from './graph.js';
 
-const node = (id, department, name, description, tasks = [], kind = 'work') => ({
-  id, kind, department, name, description,
-  tasks: tasks.map(([tid, tname, status, tdesc, network]) => ({ id: tid, name: tname, status, description: tdesc, network })),
-});
+const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });
+const ends = (doneText) => [{ id: 'request', kind: 'request' }, { id: 'done', kind: 'done', name: 'Done', description: doneText }];
+const pairs = (wires) => wires.map(([from, to]) => ({ from, to }));
 
-function example(id, nodes, wires) {
+/** Sub-tasks, with the wires between them. */
+const holds = (tasks, wires = [], doneText = '') => ({ id: 'inside', auto: true, nodes: [...ends(doneText), ...tasks], wires: pairs(wires) });
+const sub = (id, name, status, description, inside, department) => task(id, department, name, description, status, inside);
+
+function request(id, name, description, doneText, tasks, wires) {
+  const [first, last] = ends(doneText);
+  const graph = readGraph({ id, auto: true, nodes: [{ ...first, name, description }, ...tasks, last], wires: pairs(wires) });
   // Rough heights, so the first layout already fits.
-  const sizes = Object.fromEntries(nodes.map((n) => [n.id, { h: 105 + n.tasks.length * 34 + (n.tasks.length ? 60 : 0) }]));
-  return arrange(readGraph({ id, auto: true, nodes, wires: wires.map(([from, to]) => ({ from, to })) }), sizes);
+  const height = (n) => 78 + (n.inside ? 27 + (n.inside.nodes.length - 2) * 35 : 0);
+  return arrange(graph, Object.fromEntries(graph.nodes.map((n) => [n.id, { h: height(n) }])));
 }
 
-// The network inside the final sheet, one level down.
-const finalSheet = () => example('final-sheet', [
-  node('request', null, '', '', [], 'request'),
-  node('views', 'concept', 'Line art', 'Every side of the character, in the same pose.', [
-    ['front', 'Front', 'done', 'Arms slightly out, so the sides stay visible.'],
-    ['side', 'Side and back', 'done', 'Line up the heights with the front.'],
-  ]),
-  node('colours', 'concept', 'Colours', 'What everything is made of.', [
-    ['base', 'Base colours', 'progress', 'Two variations next to each other.'],
-    ['materials', 'Material notes', 'todo', 'Cloth, metal and skin, with photos.'],
-  ]),
-  node('face', 'concept', 'Face', 'Close-up for the model and the portrait.', [
-    ['expressions', 'Expressions', 'todo', 'Neutral, happy and angry.'],
-  ]),
-  node('review', 'design', 'Review', 'Check the sheet against the brief.', [
-    ['approve', 'Approve the sheet', 'todo', 'With the art director.'],
-  ]),
-  node('done', null, 'Done', 'The sheet is ready to model from.', [], 'done'),
-], [
-  ['request', 'views'], ['views/front', 'colours'], ['views/front', 'face'], ['colours', 'review'], ['face', 'review'], ['review', 'done'],
-]);
+const finalSheet = holds([
+  sub('views', 'Line art', 'todo', 'Every side of the character, in the same pose.', holds([
+    sub('front', 'Front', 'done', 'Arms slightly out, so the sides stay visible.'),
+    sub('side', 'Side and back', 'done', 'Line up the heights with the front.'),
+  ], [['front', 'side']])),
+  sub('colours', 'Colours', 'todo', 'What everything is made of.', holds([
+    sub('base', 'Base colours', 'progress', 'Two variations next to each other.'),
+    sub('materials', 'Material notes', 'todo', 'Cloth, metal and skin, with photos.'),
+  ])),
+  sub('face', 'Face', 'todo', 'Neutral, happy and angry.'),
+  sub('review', 'Review', 'todo', 'Check the sheet against the brief.', null, 'design'),
+], [['request', 'views'], ['views/front', 'colours'], ['views/front', 'face'], ['colours', 'review'], ['face', 'review'], ['review', 'done']],
+'The sheet is ready to model from.');
 
 // Four departments can work side by side once the concept and the controls are there.
-const characterModel = () => example('example-character-2', [
-  node('request', null, 'Make a character model', 'A playable character, from first sketch to working in the game.', [], 'request'),
-  node('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', [
-    ['role', 'Role and abilities', 'done', 'What the player can do with this character.'],
-    ['limits', 'Size and limits', 'done', 'Height, triangle budget and number of materials.'],
-  ]),
-  node('concept', 'concept', 'Character concept', 'Final look, ready to model from.', [
-    ['shape', 'Silhouette sketches', 'done', 'A few options, pick one together.'],
-    ['sheet', 'Final sheet', 'todo', 'Front, side and back, with material notes.', finalSheet()],
-  ]),
-  node('controls', 'code', 'Character controls', 'Move a stand-in through a test level.', [
-    ['move', 'Walk and run', 'done', 'Speeds from the brief.'],
-    ['jump', 'Jump', 'progress', 'Feels good before any animation is added.'],
-  ]),
-  node('model', 'art3d', 'Character model', 'Game-ready model.', [
-    ['block', 'Blockout', 'progress', 'Simple shapes at the right proportions.'],
-    ['final', 'Final model', 'todo', 'Clean topology that bends well at the joints.'],
-    ['textures', 'Textures', 'todo', 'Follow the material notes on the final sheet.'],
-  ]),
-  node('portrait', 'ui', 'Character portrait', 'Picture for the menu and the health bar.', [
-    ['draw', 'Draw the portrait', 'todo', 'Based on the final sheet.'],
-  ]),
-  node('sounds', 'audio', 'Character sounds', 'Voice and movement.', [
-    ['voice', 'Voice', 'todo', 'Fits the look of the final sheet.'],
-    ['steps', 'Footsteps', 'todo', 'Fits the walk and run speeds.'],
-  ]),
-  node('anim', 'animation', 'Character animations', 'Made on a stand-in skeleton.', [
-    ['walk', 'Idle, walk and run', 'todo', 'Fits the walk and run speeds.'],
-    ['jump', 'Jump', 'todo', 'Fits the timing of the controls.'],
-  ]),
-  node('build', 'code', 'Add to the game', 'Everything together in the main build.', [
-    ['import', 'Import the character', 'todo', 'Model, materials and animations.'],
-    ['test', 'Play test', 'todo', 'Run through every level once.'],
-  ]),
-  node('done', null, 'Done', 'The character can be played.', [], 'done'),
+const characterModel = () => request('example-1-character', 'Make a character model', 'A playable character, from first sketch to working in the game.', 'The character can be played.', [
+  task('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', 'done'),
+  task('concept', 'concept', 'Character concept', 'Final look, ready to model from.', 'todo', holds([
+    sub('shape', 'Silhouette sketches', 'done', 'A few options, pick one together.'),
+    sub('sheet', 'Final sheet', 'todo', 'Front, side and back, with material notes.', finalSheet),
+  ], [['shape', 'sheet']])),
+  task('controls', 'code', 'Character controls', 'Move a stand-in through a test level.', 'todo', holds([
+    sub('move', 'Walk and run', 'done', 'Speeds from the brief.'),
+    sub('jump', 'Jump', 'progress', 'Feels good before any animation is added.'),
+  ])),
+  task('model', 'art3d', 'Character model', 'Game-ready model.', 'todo', holds([
+    sub('block', 'Blockout', 'progress', 'Simple shapes at the right proportions.'),
+    sub('final', 'Final model', 'todo', 'Clean topology that bends well at the joints.'),
+    sub('textures', 'Textures', 'todo', 'Follow the material notes on the final sheet.'),
+  ], [['block', 'final'], ['final', 'textures']])),
+  task('portrait', 'ui', 'Character portrait', 'Picture for the menu and the health bar.', 'todo'),
+  task('sounds', 'audio', 'Character sounds', 'Voice and movement.', 'todo', holds([
+    sub('voice', 'Voice', 'todo', 'Fits the look of the final sheet.'),
+    sub('steps', 'Footsteps', 'todo', 'Fits the walk and run speeds.'),
+  ])),
+  task('anim', 'animation', 'Character animations', 'Made on a stand-in skeleton.', 'todo', holds([
+    sub('walk', 'Idle, walk and run', 'todo', 'Fits the walk and run speeds.'),
+    sub('jump', 'Jump', 'todo', 'Fits the timing of the controls.'),
+  ])),
+  task('build', 'code', 'Add to the game', 'Model, materials, sounds and animations in the main build.', 'todo'),
 ], [
   ['request', 'design'], ['design', 'concept'], ['design', 'controls'],
-  ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'],
-  ['concept/sheet', 'portrait'], ['concept/sheet', 'sounds/voice'], ['controls/move', 'sounds/steps'],
-  ['controls/move', 'anim/walk'], ['controls/jump', 'anim/jump'],
+  ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'portrait'], ['concept/sheet', 'sounds/voice'],
+  ['controls/move', 'sounds/steps'], ['controls/move', 'anim/walk'], ['controls/jump', 'anim/jump'],
   ['model', 'build'], ['portrait', 'build'], ['sounds', 'build'], ['anim', 'build'], ['build', 'done'],
 ]);
 
@@ -85,32 +71,28 @@ const untidy = (graph) => ({
   ...graph, auto: false, nodes: graph.nodes.map((n) => ({ ...n, x: UNTIDY[n.id][0], y: UNTIDY[n.id][1] })),
 });
 
-const attack = () => untidy(example('example-untidy', [
-  node('request', null, 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these nodes.', [], 'request'),
-  node('design', 'design', 'Attack design', 'How the attack works and feels.', [
-    ['rules', 'Damage and range', 'done', 'Numbers to start testing with.'],
-    ['timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'],
-  ]),
-  node('anim', 'animation', 'Attack animation', 'Wind-up, hit and recovery.', [
-    ['pose', 'Rough poses', 'done', 'Enough to test the timing.'],
-    ['final', 'Final animation', 'progress', 'Polish once the timing is approved.'],
-  ]),
-  node('code', 'code', 'Attack gameplay', 'Attack works in the main build.', [
-    ['input', 'Input and hit detection', 'progress', 'Works with the rough poses.'],
-    ['damage', 'Apply damage', 'todo', 'Use the numbers from the design.'],
-  ]),
-  node('vfx', 'vfx', 'Attack effects', 'Make the hit easy to read.', [
-    ['trail', 'Swing trail', 'todo', 'Follows the final animation.'],
-    ['impact', 'Impact', 'todo', 'Plays where the attack lands.'],
-  ]),
-  node('audio', 'audio', 'Attack sounds', 'Swing and impact.', [
-    ['swing', 'Swing', 'todo', 'A few variations, so it does not repeat.'],
-    ['impact', 'Impact', 'todo', 'Different for hits and misses.'],
-  ]),
-  node('qa', 'qa', 'Test the attack', 'Check it against every enemy type.', [
-    ['play', 'Play test', 'todo', 'Note anything that feels slow or unfair.'],
-  ]),
-  node('done', null, 'Done', 'The attack is in the game.', [], 'done'),
+const attack = () => untidy(request('example-1-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks.', 'The attack is in the game.', [
+  task('design', 'design', 'Attack design', 'How the attack works and feels.', 'todo', holds([
+    sub('rules', 'Damage and range', 'done', 'Numbers to start testing with.'),
+    sub('timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'),
+  ])),
+  task('anim', 'animation', 'Attack animation', 'Wind-up, hit and recovery.', 'todo', holds([
+    sub('pose', 'Rough poses', 'done', 'Enough to test the timing.'),
+    sub('final', 'Final animation', 'progress', 'Polish once the timing is approved.'),
+  ], [['pose', 'final']])),
+  task('code', 'code', 'Attack gameplay', 'Attack works in the main build.', 'todo', holds([
+    sub('input', 'Input and hit detection', 'progress', 'Works with the rough poses.'),
+    sub('damage', 'Apply damage', 'todo', 'Use the numbers from the design.'),
+  ], [['input', 'damage']])),
+  task('vfx', 'vfx', 'Attack effects', 'Make the hit easy to read.', 'todo', holds([
+    sub('trail', 'Swing trail', 'todo', 'Follows the final animation.'),
+    sub('impact', 'Impact', 'todo', 'Plays where the attack lands.'),
+  ])),
+  task('audio', 'audio', 'Attack sounds', 'Swing and impact.', 'todo', holds([
+    sub('swing', 'Swing', 'todo', 'A few variations, so it does not repeat.'),
+    sub('impact', 'Impact', 'todo', 'Different for hits and misses.'),
+  ])),
+  task('qa', 'qa', 'Test the attack', 'Check it against every enemy type.', 'todo'),
 ], [
   ['request', 'design'], ['design/timing', 'anim'], ['design/rules', 'code/damage'], ['anim/pose', 'code/input'],
   ['anim/final', 'vfx/trail'], ['code/input', 'vfx/impact'], ['anim/final', 'audio/swing'], ['code/input', 'audio/impact'],

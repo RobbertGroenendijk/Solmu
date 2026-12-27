@@ -1,0 +1,161 @@
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { departmentOf, flagName } from '../config.js';
+import { cutReason, departmentIdOf, flagOf, hasSubTasks, needs, nodeOf, ownerOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { issueKey } from '../lib/jira.js';
+import { displayName } from '../lib/people.js';
+import { FlagMark, Icon } from './Icons.jsx';
+import { OwnerMark } from './Owner.jsx';
+
+const SHOWN = 6; // Longer lists fold up after this many sub-tasks.
+
+function Port({ id, side, label }) {
+  return (
+    <span className={`port port-${side}`} data-port={`${id}|${side}`}
+      title={side === 'in' ? `What ${label} depends on` : `What depends on ${label}`} />
+  );
+}
+
+function FlagButton({ id, name, flag, onOpenFlag }) {
+  return (
+    <button className={`flag flag-${flag}`} aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`} aria-label={`${name}: ${flagName(flag)}. Change.`}
+      onClick={(e) => onOpenFlag(id, e.currentTarget.getBoundingClientRect())}>
+      <FlagMark status={flag} />
+    </button>
+  );
+}
+
+function JiraLink({ task }) {
+  return task.jira && (
+    <a className="task-jira" href={task.jira} target="_blank" rel="noreferrer" draggable={false} title="Open in Jira">{issueKey(task.jira)}</a>
+  );
+}
+
+function OpenButton({ id, name, onEnter }) {
+  return <button className="task-inside" title="Open sub-tasks (I)" aria-label={`Open the sub-tasks of ${name}`} onClick={() => onEnter(id)}><Icon name="network" /></button>;
+}
+
+/** Why something can't move on. */
+function Reasons({ graph, id, className = '' }) {
+  const reason = cutReason(graph, id);
+  const waiting = needs(graph, id);
+  return (
+    <>
+      {reason && <p className={`${className} stopped`}>Blocked: {reason}</p>}
+      {waiting.length > 0 && <p className={`${className} waiting`}>Needs {waiting.join(', ')}</p>}
+    </>
+  );
+}
+
+/** A sub-task in the list on a card. `graph` is the graph inside the card's task. */
+function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
+  const [open, setOpen] = useState(false);
+  const owner = ownerOf(graph, task.id);
+  const flag = flagOf(graph, task.id);
+  const inside = hasSubTasks(task);
+  const name = task.name || 'Untitled task';
+  return (
+    <li className={`task${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
+      <div className="task-row" data-key={id}>
+        <Port id={id} side="in" label={name} />
+        <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
+          <span>{name}</span>
+        </button>
+        {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
+        <OwnerMark owner={task.owner} />
+        <JiraLink task={task} />
+        <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />
+        <Port id={id} side="out" label={name} />
+      </div>
+      <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
+        <div>
+          <p>{task.description || 'No description yet.'}</p>
+          {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
+          <Reasons graph={graph} id={task.id} />
+          <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open sub-tasks' : 'Break up into sub-tasks'}</button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function TaskCard({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddSubTask, onEnter }) {
+  const ref = useRef(null);
+  const [all, setAll] = useState(false);
+
+  // Wires need to know where every port is. Measure after each render and while something folds.
+  const measure = () => {
+    const el = ref.current;
+    const middle = (child) => {
+      let px = child.offsetWidth / 2;
+      let py = child.offsetHeight / 2;
+      for (let at = child; at && at !== el; at = at.offsetParent) { px += at.offsetLeft; py += at.offsetTop; }
+      return { x: px, y: py };
+    };
+    const ports = {};
+    for (const port of el.querySelectorAll('[data-port]')) ports[port.dataset.port] = middle(port);
+    // Wires to sub-tasks that are folded away meet at the button that shows them.
+    const more = el.querySelector('.more-tasks');
+    onMeasure(node.id, { w: el.offsetWidth, h: el.offsetHeight, ports, more: more && middle(more).y });
+  };
+  const latest = useRef(measure);
+  latest.current = measure;
+  useLayoutEffect(() => latest.current());
+  useEffect(() => {
+    const observer = new ResizeObserver(() => latest.current());
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const isTask = node.kind === 'work';
+  const subs = subTasks(node);
+  const isSelected = selected?.type === 'node' && selected.id === node.id;
+  const chosen = isSelected ? selected.sub : null;
+  const long = subs.length > SHOWN + 1;
+  const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= SHOWN;
+  useEffect(() => { if (chosenIsHidden) setAll(true); }, [chosenIsHidden]);
+  const shown = long && !all ? subs.slice(0, SHOWN) : subs;
+
+  const departmentId = isTask && departmentIdOf(graph, node.id);
+  const department = departmentId ? departmentOf(departmentId) : null;
+  const flag = flagOf(graph, node.id);
+  const name = node.name || (isTask ? 'Untitled task' : 'Untitled');
+
+  return (
+    <article ref={ref} className={`node node-${node.kind}${isSelected && !chosen ? ' is-selected' : ''}${flag === 'cut' ? ' is-cut' : ''}`} data-node={node.id}
+      style={{ left: x, top: y, '--department': department?.color }} aria-label={name}>
+      <header className="node-head" data-key={node.id}>
+        {node.kind !== 'request' && <Port id={node.id} side="in" label={name} />}
+        <button className="node-title" title={name}>
+          <strong>{name}</strong>
+          {department && department.name !== name && <span>{department.name}</span>}
+        </button>
+        {subs.length > 0 && <OpenButton id={node.id} name={name} onEnter={onEnter} />}
+        <OwnerMark owner={node.owner} />
+        {isTask && <JiraLink task={node} />}
+        {isTask && <FlagButton id={node.id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
+        {node.kind === 'done' && (
+          <span className={`flag flag-${flag}`} role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+        )}
+        {node.kind !== 'done' && <Port id={node.id} side="out" label={name} />}
+      </header>
+      {node.description && <p className="node-text">{node.description}</p>}
+      <Reasons graph={graph} id={node.id} className="node-text" />
+      {subs.length > 0 && (
+        <ul className="tasks">
+          {shown.map((s) => {
+            const inside = networkOf(graph, node.id);
+            return (
+              <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(node.id, s.id)} selected={chosen === s.id}
+                onOpenFlag={onOpenFlag} onEnter={onEnter} />
+            );
+          })}
+        </ul>
+      )}
+      {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - SHOWN} more`}</button>}
+      {isTask && <button className="add-task" onClick={() => onAddSubTask(node.id)}>Add sub-task</button>}
+    </article>
+  );
+}
+
+export default memo(TaskCard);

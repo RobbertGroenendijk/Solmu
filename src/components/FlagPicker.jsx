@@ -1,24 +1,23 @@
 import { useEffect, useRef } from 'react';
 import { FLAGS, flagName } from '../config.js';
-import { canStart, cutBefore, find, flagOf, hasNetwork, taskKey } from '../lib/graph.js';
+import { canStart, comesAfterCut, flagOf, hasSubTasks, nodeOf } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-/** Every flag as a button. A flag that could not show is off, with the reason in its tooltip. */
-export function FlagChoices({ graph, nodeId, taskId, onPick, role }) {
-  const key = taskKey(nodeId, taskId);
-  const flag = flagOf(graph, key);
-  const { node, task } = find(graph, key);
-  const outerCut = (graph.context?.cut && 'The task this is part of is cut') || (node.cut && 'The whole node is cut') || undefined;
-  const free = canStart(graph, nodeId, taskId);
-  const afterCut = cutBefore(graph, key).length > 0 || graph.context?.causes.length > 0;
-  const reasonOff = (id) => {
+/** Every flag as a button, for a task in a graph. A flag that could not show is off, with the reason in its tooltip. */
+export function FlagChoices({ graph, id, onPick, role }) {
+  const task = nodeOf(graph, id);
+  const flag = flagOf(graph, id);
+  const outerCut = graph.context?.cut ? 'The task this is part of is cut' : undefined;
+  const free = canStart(graph, id);
+  const afterCut = comesAfterCut(graph, id);
+  const reasonOff = (f) => {
     if (outerCut) return outerCut;
-    if (afterCut && ['todo', 'ready', 'progress'].includes(id)) return 'It depends on something that was cut';
-    if (free && id === 'todo') return 'Everything it depends on is done';
+    if (afterCut && ['todo', 'ready', 'progress'].includes(f)) return 'It depends on something that was cut';
+    if (free && f === 'todo') return 'Everything it depends on is done';
     return undefined;
   };
-  // The tasks inside decide, so only cutting is left to choose.
-  if (hasNetwork(task)) {
+  // The sub-tasks decide, so only cutting is left to choose.
+  if (hasSubTasks(task)) {
     const isCut = task.status === 'cut';
     return (
       <>
@@ -26,7 +25,7 @@ export function FlagChoices({ graph, nodeId, taskId, onPick, role }) {
         <button role={role && 'menuitem'} disabled={Boolean(outerCut)} title={outerCut} onClick={() => onPick(isCut ? 'todo' : 'cut')}>
           {!isCut && <FlagMark status="cut" />}{isCut ? 'Bring back' : 'Cut'}
         </button>
-        <p>Follows the tasks inside.</p>
+        <p>Follows its sub-tasks.</p>
       </>
     );
   }

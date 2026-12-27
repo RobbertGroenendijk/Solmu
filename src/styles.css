@@ -45,6 +45,13 @@ h1 { font-size: 17px; font-weight: 700; margin-right: 8px; }
 .unsaved { color: var(--progress); font-size: 14px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; background: var(--raised); border-radius: 3px; white-space: nowrap; flex: none; }
 .button.is-main { background: #d8d8d8; color: var(--ink); font-weight: 600; }
+/* The sub-tasks of the task in the panel. */
+.sub-list li { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; }
+.sub-list .dot { margin-right: 3px; flex: none; }
+.sub-list input { flex: 1; min-width: 0; }
+.sub-list .icon-button { width: 26px; }
+.part-of { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; color: var(--muted); text-align: left; }
+.part-of .icon { transform: rotate(-90deg); }
 /* Off looks like an empty outline, on is filled. */
 .auto-layout { background: none; box-shadow: inset 0 0 0 1px #5e5e5e; color: var(--muted); }
 .auto-layout[aria-pressed='true'] { background: var(--ready); box-shadow: none; color: var(--ink); font-weight: 600; }
@@ -89,6 +96,7 @@ textarea { resize: vertical; display: block; }
 .wires { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
 .wires path { fill: none; }
 .wires-front { z-index: 3; pointer-events: none; }
+.wires .wire-loose { stroke: #505050; stroke-width: 1.5; stroke-dasharray: 2 6; pointer-events: none; }
 .wire-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .wire-line { stroke: #8f8f8f; stroke-width: 2; stroke-dasharray: 7 6; pointer-events: none; }
 .wire.is-met .wire-line { stroke: var(--done); stroke-dasharray: none; }
@@ -118,6 +126,9 @@ textarea { resize: vertical; display: block; }
 .node-title strong, .node-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-title strong { font-size: 16px; }
 .node-title span { font-size: 13px; }
+.node-head .task-inside { background: #0000; color: var(--ink); margin-right: 5px; }
+.node-head .task-inside .icon { width: 17px; height: 17px; }
+.node-head .task-jira { color: var(--ink); }
 .node-text { padding: 8px 14px; color: #d6d6d6; overflow-wrap: anywhere; }
 .node-text.stopped { color: #ff9483; }
 .node-text + .node-text { padding-top: 0; }
@@ -153,7 +164,7 @@ textarea { resize: vertical; display: block; }
 .task.is-cut .task-name span { color: #989898; }
 .node.is-cut .node-head { background: #8a8a8a; }
 .stopped { color: #ff9483; }
-.cut-reason { margin: 8px 0; }
+.cut-reason { margin: -4px 0 12px; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
 /* A task with a network inside. */
@@ -176,6 +187,7 @@ a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
 .fold p:first-child { padding-top: 8px; }
 .fold .stopped { color: #ff9483; }
 .fold .waiting { color: var(--progress); }
+.more-tasks { border-bottom: 1px solid #383838; }
 .add-task { display: block; width: 100%; min-height: 32px; padding: 0 14px; text-align: left; color: var(--muted); border-radius: 0 0 5px 5px; }
 
 /* A port is drawn small, inside a larger area that is easy to hit. */
@@ -188,6 +200,7 @@ a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
 @media (hover: hover) {
   .port:hover::after { background: #fff; box-shadow: 0 0 0 3px #fff6; }
   .task-inside:hover { background: #111; }
+  .node-head .task-inside:hover { background: #0002; }
   .fold-inside:hover, .crumbs li > button:hover { color: #fff; }
   .add-task:hover { color: #fff; background: var(--raised); }
 }
@@ -218,12 +231,6 @@ h3.first { margin-top: 0; }
 .dot { width: 20px; height: 20px; border-radius: 3px; display: grid; place-items: center; }
 .dot .flag-mark { width: 13px; height: 13px; }
 small { font-size: 14px; color: var(--muted); }
-.task-fields { padding: 10px 0 12px 12px; margin-left: -12px; border-top: 1px solid #4a4a4a; }
-.task-fields.is-focused { box-shadow: inset 3px 0 var(--select); }
-.task-fields .field { margin: 10px 0 0; }
-.task-top { display: flex; margin-bottom: 6px; }
-.task-top input { flex: 1; min-width: 0; font-weight: 600; }
-.task-top .icon-button { width: 28px; }
 .segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
 .segments button { font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
 .segments button:focus-visible { outline-offset: -2px; }
@@ -235,19 +242,15 @@ button.is-derived:disabled { opacity: 1; }
 .ready button { width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; background: var(--node); border-radius: 3px; }
 .ready small { display: block; }
 
-.owner { display: flex; gap: 6px; }
-.owner > div { flex: 1 1 0; min-width: 0; }
-.owner.is-stacked { display: block; }
 .owner label { display: block; margin-bottom: 3px; color: var(--muted); font-size: 14px; }
-.owner.is-stacked > div { margin-bottom: 12px; }
+.owner > div { margin-bottom: 12px; }
 .owner-slack { display: flex; }
 .owner-slack input { text-overflow: ellipsis; }
 .notify-people a { color: #a9d0f5; white-space: nowrap; }
 .owner p { margin-top: 4px; }
-.task-fields .owner { margin-top: 8px; }
 .notify-people { margin: -6px 0 14px; }
 .notify-people a { margin-left: 8px; }
-.jira, .jira-add { margin-top: 8px; }
+
 .jira { display: flex; align-items: center; gap: 6px; }
 .jira a { color: #a9d0f5; font-weight: 600; }
 .jira span { flex: 1; color: var(--muted); }
@@ -280,7 +283,7 @@ button.is-derived:disabled { opacity: 1; }
   .progress ul { flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
   .progress li { gap: 5px; }
   .progress .dot { width: 18px; height: 18px; }
-  .task-top .icon-button { width: 34px; }
+  .sub-list .icon-button { width: 34px; }
   .segments button, .menu button { min-height: 40px; }
   .parameters { border-left: 0; border-top: 1px solid #1f1f1f; }
   input:not([type]), select, textarea { font-size: 16px; min-height: 42px; } /* 16px stops iOS from zooming in */

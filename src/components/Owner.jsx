@@ -11,8 +11,8 @@ export function OwnerMark({ owner }) {
     : <span className="owner-mark" role="img" title={owner.name} aria-label={owner.name}>{text}</span>;
 }
 
-/** Name and Slack link, always both shown. Stacked with labels for a node, side by side for a task. */
-export function OwnerField({ id, owner, people, fallback, stacked, onChange }) {
+/** Name and Slack link, always both shown. */
+export function OwnerField({ id, owner, people, fallback, onChange }) {
   const [name, setName] = useState(owner?.name || '');
   const [link, setLink] = useState(owner?.slack || '');
   const [wrong, setWrong] = useState(false);
@@ -38,17 +38,17 @@ export function OwnerField({ id, owner, people, fallback, stacked, onChange }) {
   const onEnter = (save) => (e) => { if (e.key === 'Enter') save(); };
 
   return (
-    <div className={`owner${stacked ? ' is-stacked' : ''}`}>
+    <div className="owner">
       <div>
-        {stacked && <label htmlFor={id}>Owner</label>}
-        <input id={id} value={name} aria-label="Owner" placeholder={stacked ? '' : `Owner${fallback?.name ? `: ${fallback.name}` : ''}`} list="people" autoComplete="off"
+        <label htmlFor={id}>Owner</label>
+        <input id={id} value={name} aria-label="Owner" placeholder={fallback?.name ? `Same as its task (${fallback.name})` : ''} list="people" autoComplete="off"
           onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={onEnter(saveName)} />
       </div>
       <div>
-        {stacked && <label htmlFor={`${id}-slack`}>Slack link</label>}
+        <label htmlFor={`${id}-slack`}>Slack link</label>
         <div className="owner-slack">
           <input id={`${id}-slack`} value={link} aria-label="Slack link" aria-invalid={wrong} title={link || undefined}
-            placeholder={stacked ? 'https://team.slack.com/team/U1234567' : 'Slack link'}
+            placeholder="https://team.slack.com/team/U1234567"
             onChange={(e) => { setLink(e.target.value); setWrong(false); }} onBlur={() => saveLink(link)} onKeyDown={onEnter(() => saveLink(link))} />
           {owner?.slack && (
             <a className="icon-button" href={owner.slack} target="_blank" rel="noreferrer" aria-label="Open Slack profile" title="Open Slack profile"><Icon name="open" /></a>

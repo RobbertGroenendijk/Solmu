@@ -1,40 +1,41 @@
 # Solmu
 
-A node-based dependency tracker for game development, inspired by Houdini's network editor but flowing from left to right. Every request starts at a request node and ends at a done node. Departments add their own nodes in between.
+A node-based dependency tracker for game development, inspired by Houdini's network editor but flowing from left to right. Every request starts at a request node and ends at a done node, with tasks in between.
 
 ## How it works
 
-- **Nodes** have a name, a department, a description and a list of tasks.
-- **Tasks** show their name. Click one to fold out its description.
-- **Networks inside tasks**: any task can be broken up into a network of its own, from request to done, as many levels deep as you like. Such a task has a network icon, and its flag follows the tasks inside. Work inside waits for whatever the task itself depends on, and is blocked or cut along with it.
-- **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a task's flag to mark it.
-  - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
-  - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
-  - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut task no longer counts for its own node. Cut a whole node in its parameters.
-- **The progress bar** at the bottom shows how many tasks of the open request have each flag.
-- **Auto layout** keeps nodes arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Moving a node by hand turns it off.
-- **Owners**: give a node or a task an owner, with a link to their Slack profile if you like. A task without one belongs to the owner of its node. The initials on the node open Slack.
-- **Jira**: paste the link of a Jira issue on a task to show its key on the node and open it from there. Nothing is read from or written to Jira.
-- **Notify downstream**, in the parameters of a node, writes a message for everyone who depends directly on it, to copy or share. Solmu does not send it itself yet.
-- **Wires** connect nodes and tasks in any combination. Wires that would make a loop are refused. A dashed wire is still waiting, a solid green one is met.
+- **Everything is a task**, and any task can be broken up into sub-tasks, as many levels deep as you like. A task has a name, department, owner, description, Jira link and flag. A sub-task takes over the department and owner of the task it is in, unless it has its own.
+- **On the canvas** a card lists its direct sub-tasks. Open a task to see those as cards with their own wires, again from request to done.
+- **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a flag to mark a task.
+  - A task that has not started is to do, and turns awaiting by itself once everything before it is done: it can start. Mark it awaiting by hand to allow that earlier.
+  - A task with sub-tasks follows them: blocked if any is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. Work inside waits for whatever the task itself depends on.
+  - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
+- **Wires** connect tasks and the sub-tasks on their cards in any combination. Wires that would make a loop are refused, also when the loop runs through other levels. A dashed wire is still waiting, a solid green one is met. A faint dotted line shows where a task without wires fits in.
+- **The progress bar** shows how the work in the open network stands. A task with sub-tasks is counted as those.
+- **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Moving a card by hand turns it off.
+- **Owners** can have a link to their Slack profile. The initials on a card open it.
+- **Jira**: paste the link of a Jira issue on a task to show its key and open it from there. Nothing is read from or written to Jira.
+- **Notify downstream** writes a message for everyone who depends directly on a task, to copy or share. Solmu does not send it itself yet.
 
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
-| Add a node | `Tab`, or double-click the canvas | Add node |
+| Add a task | `Tab`, or double-click the canvas | Add task |
 | Connect | Drag between ports, or click one and then the other | The same |
-| Add a connected node | Pull a wire onto empty canvas | The same |
+| Add a connected task | Pull a wire onto empty canvas | The same |
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
-| Remove a node or wire | Select it, then `Delete` | Select a wire, or use Parameters for a node |
-| Show everything / the selected node | `H` / `F` | Toolbar |
+| Remove a task or wire | Select it, then `Delete` | Select a wire, or use Parameters for a task |
+| Show everything / the selected task | `H` / `F` | Toolbar |
 | Auto layout on or off | `L` | Toolbar |
 | Show or hide parameters | `P` | Toolbar |
-| Open the network inside a task | Double-click the task, or select it and press `I` | Its network icon, or fold it out |
+| Open the sub-tasks of a task | Double-click it, or select it and press `I` | Its network icon, or Parameters |
 | Up one level | `U` | The bar at the top left |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 
 ## Where the data is
 
 Requests are saved in the browser you use, so other people can't see them yet. Use Export and Import in the `...` menu to pass a request on as a file. To share requests between people, connect a backend in `src/lib/storage.js`.
+
+Requests from before everything was a task are converted when they are opened. The browser keeps the old version under `solmu:v1`.
 
 ## Development
 
@@ -54,7 +55,7 @@ npm run build   # production build into docs/
 | `src/lib/notify.js` | Who is downstream, and the message for them |
 | `src/lib/storage.js` | Loading and saving |
 | `src/components/NetworkView.jsx` | Canvas, dragging and wiring |
-| `src/components/NodeView.jsx` | Nodes and tasks |
+| `src/components/TaskCard.jsx` | Cards and their sub-tasks |
 | `src/components/Parameters.jsx` | Side panel |
 
 ## Hosting on GitHub Pages

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { departmentOf } from '../config.js';
+import { departmentIdOf } from '../lib/graph.js';
 import { downstreamOf, messageFor, ownersOf } from '../lib/notify.js';
 import { displayName } from '../lib/people.js';
 import { Icon } from './Icons.jsx';
 
 /** Shows who is downstream and what to tell them. Sending is left to the user until there is a backend. */
-export default function NotifyDialog({ graph, nodeId, onClose, onMessage }) {
+export default function NotifyDialog({ graph, id, onClose, onMessage }) {
   const dialog = useRef(null);
   const field = useRef(null);
   const copyButton = useRef(null);
-  const [text, setText] = useState(() => messageFor(graph, nodeId));
+  const [text, setText] = useState(() => messageFor(graph, id));
 
-  const profiles = ownersOf(graph, { wires: downstreamOf(graph, nodeId).flatMap((d) => d.wires) }).filter((o) => o.slack);
+  const next = downstreamOf(graph, id);
+  const profiles = [...new Map(next.flatMap(ownersOf).filter((o) => o.slack).map((o) => [o.slack, o])).values()];
 
   useEffect(() => { dialog.current.showModal(); copyButton.current.focus(); }, []);
 
@@ -40,8 +42,8 @@ export default function NotifyDialog({ graph, nodeId, onClose, onMessage }) {
           <button className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>
         <ul className="notify-to" aria-label="For">
-          {downstreamOf(graph, nodeId).map(({ node }) => (
-            <li key={node.id} style={{ background: departmentOf(node.department).color }}>{node.name || 'Untitled'}</li>
+          {next.map(({ graph: g, node }) => (
+            <li key={node.id} style={{ background: departmentOf(departmentIdOf(g, node.id)).color }}>{node.name || 'Untitled'}</li>
           ))}
         </ul>
         <textarea ref={field} id="notify-text" rows={9} value={text} aria-label="Message" onChange={(e) => setText(e.target.value)} />

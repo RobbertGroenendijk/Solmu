@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { find, ownerOf, updateNode, updateTask } from '../src/lib/graph.js';
+import { find, ownerOf } from '../src/lib/graph.js';
 import { messageFor } from '../src/lib/notify.js';
 import { initials, peopleIn, readOwner, readProfile, renamed, reprofiled } from '../src/lib/people.js';
-import { sampleGraphs } from '../src/lib/sample.js';
+import { graph, t } from './helpers.js';
 
 const team = 'https://studio.slack.com/team/U1H63D8SZ';
 const org = 'https://studio.enterprise.slack.com/user/@W1H63D8SZ';
@@ -42,14 +42,12 @@ test('a profile can be filled in before the name', () => {
   assert.equal(initials(''), '@');
 });
 
-test('tasks fall back to the owner of their node, and messages name them', () => {
-  const [model] = sampleGraphs();
+test('sub-tasks fall back to the owner of their task, and messages name them', () => {
   const anna = { name: 'Anna', slack: team };
-  let graph = updateNode(model, 'model', { owner: anna });
-  graph = updateTask(graph, 'model', 'textures', { owner: { name: 'Ben', slack: null } });
-  assert.equal(ownerOf(graph, 'model/final').name, 'Anna');
-  assert.equal(ownerOf(graph, 'model/textures').name, 'Ben');
-  assert.equal(find(graph, 'model/final').task.owner, null);
-  assert.deepEqual(peopleIn([graph]).map((p) => p.name), ['Anna', 'Ben']);
-  assert.match(messageFor(graph, 'concept'), /Character model \(3D art\)\nFor Anna and Ben\n- /);
+  const top = graph([t('a'), { ...t('b', [t('x'), { ...t('y'), owner: { name: 'Ben' } }]), owner: anna }], [['a', 'b/x'], ['a', 'b/y']]);
+  assert.equal(ownerOf(top, 'b/x').name, 'Anna');
+  assert.equal(ownerOf(top, 'b/y').name, 'Ben');
+  assert.equal(find(top, 'b/x').owner, null);
+  assert.deepEqual(peopleIn([top]).map((p) => p.name), ['Anna', 'Ben']);
+  assert.match(messageFor(top, 'a'), /\nb\nFor Anna and Ben\n- /);
 });

@@ -35,10 +35,10 @@ export function useDocument() {
     });
   }, []);
 
-  // Edits the open network, however deep it is.
-  const editGraph = useCallback((fn, group) => change((d) => {
+  // Edits the graph at a path of task ids in the current request.
+  const editAt = useCallback((path, fn, group) => change((d) => {
     const graph = rootOf(d);
-    const next = editInside(graph, pathOf(d), fn);
+    const next = editInside(graph, path, fn);
     return next === graph ? d : { ...d, graphs: d.graphs.map((g) => (g === graph ? next : g)) };
   }, group), [change]);
 
@@ -55,7 +55,7 @@ export function useDocument() {
   const graphs = graphsAlong(rootOf(doc), path);
 
   return {
-    doc, change, editGraph, undo, redo, open, dive, saved, path, graphs,
+    doc, change, editAt, undo, redo, open, dive, saved, path, graphs,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
   };

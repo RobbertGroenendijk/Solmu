@@ -5,7 +5,7 @@ import { FlagMark } from './Icons.jsx';
 // Done fills up from the left.
 const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));
 
-/** All tasks of the open network, including those inside other tasks, split by flag. */
+/** The work in the open graph, split by flag. A task with sub-tasks is counted as those. */
 export default function ProgressBar({ graph }) {
   const tasks = leafTasks(graph).map((t) => t.flag);
   const parts = ORDER.map((s) => ({ ...s, count: tasks.filter((flag) => flag === s.id).length }));

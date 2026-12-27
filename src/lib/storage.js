@@ -3,35 +3,43 @@
 import { newId, readGraph } from './graph.js';
 import { sampleGraphs } from './sample.js';
 
-const KEY = 'solmu:v1';
+const KEY = 'solmu:v2';
+// From when nodes held tasks. It is read once and never changed, so it stays behind as a copy.
+const OLD_KEY = 'solmu:v1';
 
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
-  const said = JSON.stringify([
-    graph.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.tasks.map((t) => [t.id, t.name, t.description, t.status, t.jira, t.owner, ...(t.network ? [fingerprint(t.network)] : [])]), ...(n.cut ? ['cut'] : [])]),
-    graph.wires.map((w) => [w.from, w.to]),
-  ]);
+  const said = (g) => [
+    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside)]),
+    g.wires.map((w) => [w.from, w.to]),
+  ];
   let code = 0;
-  for (const c of said) code = (Math.imul(code, 31) + c.codePointAt(0)) | 0;
+  for (const c of JSON.stringify(said(graph))) code = (Math.imul(code, 31) + c.codePointAt(0)) | 0;
   return code;
 }
 
 // Examples from earlier versions. An untouched one makes way for the current examples; one you changed is kept.
-const OLD_EXAMPLES = { 'example-model': 1062121671, 'example-attack': -538763495, 'example-character': -1164384509 };
+const OLD_EXAMPLES = {
+  'example-character': [-241581927],
+  'example-untidy': [1252408070],
+  'example-model': [1528667725],
+  'example-attack': [244708569],
+  'example-character-2': [-2057784775],
+};
 
 function refreshExamples({ graphs, current }) {
   const isOld = (g) => g.id === 'example' || g.id in OLD_EXAMPLES;
   if (!graphs.some(isOld)) return { graphs, current };
   const examples = sampleGraphs().filter((e) => !graphs.some((g) => g.id === e.id));
   const kept = graphs
-    .filter((g) => !isOld(g) || (g.id !== 'example' && fingerprint(g) !== OLD_EXAMPLES[g.id]))
+    .filter((g) => !isOld(g) || (g.id !== 'example' && !OLD_EXAMPLES[g.id].includes(fingerprint(g))))
     .map((g) => (isOld(g) ? { ...g, id: newId() } : g));
-  return { graphs: [...examples, ...kept], current: kept.some((g) => g.id === current) ? current : examples[0].id };
+  return { graphs: [...examples, ...kept], current: kept.some((g) => g.id === current) ? current : examples[0]?.id };
 }
 
 export function load() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
+    const raw = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY));
     const { graphs, current } = refreshExamples({ graphs: raw.graphs.map(readGraph), current: raw.current });
     const found = graphs.some((g) => g.id === current);
     const path = found && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];

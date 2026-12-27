@@ -27,13 +27,11 @@ export const displayName = (owner) => owner.name || 'Slack profile';
 /** Everyone who owns something in these graphs, once each. A mention with a Slack profile wins. */
 export function peopleIn(graphs) {
   const people = new Map();
-  const nodesIn = (graph) => graph.nodes.flatMap((n) => [n, ...n.tasks.flatMap((t) => (t.network ? nodesIn(t.network) : []))]);
-  for (const node of graphs.flatMap(nodesIn)) {
-    for (const { owner } of [node, ...node.tasks]) {
-      if (!owner?.name) continue;
-      const id = owner.name.toLowerCase();
-      if (!people.get(id)?.slack) people.set(id, owner);
-    }
+  const all = (graph) => graph.nodes.flatMap((n) => [n, ...(n.inside ? all(n.inside) : [])]);
+  for (const { owner } of graphs.flatMap(all)) {
+    if (!owner?.name) continue;
+    const id = owner.name.toLowerCase();
+    if (!people.get(id)?.slack) people.set(id, owner);
   }
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
