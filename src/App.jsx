@@ -6,6 +6,7 @@ import Parameters from './components/Parameters.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
+import { peopleIn } from './lib/people.js';
 import { useDocument } from './lib/useDocument.js';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
@@ -208,7 +209,7 @@ export default function App() {
       <ProgressBar key={`progress-${graph.id}`} graph={graph} />
 
       {pane && (
-        <Parameters graph={graph} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode} onNotify={setNotifying}
+        <Parameters graph={graph} people={peopleIn(doc.graphs)} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode} onNotify={setNotifying}
           onOpenNode={(id, taskId) => { setSelected({ type: 'node', id, taskId }); network.current.frame([id]); }}
           onClose={() => setPane(false)} />
       )}

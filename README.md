@@ -10,6 +10,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
   - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
 - **The progress bar** at the bottom shows how many tasks of the open request have each flag.
+- **Owners**: give a node or a task an owner, with a link to their Slack profile if you like. A task without one belongs to the owner of its node. The initials on the node open Slack.
 - **Jira**: paste the link of a Jira issue on a task to show its key on the node and open it from there. Nothing is read from or written to Jira.
 - **Notify downstream**, in the parameters of a node, writes a message for everyone who depends directly on it, to copy or share. Solmu does not send it itself yet.
 - **Wires** connect nodes and tasks in any combination. Wires that would make a loop are refused. A dashed wire is still waiting, a solid green one is met.
@@ -43,6 +44,7 @@ npm run build   # production build into docs/
 | --- | --- |
 | `src/config.js` | App name, departments and their colours |
 | `src/lib/graph.js` | Rules: flags, dependencies, loops, arranging |
+| `src/lib/people.js` | Owners and Slack profile links |
 | `src/lib/jira.js` | Reading Jira links |
 | `src/lib/notify.js` | Who is downstream, and the message for them |
 | `src/lib/storage.js` | Loading and saving |

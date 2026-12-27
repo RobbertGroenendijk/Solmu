@@ -1,10 +1,12 @@
 import { readIssue } from './jira.js';
+import { readOwner } from './people.js';
 
 // All rules about nodes, tasks and wires live here, as pure functions without React.
 //
 // graph = { id, nodes: [node], wires: [{ id, from, to }] }
-// node  = { id, kind: 'request' | 'work' | 'done', name, description, department, x, y, tasks: [task] }
-// task  = { id, name, description, status, jira } where jira is the address of an issue, or null
+// node  = { id, kind: 'request' | 'work' | 'done', name, description, department, owner, x, y, tasks: [task] }
+// task  = { id, name, description, status, jira, owner }
+// jira is the address of an issue, or null. For owner see people.js.
 //
 // A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done'.
 // Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
@@ -25,6 +27,12 @@ export function find(graph, key) {
   const task = taskId ? node?.tasks.find((t) => t.id === taskId) : undefined;
   return { node, task, exists: Boolean(taskId ? task : node) };
 }
+
+/** Who a node or task belongs to. A task without an owner belongs to the owner of its node. */
+export const ownerOf = (graph, key) => {
+  const { node, task } = find(graph, key);
+  return task?.owner || node.owner;
+};
 
 export function labelOf(graph, key) {
   const { node, task } = find(graph, key);
@@ -133,7 +141,7 @@ export const updateNode = (graph, id, patch) => ({
 });
 
 export const makeNode = (department, name, x, y) => ({
-  id: newId(), kind: 'work', name, description: '', department, x, y, tasks: [],
+  id: newId(), kind: 'work', name, description: '', department, owner: null, x, y, tasks: [],
 });
 
 export const addNode = (graph, node) => ({ ...graph, nodes: [...graph.nodes, node] });
@@ -149,7 +157,7 @@ export function removeNode(graph, id) {
 
 const withTasks = (graph, nodeId, fn) => updateNode(graph, nodeId, { tasks: fn(find(graph, nodeId).node.tasks) });
 
-export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo', jira: null });
+export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo', jira: null, owner: null });
 export const addTask = (graph, nodeId, task) => withTasks(graph, nodeId, (ts) => [...ts, task]);
 export const updateTask = (graph, nodeId, taskId, patch) =>
   withTasks(graph, nodeId, (ts) => ts.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
@@ -175,7 +183,7 @@ export const moveTask = (graph, nodeId, taskId, step) =>
   });
 
 export function emptyGraph(name = 'New request') {
-  const base = { description: '', department: null, tasks: [], y: 0 };
+  const base = { description: '', department: null, owner: null, tasks: [], y: 0 };
   return {
     id: newId(),
     nodes: [
@@ -245,6 +253,7 @@ export function readGraph(raw) {
     name: text(n.name),
     description: text(n.description),
     department: n.department ?? null,
+    owner: readOwner(n.owner),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
     tasks: (Array.isArray(n.tasks) ? n.tasks : []).map((t) => ({
@@ -254,6 +263,7 @@ export function readGraph(raw) {
       // Anything else, such as 'awaiting' from an earlier version, has not started.
       status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'todo',
       jira: readIssue(t.jira),
+      owner: readOwner(t.owner),
     })),
   }));
   for (const kind of ['request', 'done']) {

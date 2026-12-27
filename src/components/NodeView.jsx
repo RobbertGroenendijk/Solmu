@@ -1,7 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
 import { issueKey } from '../lib/jira.js';
-import { flagOf, labelOf, taskKey, waitingOn } from '../lib/graph.js';
+import { flagOf, labelOf, ownerOf, taskKey, waitingOn } from '../lib/graph.js';
+import { OwnerMark } from './Owner.jsx';
 import { FlagMark } from './Icons.jsx';
 
 function Port({ id, side, label }) {
@@ -15,6 +16,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
   const [open, setOpen] = useState(false);
   const key = taskKey(node.id, task.id);
   const waiting = waitingOn(graph, key);
+  const owner = ownerOf(graph, key);
   const flag = flagOf(graph, key);
   const name = task.name || 'Untitled task';
   return (
@@ -25,6 +27,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
         </button>
+        <OwnerMark owner={task.owner} />
         {task.jira && (
           <a className="task-jira" href={task.jira} target="_blank" rel="noreferrer" draggable={false} title="Open in Jira">{issueKey(task.jira)}</a>
         )}
@@ -38,6 +41,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
           <p>{task.description || 'No description yet.'}</p>
+          {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{owner.name}</a> : owner.name}</p>}
           {waiting.length > 0 && <p className="waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
         </div>
       </div>
@@ -84,6 +88,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTas
           <strong>{name}</strong>
           {department && department.name !== name && <span>{department.name}</span>}
         </button>
+        <OwnerMark owner={node.owner} />
         {node.kind !== 'request' && (
           <span className={`flag flag-${status}`} role="img" title={flagName(status)} aria-label={flagName(status)}>
             <FlagMark status={status} />

@@ -4,6 +4,7 @@ import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
 import JiraField from './JiraField.jsx';
+import { OwnerField } from './Owner.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 
 function DependsOn({ graph, id, edit }) {
@@ -32,7 +33,7 @@ function DependsOn({ graph, id, edit }) {
   );
 }
 
-function TaskFields({ graph, node, task, index, focused, edit }) {
+function TaskFields({ graph, node, task, index, focused, edit, people }) {
   const ref = useRef(null);
   const set = (patch, group) => edit((x) => g.updateTask(x, node.id, task.id, patch), group && `${task.id}:${group}`);
   useEffect(() => { if (focused) ref.current.scrollIntoView({ block: 'nearest' }); }, [focused]);
@@ -50,6 +51,7 @@ function TaskFields({ graph, node, task, index, focused, edit }) {
       <div className="segments" role="group" aria-label="Status">
         <FlagChoices graph={graph} nodeId={node.id} taskId={task.id} onPick={(flag) => edit((x) => g.setFlag(x, node.id, task.id, flag))} />
       </div>
+      <OwnerField id={`owner-${task.id}`} owner={task.owner} fallback={node.owner} people={people} onChange={(owner) => set({ owner })} />
       <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
       <DependsOn graph={graph} id={g.taskKey(node.id, task.id)} edit={edit} />
     </li>
@@ -74,7 +76,7 @@ function Overview({ graph, onOpenNode }) {
   );
 }
 
-export default function Parameters({ graph, selected, edit, onAddTask, onRemoveNode, onNotify, onOpenNode, onClose }) {
+export default function Parameters({ graph, people, selected, edit, onAddTask, onRemoveNode, onNotify, onOpenNode, onClose }) {
   const node = selected?.type === 'node' && graph.nodes.find((n) => n.id === selected.id);
   const set = (patch, group) => edit((x) => g.updateNode(x, node.id, patch), group && `${node.id}:${group}`);
   return (
@@ -83,6 +85,7 @@ export default function Parameters({ graph, selected, edit, onAddTask, onRemoveN
         <h2>{node ? 'Parameters' : 'Overview'}</h2>
         <button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
+      <datalist id="people">{people.map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <div className="pane-body">
         {!node && <Overview graph={graph} onOpenNode={onOpenNode} />}
         {node && (
@@ -97,6 +100,11 @@ export default function Parameters({ graph, selected, edit, onAddTask, onRemoveN
                   {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </label>
+            )}
+            {node.kind !== 'done' && (
+              <div className="field"><span>Owner</span>
+                <OwnerField id="node-owner" owner={node.owner} people={people} onChange={(owner) => set({ owner })} />
+              </div>
             )}
             <label className="field"><span>Description</span>
               <textarea rows={3} value={node.description} onChange={(e) => set({ description: e.target.value }, 'description')} />
@@ -113,7 +121,7 @@ export default function Parameters({ graph, selected, edit, onAddTask, onRemoveN
                 <h3>Tasks</h3>
                 <ul className="task-list">
                   {node.tasks.map((t, i) => (
-                    <TaskFields key={t.id} graph={graph} node={node} task={t} index={i} focused={selected.taskId === t.id} edit={edit} />
+                    <TaskFields key={t.id} graph={graph} node={node} task={t} index={i} focused={selected.taskId === t.id} edit={edit} people={people} />
                   ))}
                 </ul>
                 <div className="pane-actions">

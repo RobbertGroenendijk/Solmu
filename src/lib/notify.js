@@ -1,5 +1,5 @@
 import { departmentOf, flagName } from '../config.js';
-import { find, flagOf, labelOf, splitKey, titleOf, waitingOn } from './graph.js';
+import { find, flagOf, labelOf, ownerOf, splitKey, titleOf, waitingOn } from './graph.js';
 
 /** The nodes that depend directly on a node or on one of its tasks, with the wires that lead there. */
 export function downstreamOf(graph, nodeId) {
@@ -13,6 +13,12 @@ export function downstreamOf(graph, nodeId) {
     found.get(target).wires.push(wire);
   }
   return [...found.values()];
+}
+
+/** The owners of what a node's wires lead to, once each. */
+export function ownersOf(graph, { wires }) {
+  const owners = wires.map((w) => ownerOf(graph, w.to)).filter(Boolean);
+  return [...new Map(owners.map((o) => [o.name.toLowerCase(), o])).values()];
 }
 
 const withDepartment = (node) => {
@@ -44,7 +50,13 @@ export function messageFor(graph, nodeId) {
   const parts = downstreamOf(graph, nodeId).map((d) => {
     // Work that is finished on both ends is old news, unless there is nothing else to say.
     const open = d.wires.filter((w) => flagOf(graph, w.from) !== 'done' || flagOf(graph, w.to) !== 'done');
-    return [withDepartment(d.node), ...(open.length ? open : d.wires).map((w) => lineFor(graph, w))].join('\n');
+    const wires = open.length ? open : d.wires;
+    const owners = ownersOf(graph, { wires });
+    return [
+      withDepartment(d.node),
+      ...(owners.length ? [`For ${list(owners.map((o) => o.name))}`] : []),
+      ...wires.map((w) => lineFor(graph, w)),
+    ].join('\n');
   });
   return [heading, ...parts].join('\n\n');
 }

@@ -133,6 +133,11 @@ textarea { resize: vertical; display: block; }
 .task-name span { overflow-wrap: anywhere; line-height: 1.25; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
+/* Initials of an owner. */
+.owner-mark { align-self: center; flex: none; width: 24px; height: 24px; margin-right: 7px; display: grid; place-items: center; border-radius: 50%; background: #1f1f1f; color: #f0f0f0; font-size: 11px; font-weight: 700; line-height: 1; text-decoration: none; user-select: none; }
+a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
+.node-request .owner-mark { margin-right: 20px; }
+.fold a { color: #a9d0f5; }
 .task-jira { align-self: center; padding: 6px 8px 6px 2px; font-size: 13px; color: #a9d0f5; white-space: nowrap; text-underline-offset: 2px; }
 .chevron { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; transition: transform .15s; }
 [aria-expanded='true'] .chevron { transform: rotate(90deg); }
@@ -198,6 +203,13 @@ small { font-size: 14px; color: var(--muted); }
 .ready button { width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; background: var(--node); border-radius: 3px; }
 .ready small { display: block; }
 
+.owner-row { display: flex; align-items: center; gap: 6px; }
+.owner-row input { flex: 1 1 0; min-width: 0; }
+.owner-row a, .notify-people a { color: #a9d0f5; white-space: nowrap; }
+.owner p { margin-top: 4px; }
+.task-fields .owner { margin-top: 8px; }
+.notify-people { margin: -6px 0 14px; }
+.notify-people a { margin-left: 8px; }
 .jira, .jira-add { margin-top: 8px; }
 .jira { display: flex; align-items: center; gap: 6px; }
 .jira a { color: #a9d0f5; font-weight: 600; }
