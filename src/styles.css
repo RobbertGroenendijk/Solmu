@@ -13,7 +13,7 @@
   --ready: #58aaf0;
   --progress: #f0b429;
   --blocked: #f0705c;
-  --cut: #1f1f1f;
+  --cut: #ab6ee8;
   --done: #62b86f;
   --select: #ffffff;
   --refuse: #f0705c;
@@ -92,7 +92,7 @@ textarea { resize: vertical; display: block; }
 .wire-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .wire-line { stroke: #8f8f8f; stroke-width: 2; stroke-dasharray: 7 6; pointer-events: none; }
 .wire.is-met .wire-line { stroke: var(--done); stroke-dasharray: none; }
-.wire.is-cut .wire-line { stroke: var(--blocked); stroke-dasharray: 2 6; stroke-linecap: round; }
+.wire.is-cut .wire-line { stroke: var(--cut); stroke-dasharray: 2 6; stroke-linecap: round; }
 .wire.is-near .wire-line, .wire:hover .wire-line { stroke-width: 3.5; }
 .wire.is-near:not(.is-met, .is-cut) .wire-line { stroke: #cfcfcf; }
 .wire.is-selected .wire-line { stroke: var(--select); stroke-width: 3.5; }
@@ -128,7 +128,7 @@ textarea { resize: vertical; display: block; }
 .flag-todo { background: var(--todo); color: var(--ink); }
 .flag-ready { background: var(--ready); color: var(--ink); }
 .flag-progress { background: var(--progress); color: var(--ink); }
-.flag-cut { background: var(--cut) repeating-linear-gradient(135deg, #0000 0 4px, #ffffff1f 4px 6px); color: #d0d0d0; }
+.flag-cut { background: var(--cut); color: var(--ink); }
 .flag-blocked { background: var(--blocked); color: var(--ink); }
 .flag-done { background: var(--done); color: var(--ink); }
 .flag-mark { width: 17px; height: 17px; }
