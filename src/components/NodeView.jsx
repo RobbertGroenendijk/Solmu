@@ -3,6 +3,7 @@ import { departmentOf, flagName } from '../config.js';
 import { issueKey } from '../lib/jira.js';
 import { flagOf, labelOf, ownerOf, taskKey, waitingOn } from '../lib/graph.js';
 import { OwnerMark } from './Owner.jsx';
+import { displayName } from '../lib/people.js';
 import { FlagMark } from './Icons.jsx';
 
 function Port({ id, side, label }) {
@@ -41,7 +42,7 @@ function TaskRow({ graph, node, task, selected, onOpenFlag }) {
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
           <p>{task.description || 'No description yet.'}</p>
-          {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{owner.name}</a> : owner.name}</p>}
+          {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           {waiting.length > 0 && <p className="waiting">Needs {waiting.map((k) => labelOf(graph, k)).join(', ')}</p>}
         </div>
       </div>

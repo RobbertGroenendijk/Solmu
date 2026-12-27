@@ -1,4 +1,5 @@
 // owner = { name, slack } or null. slack is the address of a Slack profile, or null.
+// With only a profile filled in, the name is empty.
 const MEMBER = /^[UW][A-Z0-9]{6,}$/;
 
 /**
@@ -17,15 +18,18 @@ export function readProfile(text, known = null) {
 
 export function readOwner(raw) {
   const name = typeof raw?.name === 'string' ? raw.name.trim() : '';
-  return name ? { name, slack: readProfile(raw.slack) } : null;
+  const slack = readProfile(raw?.slack);
+  return name || slack ? { name, slack } : null;
 }
+
+export const displayName = (owner) => owner.name || 'Slack profile';
 
 /** Everyone who owns something in these graphs, once each. A mention with a Slack profile wins. */
 export function peopleIn(graphs) {
   const people = new Map();
   for (const node of graphs.flatMap((g) => g.nodes)) {
     for (const { owner } of [node, ...node.tasks]) {
-      if (!owner) continue;
+      if (!owner?.name) continue;
       const id = owner.name.toLowerCase();
       if (!people.get(id)?.slack) people.set(id, owner);
     }
@@ -38,10 +42,18 @@ export function renamed(owner, name, people) {
   const trimmed = name.trim();
   if (!trimmed) return null;
   if (owner?.name === trimmed) return owner;
+  if (owner && !owner.name) return { ...owner, name: trimmed }; // The profile was filled in first.
   return people.find((p) => p.name.toLowerCase() === trimmed.toLowerCase()) || { name: trimmed, slack: null };
 }
 
+/** The owner after the Slack field changes. A profile without a name picks up the name used before. */
+export function reprofiled(owner, slack, people) {
+  if (owner?.name) return { ...owner, slack };
+  return slack && (people.find((p) => p.slack === slack) || { name: '', slack });
+}
+
 export function initials(name) {
+  if (!name.trim()) return '@';
   const words = name.split(/\s+/).filter(Boolean);
   return [words[0], words.length > 1 ? words.at(-1) : ''].map((w) => [...w][0] || '').join('').toUpperCase();
 }

@@ -203,9 +203,14 @@ small { font-size: 14px; color: var(--muted); }
 .ready button { width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; background: var(--node); border-radius: 3px; }
 .ready small { display: block; }
 
-.owner-row { display: flex; align-items: center; gap: 6px; }
-.owner-row input { flex: 1 1 0; min-width: 0; }
-.owner-row a, .notify-people a { color: #a9d0f5; white-space: nowrap; }
+.owner { display: flex; gap: 6px; }
+.owner > div { flex: 1 1 0; min-width: 0; }
+.owner.is-stacked { display: block; }
+.owner label { display: block; margin-bottom: 3px; color: var(--muted); font-size: 14px; }
+.owner.is-stacked > div { margin-bottom: 12px; }
+.owner-slack { display: flex; }
+.owner-slack input { text-overflow: ellipsis; }
+.notify-people a { color: #a9d0f5; white-space: nowrap; }
 .owner p { margin-top: 4px; }
 .task-fields .owner { margin-top: 8px; }
 .notify-people { margin: -6px 0 14px; }

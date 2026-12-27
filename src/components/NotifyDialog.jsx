@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { departmentOf } from '../config.js';
 import { downstreamOf, messageFor, ownersOf } from '../lib/notify.js';
+import { displayName } from '../lib/people.js';
 import { Icon } from './Icons.jsx';
 
 /** Shows who is downstream and what to tell them. Sending is left to the user until there is a backend. */
@@ -46,7 +47,7 @@ export default function NotifyDialog({ graph, nodeId, onClose, onMessage }) {
         <textarea ref={field} id="notify-text" rows={9} value={text} aria-label="Message" onChange={(e) => setText(e.target.value)} />
         <p className="hint">Solmu can’t send messages yet. Paste this in your team chat.</p>
         {profiles.length > 0 && (
-          <p className="notify-people">Open in Slack: {profiles.map((o) => <a key={o.slack} href={o.slack} target="_blank" rel="noreferrer">{o.name}</a>)}</p>
+          <p className="notify-people">Open in Slack: {profiles.map((o) => <a key={o.slack} href={o.slack} target="_blank" rel="noreferrer">{displayName(o)}</a>)}</p>
         )}
         <div className="notify-actions">
           {navigator.share && <button className="button" onClick={share}>Share</button>}

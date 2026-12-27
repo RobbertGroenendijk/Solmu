@@ -102,9 +102,7 @@ export default function Parameters({ graph, people, selected, edit, onAddTask, o
               </label>
             )}
             {node.kind !== 'done' && (
-              <div className="field"><span>Owner</span>
-                <OwnerField id="node-owner" owner={node.owner} people={people} onChange={(owner) => set({ owner })} />
-              </div>
+              <OwnerField id="node-owner" stacked owner={node.owner} people={people} onChange={(owner) => set({ owner })} />
             )}
             <label className="field"><span>Description</span>
               <textarea rows={3} value={node.description} onChange={(e) => set({ description: e.target.value }, 'description')} />

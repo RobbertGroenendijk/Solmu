@@ -18,7 +18,7 @@ export function downstreamOf(graph, nodeId) {
 /** The owners of what a node's wires lead to, once each. */
 export function ownersOf(graph, { wires }) {
   const owners = wires.map((w) => ownerOf(graph, w.to)).filter(Boolean);
-  return [...new Map(owners.map((o) => [o.name.toLowerCase(), o])).values()];
+  return [...new Map(owners.map((o) => [(o.name || o.slack).toLowerCase(), o])).values()];
 }
 
 const withDepartment = (node) => {
@@ -51,7 +51,7 @@ export function messageFor(graph, nodeId) {
     // Work that is finished on both ends is old news, unless there is nothing else to say.
     const open = d.wires.filter((w) => flagOf(graph, w.from) !== 'done' || flagOf(graph, w.to) !== 'done');
     const wires = open.length ? open : d.wires;
-    const owners = ownersOf(graph, { wires });
+    const owners = ownersOf(graph, { wires }).filter((o) => o.name);
     return [
       withDepartment(d.node),
       ...(owners.length ? [`For ${list(owners.map((o) => o.name))}`] : []),

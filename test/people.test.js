@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { find, ownerOf, updateNode, updateTask } from '../src/lib/graph.js';
 import { messageFor } from '../src/lib/notify.js';
-import { initials, peopleIn, readOwner, readProfile, renamed } from '../src/lib/people.js';
+import { initials, peopleIn, readOwner, readProfile, renamed, reprofiled } from '../src/lib/people.js';
 import { sampleGraphs } from '../src/lib/sample.js';
 
 const team = 'https://studio.slack.com/team/U1H63D8SZ';
@@ -28,6 +28,18 @@ test('a profile stays with its person', () => {
   assert.equal(renamed(anna, '', [anna]), null);
   assert.equal(initials('Anna van der Smit'), 'AS');
   assert.equal(initials('ben'), 'B');
+});
+
+test('a profile can be filled in before the name', () => {
+  const anna = { name: 'Anna', slack: team };
+  assert.equal(reprofiled(null, team, [anna]), anna);
+  const nameless = reprofiled(null, team, []);
+  assert.deepEqual(nameless, { name: '', slack: team });
+  assert.deepEqual(readOwner(nameless), nameless);
+  assert.deepEqual(renamed(nameless, 'Ben', []), { name: 'Ben', slack: team });
+  assert.equal(reprofiled(nameless, null, []), null);
+  assert.deepEqual(reprofiled(anna, null, []), { name: 'Anna', slack: null });
+  assert.equal(initials(''), '@');
 });
 
 test('tasks fall back to the owner of their node, and messages name them', () => {
