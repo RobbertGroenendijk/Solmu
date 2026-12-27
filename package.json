@@ -1,0 +1,19 @@
+{
+  "name": "solmu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node-based dependency tracker for game development.",
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs --watch",
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}

@@ -1,0 +1,32 @@
+const PATHS = {
+  plus: 'M8 3v10M3 8h10',
+  undo: 'M6 3 3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H6',
+  redo: 'm10 3 3 3-3 3M13 6H6.5a3.5 3.5 0 0 0 0 7H10',
+  frame: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3',
+  arrange: 'M2 6h3v4H2zM11 2.5h3v4h-3zM11 9.5h3v4h-3zM5 8h3M11 4.5H8v7h3',
+  panel: 'M2.5 3h11v10h-11zM9.5 3v10',
+  more: 'M3 8h.01M8 8h.01M13 8h.01',
+  close: 'm4 4 8 8M12 4l-8 8',
+  up: 'm4 10 4-4 4 4',
+  down: 'm4 6 4 4 4-4',
+  trash: 'M3 4.5h10M6.5 4V2.5h3V4M4.5 4.5l.5 9h6l.5-9',
+};
+
+export function Icon({ name }) {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d={PATHS[name]} strokeWidth={name === 'more' ? 2.4 : 1.5} />
+    </svg>
+  );
+}
+
+/** The mark inside a flag. The shape differs per status, so it does not rely on colour alone. */
+export function FlagMark({ status }) {
+  return (
+    <svg className="flag-mark" viewBox="0 0 16 16" aria-hidden="true">
+      {status === 'done' ? <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.4" />
+        : <circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" strokeWidth="2" />}
+      {status === 'progress' && <path d="M8 3.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor" />}
+    </svg>
+  );
+}
