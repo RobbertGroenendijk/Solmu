@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { STATUSES, departmentOf, statusName } from '../config.js';
-import { labelOf, statusOf, taskKey, waitingOn } from '../lib/graph.js';
+import { STATUSES, departmentOf, flagName } from '../config.js';
+import { flagOf, labelOf, taskKey, waitingOn } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
 function Port({ id, side, label }) {
@@ -14,6 +14,7 @@ function TaskRow({ graph, node, task, selected, onStatus }) {
   const [open, setOpen] = useState(false);
   const key = taskKey(node.id, task.id);
   const waiting = waitingOn(graph, key);
+  const flag = flagOf(graph, key);
   const name = task.name || 'Untitled task';
   const next = STATUSES[(STATUSES.findIndex((s) => s.id === task.status) + 1) % STATUSES.length];
   return (
@@ -24,10 +25,10 @@ function TaskRow({ graph, node, task, selected, onStatus }) {
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
         </button>
-        <button className={`flag flag-${task.status}`} onClick={() => onStatus(node.id, task.id, next.id)}
-          title={`${statusName(task.status)}. Click for ${next.name.toLowerCase()}.`}
-          aria-label={`${name}: ${statusName(task.status)}. Change to ${next.name.toLowerCase()}.`}>
-          <FlagMark status={task.status} />
+        <button className={`flag flag-${flag}`} onClick={() => onStatus(node.id, task.id, next.id)}
+          title={`${flagName(flag)}. Click for ${next.name.toLowerCase()}.`}
+          aria-label={`${name}: ${flagName(flag)}. Change to ${next.name.toLowerCase()}.`}>
+          <FlagMark status={flag} />
         </button>
         <Port id={key} side="out" label={name} />
       </div>
@@ -66,7 +67,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onStatus, onAddTask 
   }, []);
 
   const department = node.kind === 'work' ? departmentOf(node.department) : null;
-  const status = statusOf(graph, node.id);
+  const status = flagOf(graph, node.id);
   const waiting = waitingOn(graph, node.id);
   const name = node.name || 'Untitled';
   const nodeSelected = selected?.type === 'node' && selected.id === node.id;
@@ -81,7 +82,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onStatus, onAddTask 
           {department && department.name !== name && <span>{department.name}</span>}
         </button>
         {node.kind !== 'request' && (
-          <span className={`flag flag-${status}`} role="img" title={statusName(status)} aria-label={statusName(status)}>
+          <span className={`flag flag-${status}`} role="img" title={flagName(status)} aria-label={flagName(status)}>
             <FlagMark status={status} />
           </span>
         )}

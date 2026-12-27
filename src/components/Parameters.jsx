@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DEPARTMENTS, STATUSES } from '../config.js';
+import { DEPARTMENTS, STATUSES, flagName } from '../config.js';
 import * as g from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
 
@@ -12,7 +12,7 @@ function DependsOn({ graph, id, edit }) {
       <ul className="depends">
         {wires.map((w) => {
           const { node, task } = g.find(graph, w.from);
-          const status = g.statusOf(graph, w.from);
+          const status = g.flagOf(graph, w.from);
           const label = g.labelOf(graph, w.from);
           return (
             <li key={w.id}>
@@ -31,6 +31,7 @@ function DependsOn({ graph, id, edit }) {
 
 function TaskFields({ graph, node, task, index, focused, edit }) {
   const ref = useRef(null);
+  const flag = g.flagOf(graph, g.taskKey(node.id, task.id));
   const set = (patch, group) => edit((x) => g.updateTask(x, node.id, task.id, patch), group && `${task.id}:${group}`);
   useEffect(() => { if (focused) ref.current.scrollIntoView({ block: 'nearest' }); }, [focused]);
   return (
@@ -45,11 +46,15 @@ function TaskFields({ graph, node, task, index, focused, edit }) {
       <textarea rows={2} value={task.description} placeholder="Task description" aria-label="Task description"
         onChange={(e) => set({ description: e.target.value }, 'description')} />
       <div className="segments" role="group" aria-label="Status">
-        {STATUSES.map((s) => (
-          <button key={s.id} className={task.status === s.id ? `flag-${s.id}` : ''} aria-pressed={task.status === s.id} onClick={() => set({ status: s.id })}>
-            <FlagMark status={s.id} />{s.name}
-          </button>
-        ))}
+        {STATUSES.map((s) => {
+          const active = task.status === s.id;
+          const shown = active ? flag : s.id; // A to do task that can start reads as ready.
+          return (
+            <button key={s.id} className={active ? `flag-${shown}` : ''} aria-pressed={active} onClick={() => set({ status: s.id })}>
+              <FlagMark status={shown} />{flagName(shown)}
+            </button>
+          );
+        })}
       </div>
       <DependsOn graph={graph} id={g.taskKey(node.id, task.id)} edit={edit} />
     </li>

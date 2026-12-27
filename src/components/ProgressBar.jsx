@@ -1,12 +1,13 @@
-import { STATUSES } from '../config.js';
+import { FLAGS } from '../config.js';
+import { flagOf, taskKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-const ORDER = [...STATUSES].reverse(); // Done fills up from the left.
+const ORDER = [...FLAGS].reverse(); // Done fills up from the left.
 
-/** All tasks of the open request, split by status. */
+/** All tasks of the open request, split by flag. */
 export default function ProgressBar({ graph }) {
-  const tasks = graph.nodes.flatMap((n) => n.tasks);
-  const parts = ORDER.map((s) => ({ ...s, count: tasks.filter((t) => t.status === s.id).length }));
+  const tasks = graph.nodes.flatMap((n) => n.tasks.map((t) => flagOf(graph, taskKey(n.id, t.id))));
+  const parts = ORDER.map((s) => ({ ...s, count: tasks.filter((flag) => flag === s.id).length }));
   return (
     <section className="progress" aria-label="Progress">
       <strong>{tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : 'No tasks yet'}</strong>

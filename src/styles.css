@@ -10,6 +10,7 @@
   --muted: #b4b4b4;
   --ink: #1b1b1b;
   --todo: #8c8c8c;
+  --ready: #58aaf0;
   --progress: #f0b429;
   --done: #62b86f;
   --select: #ffffff;
@@ -113,6 +114,7 @@ textarea { resize: vertical; display: block; }
 
 .flag { display: grid; place-items: center; width: 40px; flex: none; color: var(--ink); }
 .flag-todo { background: var(--todo); color: var(--ink); }
+.flag-ready { background: var(--ready); color: var(--ink); }
 .flag-progress { background: var(--progress); color: var(--ink); }
 .flag-done { background: var(--done); color: var(--ink); }
 .flag-mark { width: 17px; height: 17px; }
@@ -200,8 +202,9 @@ small { font-size: 14px; color: var(--muted); }
   .button, .icon-button { height: 42px; }
   .icon-button { width: 42px; }
   .progress { flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; }
-  .progress-track { order: -1; flex-basis: 100%; }
-  .progress ul { gap: 12px; }
+  .progress ul { flex-basis: 100%; justify-content: space-between; gap: 6px; font-size: 14px; }
+  .progress li { gap: 5px; }
+  .progress .dot { width: 18px; height: 18px; }
   .task-top .icon-button { width: 34px; }
   .segments button, .menu button { min-height: 40px; }
   .parameters { border-left: 0; border-top: 1px solid #1f1f1f; }

@@ -53,16 +53,23 @@ export function waitingOn(graph, key) {
   return graph.wires.filter((w) => w.to === key && statusOf(graph, w.from) !== 'done').map((w) => w.from);
 }
 
-/** Tasks that are still to do, with nothing unfinished in front of them. */
-export function readyTasks(graph) {
-  return graph.nodes.flatMap((node) =>
-    waitingOn(graph, node.id).length
-      ? []
-      : node.tasks
-          .filter((t) => t.status === 'todo' && !waitingOn(graph, taskKey(node.id, t.id)).length)
-          .map((task) => ({ node, task })),
-  );
+/**
+ * The flag to show: the status, or 'ready' for a task that is still to do with nothing unfinished
+ * in front of it. A node that has not started is ready as soon as one of its tasks is.
+ */
+export function flagOf(graph, key) {
+  const status = statusOf(graph, key);
+  const { node, task } = find(graph, key);
+  if (status !== 'todo' || node.kind !== 'work') return status;
+  const ready = task
+    ? !waitingOn(graph, key).length && !waitingOn(graph, node.id).length
+    : node.tasks.some((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready');
+  return ready ? 'ready' : 'todo';
 }
+
+export const readyTasks = (graph) =>
+  graph.nodes.flatMap((node) =>
+    node.tasks.filter((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready').map((task) => ({ node, task })));
 
 // A node's tasks sit between its input and its output. This lets a task in A feed a task in B
 // that feeds another task in A, while real loops are still caught.

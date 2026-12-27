@@ -19,10 +19,14 @@ export const DEPARTMENTS = [
 export const departmentOf = (id) =>
   DEPARTMENTS.find((d) => d.id === id) || { id, name: 'Other', color: '#a8a8a8' };
 
+// What people can set on a task.
 export const STATUSES = [
   { id: 'todo', name: 'To do' },
   { id: 'progress', name: 'In progress' },
   { id: 'done', name: 'Done' },
 ];
 
-export const statusName = (id) => STATUSES.find((s) => s.id === id).name;
+// What a flag can show. Ready is worked out from the wires, so it is never set by hand.
+export const FLAGS = [STATUSES[0], { id: 'ready', name: 'Ready' }, STATUSES[1], STATUSES[2]];
+
+export const flagName = (id) => FLAGS.find((s) => s.id === id).name;

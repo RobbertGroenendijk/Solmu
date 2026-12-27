@@ -68,3 +68,21 @@ test('arrange never moves wires to the left in the examples', () => {
     for (const w of s.wires) assert.ok(x(w.from) <= x(w.to), `${w.from} to ${w.to}`);
   }
 });
+
+test('ready means to do with every dependency done', () => {
+  const graph = build([['a/1', 'b/1'], ['a', 'd']]);
+  assert.equal(g.flagOf(graph, 'a/1'), 'ready'); // Nothing in front of it.
+  assert.equal(g.flagOf(graph, 'b/1'), 'todo');
+  assert.equal(g.flagOf(graph, 'b'), 'todo');
+  assert.equal(g.flagOf(graph, 'd'), 'todo');
+  const after = g.updateTask(graph, 'a', '1', { status: 'done' });
+  assert.equal(g.flagOf(after, 'b/1'), 'ready');
+  assert.equal(g.flagOf(after, 'b'), 'ready');
+  assert.equal(g.flagOf(g.updateTask(after, 'b', '1', { status: 'progress' }), 'b/1'), 'progress');
+  assert.equal(g.flagOf(g.updateTask(after, 'a', '1', { status: 'progress' }), 'b/1'), 'todo');
+});
+
+test('a task also waits for what its node depends on', () => {
+  const graph = build([['a', 'b']]);
+  assert.equal(g.flagOf(graph, 'b/1'), 'todo');
+});

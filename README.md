@@ -6,8 +6,8 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 - **Nodes** have a name, a department, a description and a list of tasks.
 - **Tasks** show their name. Click one to fold out its description.
-- **Flags** are to do, in progress or done. Click a task's flag to move it on. A node's flag follows its tasks: all done is done, all to do is to do, anything else is in progress. The done node follows everything wired into it.
-- **The progress bar** at the bottom shows how many tasks of the open request are done, in progress and to do.
+- **Flags** are to do, ready, in progress or done. Click a task's flag to move it on. Ready is set for you: it shows that a task has not started but everything it (and its node) depends on is done. A node's flag follows its tasks: done when all are done, in progress once any has started, ready when none have started but at least one can, and otherwise to do. The done node follows everything wired into it.
+- **The progress bar** at the bottom shows how many tasks of the open request are done, in progress, ready and to do.
 - **Wires** connect nodes and tasks in any combination. Wires that would make a loop are refused. A dashed wire is still waiting, a solid green one is met.
 
 | Action | Mouse and keyboard | Touch |
