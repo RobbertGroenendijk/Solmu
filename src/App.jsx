@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NetworkView from './components/NetworkView.jsx';
+import ProgressBar from './components/ProgressBar.jsx';
 import Parameters from './components/Parameters.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -201,6 +202,8 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <ProgressBar key={`progress-${graph.id}`} graph={graph} />
 
       {pane && (
         <Parameters graph={graph} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode}

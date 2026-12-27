@@ -58,14 +58,12 @@ function TaskFields({ graph, node, task, index, focused, edit }) {
 
 function Overview({ graph, onOpenNode }) {
   const ready = g.readyTasks(graph);
-  const tasks = graph.nodes.flatMap((n) => n.tasks);
   if (graph.nodes.length === 2) {
     return <p className="hint">Add a node for each department that works on this request. Then pull wires between the round ports to show what depends on what.</p>;
   }
   return (
     <>
-      <p className="hint">{tasks.filter((t) => t.status === 'done').length} of {tasks.length} tasks done.</p>
-      <h3>Ready to start</h3>
+      <h3 className="first">Ready to start</h3>
       {!ready.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
         {ready.map(({ node, task }) => (
