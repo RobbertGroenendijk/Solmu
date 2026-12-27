@@ -23,16 +23,16 @@ const characterModel = () => example('example-model', [
   ]),
   node('model', 'art3d', 'Character model', 'Game-ready model.', [
     ['block', 'Blockout', 'done', 'Simple shapes at the right proportions.'],
-    ['final', 'Final model', 'todo', 'Clean topology that bends well at the joints.'],
-    ['textures', 'Textures', 'todo', 'Follow the material notes on the final sheet.'],
+    ['final', 'Final model', 'awaiting', 'Clean topology that bends well at the joints.'],
+    ['textures', 'Textures', 'awaiting', 'Follow the material notes on the final sheet.'],
   ]),
   node('anim', 'animation', 'Rig and animations', 'Skeleton and basic movement.', [
-    ['rig', 'Rig', 'todo', 'Can start on the blockout.'],
-    ['move', 'Idle, walk and run', 'todo', 'Looping, in place.'],
+    ['rig', 'Rig', 'awaiting', 'Can start on the blockout.'],
+    ['move', 'Idle, walk and run', 'awaiting', 'Looping, in place.'],
   ]),
   node('code', 'code', 'Add to the game', 'Character works in the main build.', [
-    ['import', 'Import the character', 'todo', 'Model, skeleton and materials.'],
-    ['blend', 'Blend the animations', 'todo', 'Smooth changes between idle, walk and run.'],
+    ['import', 'Import the character', 'awaiting', 'Model, skeleton and materials.'],
+    ['blend', 'Blend the animations', 'awaiting', 'Smooth changes between idle, walk and run.'],
   ]),
   node('done', null, 'Done', 'The character can be played.', [], 'done'),
 ], [
@@ -53,18 +53,18 @@ const attack = () => example('example-attack', [
   ]),
   node('code', 'code', 'Attack gameplay', 'Attack works in the main build.', [
     ['input', 'Input and hit detection', 'progress', 'Works with the rough poses.'],
-    ['damage', 'Apply damage', 'todo', 'Use the numbers from the design.'],
+    ['damage', 'Apply damage', 'awaiting', 'Use the numbers from the design.'],
   ]),
   node('vfx', 'vfx', 'Attack effects', 'Make the hit easy to read.', [
-    ['trail', 'Swing trail', 'todo', 'Follows the final animation.'],
-    ['impact', 'Impact', 'todo', 'Plays where the attack lands.'],
+    ['trail', 'Swing trail', 'awaiting', 'Follows the final animation.'],
+    ['impact', 'Impact', 'awaiting', 'Plays where the attack lands.'],
   ]),
   node('audio', 'audio', 'Attack sounds', 'Swing and impact.', [
-    ['swing', 'Swing', 'todo', 'A few variations, so it does not repeat.'],
-    ['impact', 'Impact', 'todo', 'Different for hits and misses.'],
+    ['swing', 'Swing', 'awaiting', 'A few variations, so it does not repeat.'],
+    ['impact', 'Impact', 'awaiting', 'Different for hits and misses.'],
   ]),
   node('qa', 'qa', 'Test the attack', 'Check it against every enemy type.', [
-    ['play', 'Play test', 'todo', 'Note anything that feels slow or unfair.'],
+    ['play', 'Play test', 'awaiting', 'Note anything that feels slow or unfair.'],
   ]),
   node('done', null, 'Done', 'The attack is in the game.', [], 'done'),
 ], [

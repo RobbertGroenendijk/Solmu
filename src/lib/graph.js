@@ -2,7 +2,11 @@
 //
 // graph = { id, nodes: [node], wires: [{ id, from, to }] }
 // node  = { id, kind: 'request' | 'work' | 'done', name, description, department, x, y, tasks: [task] }
-// task  = { id, name, description, status: 'todo' | 'progress' | 'done' }
+// task  = { id, name, description, status }
+//
+// A task's status is what is saved: 'awaiting' | 'ready' | 'progress' | 'blocked' | 'done'.
+// Its flag is what is shown: 'awaiting' shows as ready when nothing is left to wait for.
+// A saved 'ready' means someone marked it ready before everything in front of it was done.
 //
 // A wire end is a key: "nodeId" for a whole node, "nodeId/taskId" for a single task.
 
@@ -28,7 +32,8 @@ export function labelOf(graph, key) {
 export const titleOf = (graph) => graph.nodes.find((n) => n.kind === 'request')?.name || 'Untitled request';
 
 function combine(statuses) {
-  if (!statuses.length || statuses.every((s) => s === 'todo')) return 'todo';
+  if (statuses.includes('blocked')) return 'blocked';
+  if (statuses.every((s) => s === 'awaiting' || s === 'ready')) return 'awaiting';
   return statuses.every((s) => s === 'done') ? 'done' : 'progress';
 }
 
@@ -47,24 +52,25 @@ export function statusOf(graph, key) {
   return combine(node.tasks.map((t) => t.status));
 }
 
-/** Keys wired directly into `key` that are not done yet. */
-export function waitingOn(graph, key) {
-  if (statusOf(graph, key) === 'done') return [];
-  return graph.wires.filter((w) => w.to === key && statusOf(graph, w.from) !== 'done').map((w) => w.from);
-}
+const unfinishedBefore = (graph, key) =>
+  graph.wires.filter((w) => w.to === key && statusOf(graph, w.from) !== 'done').map((w) => w.from);
 
-/**
- * The flag to show: the status, or 'ready' for a task that is still to do with nothing unfinished
- * in front of it. A node that has not started is ready as soon as one of its tasks is.
- */
+/** Keys wired directly into `key` that are not done yet. Empty once `key` itself is done. */
+export const waitingOn = (graph, key) => (statusOf(graph, key) === 'done' ? [] : unfinishedBefore(graph, key));
+
+/** Whether everything in front of a task, and in front of its node, is done. */
+export const canStart = (graph, nodeId, taskId) =>
+  !unfinishedBefore(graph, nodeId).length && !unfinishedBefore(graph, taskKey(nodeId, taskId)).length;
+
+/** The flag to show. A node that has not started is ready as soon as one of its tasks is. */
 export function flagOf(graph, key) {
   const status = statusOf(graph, key);
   const { node, task } = find(graph, key);
-  if (status !== 'todo' || node.kind !== 'work') return status;
+  if (status !== 'awaiting' || node.kind !== 'work') return status;
   const ready = task
-    ? !waitingOn(graph, key).length && !waitingOn(graph, node.id).length
+    ? canStart(graph, node.id, task.id)
     : node.tasks.some((t) => flagOf(graph, taskKey(node.id, t.id)) === 'ready');
-  return ready ? 'ready' : 'todo';
+  return ready ? 'ready' : 'awaiting';
 }
 
 export const readyTasks = (graph) =>
@@ -141,10 +147,14 @@ export function removeNode(graph, id) {
 
 const withTasks = (graph, nodeId, fn) => updateNode(graph, nodeId, { tasks: fn(find(graph, nodeId).node.tasks) });
 
-export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'todo' });
+export const makeTask = (name = '') => ({ id: newId(), name, description: '', status: 'awaiting' });
 export const addTask = (graph, nodeId, task) => withTasks(graph, nodeId, (ts) => [...ts, task]);
 export const updateTask = (graph, nodeId, taskId, patch) =>
   withTasks(graph, nodeId, (ts) => ts.map((t) => (t.id === taskId ? { ...t, ...patch } : t)));
+
+/** Marks a task. Ready is only saved when it overrules unfinished work; otherwise it follows from the wires. */
+export const setFlag = (graph, nodeId, taskId, flag) =>
+  updateTask(graph, nodeId, taskId, { status: flag === 'ready' && canStart(graph, nodeId, taskId) ? 'awaiting' : flag });
 
 export function removeTask(graph, nodeId, taskId) {
   const key = taskKey(nodeId, taskId);
@@ -239,7 +249,8 @@ export function readGraph(raw) {
       id: id(t.id),
       name: text(t.name),
       description: text(t.description),
-      status: ['todo', 'progress', 'done'].includes(t.status) ? t.status : 'todo',
+      // Anything else, such as 'todo' from earlier versions, starts as awaiting.
+      status: ['ready', 'progress', 'blocked', 'done'].includes(t.status) ? t.status : 'awaiting',
     })),
   }));
   for (const kind of ['request', 'done']) {

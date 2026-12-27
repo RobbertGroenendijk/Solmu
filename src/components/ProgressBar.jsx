@@ -2,7 +2,8 @@ import { FLAGS } from '../config.js';
 import { flagOf, taskKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-const ORDER = [...FLAGS].reverse(); // Done fills up from the left.
+// Done fills up from the left.
+const ORDER = ['done', 'progress', 'ready', 'blocked', 'awaiting'].map((id) => FLAGS.find((f) => f.id === id));
 
 /** All tasks of the open request, split by flag. */
 export default function ProgressBar({ graph }) {
@@ -15,7 +16,7 @@ export default function ProgressBar({ graph }) {
         {parts.map((p) => <i key={p.id} className={`flag-${p.id}`} style={{ flexGrow: p.count }} />)}
       </div>
       <ul>
-        {parts.map((p) => (
+        {parts.filter((p) => p.count).map((p) => (
           <li key={p.id}><i className={`dot flag-${p.id}`}><FlagMark status={p.id} /></i>{p.count} {p.name.toLowerCase()}</li>
         ))}
       </ul>

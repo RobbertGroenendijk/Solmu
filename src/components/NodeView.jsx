@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { STATUSES, departmentOf, flagName } from '../config.js';
+import { departmentOf, flagName } from '../config.js';
 import { flagOf, labelOf, taskKey, waitingOn } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
@@ -10,13 +10,12 @@ function Port({ id, side, label }) {
   );
 }
 
-function TaskRow({ graph, node, task, selected, onStatus }) {
+function TaskRow({ graph, node, task, selected, onOpenFlag }) {
   const [open, setOpen] = useState(false);
   const key = taskKey(node.id, task.id);
   const waiting = waitingOn(graph, key);
   const flag = flagOf(graph, key);
   const name = task.name || 'Untitled task';
-  const next = STATUSES[(STATUSES.findIndex((s) => s.id === task.status) + 1) % STATUSES.length];
   return (
     <li className={`task${selected ? ' is-selected' : ''}${waiting.length ? ' is-waiting' : ''}`}>
       <div className="task-row" data-key={key}>
@@ -25,9 +24,9 @@ function TaskRow({ graph, node, task, selected, onStatus }) {
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
         </button>
-        <button className={`flag flag-${flag}`} onClick={() => onStatus(node.id, task.id, next.id)}
-          title={`${flagName(flag)}. Click for ${next.name.toLowerCase()}.`}
-          aria-label={`${name}: ${flagName(flag)}. Change to ${next.name.toLowerCase()}.`}>
+        <button className={`flag flag-${flag}`} aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`}
+          aria-label={`${name}: ${flagName(flag)}. Change.`}
+          onClick={(e) => onOpenFlag(node.id, task.id, e.currentTarget.getBoundingClientRect())}>
           <FlagMark status={flag} />
         </button>
         <Port id={key} side="out" label={name} />
@@ -42,7 +41,7 @@ function TaskRow({ graph, node, task, selected, onStatus }) {
   );
 }
 
-function NodeView({ graph, node, x, y, selected, onMeasure, onStatus, onAddTask }) {
+function NodeView({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddTask }) {
   const ref = useRef(null);
 
   // Wires need to know where every port is. Measure after each render and while a task folds.
@@ -95,7 +94,7 @@ function NodeView({ graph, node, x, y, selected, onMeasure, onStatus, onAddTask 
       {node.tasks.length > 0 && (
         <ul className="tasks">
           {node.tasks.map((task) => (
-            <TaskRow key={task.id} graph={graph} node={node} task={task} onStatus={onStatus}
+            <TaskRow key={task.id} graph={graph} node={node} task={task} onOpenFlag={onOpenFlag}
               selected={nodeSelected && selected.taskId === task.id} />
           ))}
         </ul>

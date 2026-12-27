@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { splitKey, statusOf, wireProblem } from '../lib/graph.js';
 import AddMenu from './AddMenu.jsx';
+import { FlagMenu } from './FlagPicker.jsx';
 import NodeView from './NodeView.jsx';
 
 const ZOOM = [0.15, 2];
@@ -13,13 +14,14 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onStatus, onAddTask, onEdit, onMessage }) {
+export default function NetworkView({ ref, graph, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddTask, onEdit, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
   const [moving, setMoving] = useState(null); // { id, x, y } while a node is dragged
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
+  const [flagMenu, setFlagMenu] = useState(null); // { x, y, nodeId, taskId }
   const pointers = useRef(new Map());
   const press = useRef(null);
   const swallowClick = useRef(false);
@@ -79,13 +81,24 @@ export default function NetworkView({ ref, graph, selected, onSelect, onMove, on
       openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 190 });
     },
     isHovered: () => Boolean(mouse.current),
-    cancel: () => { setWire(null); setMenu(null); },
+    cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); },
   }));
+
+  const openFlag = useCallback((nodeId, taskId, rect) => {
+    const r = box.current.getBoundingClientRect();
+    setFlagMenu({
+      nodeId,
+      taskId,
+      x: clamp(rect.right - r.left - 160, 8, Math.max(8, r.width - 168)),
+      // Below the flag, or above it when there is no room.
+      y: rect.bottom - r.top + 220 > r.height ? Math.max(8, rect.top - r.top - 218) : rect.bottom - r.top + 4,
+    });
+  }, []);
 
   useEffect(() => {
     const el = box.current;
     const onWheel = (e) => {
-      if (e.target.closest('.menu')) return;
+      if (e.target.closest('.menu, .scrim')) return;
       e.preventDefault();
       const lines = e.deltaMode === 1 ? 18 : 1;
       zoomAt(local(e), Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0014)));
@@ -273,7 +286,7 @@ export default function NetworkView({ ref, graph, selected, onSelect, onMove, on
         </svg>
         {graph.nodes.map((n) => (
           <NodeView key={n.id} graph={graph} node={n} x={place(n).x} y={place(n).y} selected={selected}
-            onMeasure={onMeasure} onStatus={onStatus} onAddTask={onAddTask} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onAddTask={onAddTask} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">
@@ -288,6 +301,10 @@ export default function NetworkView({ ref, graph, selected, onSelect, onMove, on
           </button>
         )}
       </div>
+      {flagMenu && (
+        <FlagMenu {...flagMenu} graph={graph} onClose={() => setFlagMenu(null)}
+          onPick={(flag) => { onFlag(flagMenu.nodeId, flagMenu.taskId, flag); setFlagMenu(null); }} />
+      )}
       {menu && <AddMenu x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>
   );

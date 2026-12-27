@@ -56,7 +56,7 @@ export default function App() {
     focusSoon(`task-${task.id}`);
   }, [editGraph]);
 
-  const setStatus = useCallback((nodeId, taskId, status) => editGraph((x) => g.updateTask(x, nodeId, taskId, { status })), [editGraph]);
+  const setFlag = useCallback((nodeId, taskId, flag) => editGraph((x) => g.setFlag(x, nodeId, taskId, flag)), [editGraph]);
 
   const removeNode = (id) => {
     if (g.find(graph, id).node?.kind !== 'work') { say('Every request keeps its request and done nodes.'); return; }
@@ -193,7 +193,7 @@ export default function App() {
         <NetworkView key={graph.id} ref={network} graph={graph} selected={selected} onSelect={setSelected}
           onMove={(id, x, y) => editGraph((v) => g.updateNode(v, id, { x, y }))}
           onConnect={(from, to) => editGraph((v) => g.addWire(v, from, to))}
-          onAdd={addNode} onRemoveWire={removeWire} onStatus={setStatus} onAddTask={addTask}
+          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onAddTask={addTask}
           onEdit={() => setPane(true)} onMessage={say} />
         {message && (
           <div className="message" role="status">

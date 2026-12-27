@@ -9,9 +9,10 @@
   --text: #e6e6e6;
   --muted: #b4b4b4;
   --ink: #1b1b1b;
-  --todo: #8c8c8c;
+  --awaiting: #8c8c8c;
   --ready: #58aaf0;
   --progress: #f0b429;
+  --blocked: #f0705c;
   --done: #62b86f;
   --select: #ffffff;
   --refuse: #f0705c;
@@ -65,6 +66,10 @@ textarea { resize: vertical; display: block; }
 .menu i { width: 12px; height: 12px; border-radius: 2px; }
 .menu input { margin-bottom: 4px; }
 .menu p { padding: 7px 9px; color: var(--muted); }
+.menu .flag-mark { width: 15px; height: 15px; }
+.flag-menu { width: 160px; }
+.menu .is-current { font-weight: 600; }
+@media (hover: hover) { .flag-menu button:not(:disabled, .is-current):hover { background: var(--raised); } }
 .more { position: relative; }
 .more .menu { top: 36px; right: 0; width: 170px; }
 
@@ -113,9 +118,10 @@ textarea { resize: vertical; display: block; }
 .node-done .node-head:last-child, .node-done .node-head:last-child .flag { border-bottom-right-radius: 24px; }
 
 .flag { display: grid; place-items: center; width: 40px; flex: none; color: var(--ink); }
-.flag-todo { background: var(--todo); color: var(--ink); }
+.flag-awaiting { background: var(--awaiting); color: var(--ink); }
 .flag-ready { background: var(--ready); color: var(--ink); }
 .flag-progress { background: var(--progress); color: var(--ink); }
+.flag-blocked { background: var(--blocked); color: var(--ink); }
 .flag-done { background: var(--done); color: var(--ink); }
 .flag-mark { width: 17px; height: 17px; }
 .node-head .flag { border-left: 2px solid #1e1e1e; border-top-right-radius: 5px; }
@@ -181,8 +187,9 @@ small { font-size: 14px; color: var(--muted); }
 .task-top { display: flex; margin-bottom: 6px; }
 .task-top input { flex: 1; min-width: 0; font-weight: 600; }
 .task-top .icon-button { width: 28px; }
-.segments { display: flex; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
-.segments button { flex: 1 1 auto; font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.segments { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--field); }
+.segments button { grid-column: span 2; font-size: 14px; min-height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.segments .choice-awaiting, .segments .choice-ready { grid-column: span 3; }
 .segments button:focus-visible { outline-offset: -2px; }
 .segments .flag-mark { width: 14px; height: 14px; }
 .segments button[aria-pressed='true'] { font-weight: 600; }
@@ -202,7 +209,7 @@ small { font-size: 14px; color: var(--muted); }
   .button, .icon-button { height: 42px; }
   .icon-button { width: 42px; }
   .progress { flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; }
-  .progress ul { flex-basis: 100%; justify-content: space-between; gap: 6px; font-size: 14px; }
+  .progress ul { flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
   .progress li { gap: 5px; }
   .progress .dot { width: 18px; height: 18px; }
   .task-top .icon-button { width: 34px; }
