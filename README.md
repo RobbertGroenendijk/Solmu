@@ -10,6 +10,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
   - A task that has not started is to do, and turns awaiting by itself once everything it and its node depend on is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A node's flag follows its tasks: blocked if any task is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. The done node follows everything wired into it.
 - **The progress bar** at the bottom shows how many tasks of the open request have each flag.
+- **Auto layout** keeps nodes arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Moving a node by hand turns it off.
 - **Owners**: give a node or a task an owner, with a link to their Slack profile if you like. A task without one belongs to the owner of its node. The initials on the node open Slack.
 - **Jira**: paste the link of a Jira issue on a task to show its key on the node and open it from there. Nothing is read from or written to Jira.
 - **Notify downstream**, in the parameters of a node, writes a message for everyone who depends directly on it, to copy or share. Solmu does not send it itself yet.
@@ -23,7 +24,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
 | Remove a node or wire | Select it, then `Delete` | Select a wire, or use Parameters for a node |
 | Show everything / the selected node | `H` / `F` | Toolbar |
-| Arrange nodes | `L` | Toolbar |
+| Auto layout on or off | `L` | Toolbar |
 | Show or hide parameters | `P` | Toolbar |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 
@@ -43,7 +44,7 @@ npm run build   # production build into docs/
 | File | What is in it |
 | --- | --- |
 | `src/config.js` | App name, departments and their colours |
-| `src/lib/graph.js` | Rules: flags, dependencies, loops, arranging |
+| `src/lib/graph.js` | Rules: flags, dependencies, loops, auto layout |
 | `src/lib/people.js` | Owners and Slack profile links |
 | `src/lib/jira.js` | Reading Jira links |
 | `src/lib/notify.js` | Who is downstream, and the message for them |

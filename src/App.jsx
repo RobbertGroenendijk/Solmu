@@ -90,9 +90,17 @@ export default function App() {
     say(`Deleted “${title}”.`, true);
   };
 
-  const arrange = () => {
-    editGraph((x) => g.arrange(x, network.current.sizes()));
-    setTimeout(() => network.current.frame(), 0);
+  // Turning it off keeps every node where auto layout had put it.
+  const toggleAuto = () => {
+    const placed = network.current.placed();
+    editGraph((x) => (x.auto ? { ...x, nodes: placed.nodes, auto: false } : { ...x, auto: true }));
+    if (!graph.auto) setTimeout(() => network.current.frame(), 0);
+  };
+
+  const moveNode = (id, x, y) => {
+    const placed = network.current.placed();
+    editGraph((v) => g.updateNode(v.auto ? { ...v, nodes: placed.nodes, auto: false } : v, id, { x, y }));
+    if (graph.auto) say('Auto layout is off, because you moved a node.', true);
   };
 
   const exportFile = () => {
@@ -142,7 +150,7 @@ export default function App() {
     }
     if (key === 'h') network.current.frame();
     if (key === 'f') network.current.frame(selected?.type === 'node' ? [selected.id] : null);
-    if (key === 'l') arrange();
+    if (key === 'l') toggleAuto();
     if (key === 'p') setPane((v) => !v);
   };
   useEffect(() => {
@@ -154,7 +162,6 @@ export default function App() {
   const tools = [
     ['undo', 'Undo', 'Ctrl+Z', undo, !canUndo],
     ['redo', 'Redo', 'Ctrl+Shift+Z', redo, !canRedo],
-    ['arrange', 'Arrange nodes', 'L', arrange],
     ['frame', 'Show all nodes', 'H', () => network.current.frame()],
     ['panel', 'Parameters', 'P', () => setPane(!pane)],
   ];
@@ -186,6 +193,7 @@ export default function App() {
 
       <div className="tools">
         <button className="button is-main" title="Add node (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add node</button>
+        <button className="button auto-layout" title="Auto layout (L)" aria-label="Auto layout" aria-pressed={graph.auto} onClick={toggleAuto}><Icon name="arrange" /><span className="wide-only">Auto layout</span></button>
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
             aria-pressed={icon === 'panel' ? pane : undefined} onClick={run}><Icon name={icon} /></button>
@@ -194,7 +202,7 @@ export default function App() {
 
       <main>
         <NetworkView key={graph.id} ref={network} graph={graph} selected={selected} onSelect={setSelected}
-          onMove={(id, x, y) => editGraph((v) => g.updateNode(v, id, { x, y }))}
+          onMove={moveNode}
           onConnect={(from, to) => editGraph((v) => g.addWire(v, from, to))}
           onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onAddTask={addTask}
           onEdit={() => setPane(true)} onMessage={say} />

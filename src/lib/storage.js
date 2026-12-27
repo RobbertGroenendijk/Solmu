@@ -8,7 +8,8 @@ const KEY = 'solmu:v1';
 export function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    let graphs = raw.graphs.map(readGraph);
+    // Examples saved before auto layout existed get it as well. Your own requests stay as you placed them.
+    let graphs = raw.graphs.map((g) => readGraph('auto' in g ? g : { ...g, auto: String(g.id).startsWith('example-') }));
     // An earlier version saved a single example under this id. Swap it for the current ones.
     if (graphs.some((g) => g.id === 'example')) graphs = [...sampleGraphs(), ...graphs.filter((g) => g.id !== 'example')];
     if (graphs.length) return { graphs, current: graphs.some((g) => g.id === raw.current) ? raw.current : graphs[0].id };

@@ -44,12 +44,16 @@ h1 { font-size: 17px; font-weight: 700; margin-right: 8px; }
 .unsaved { color: var(--progress); font-size: 14px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; background: var(--raised); border-radius: 3px; white-space: nowrap; flex: none; }
 .button.is-main { background: #d8d8d8; color: var(--ink); font-weight: 600; }
+/* Off looks like an empty outline, on is filled. */
+.auto-layout { background: none; box-shadow: inset 0 0 0 1px #5e5e5e; color: var(--muted); }
+.auto-layout[aria-pressed='true'] { background: var(--ready); box-shadow: none; color: var(--ink); font-weight: 600; }
 .button.is-quiet { background: none; color: var(--muted); }
 .icon-button { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 3px; color: var(--muted); flex: none; }
 .icon-button[aria-pressed='true'] { background: var(--field); color: var(--text); }
 @media (hover: hover) {
   .button:hover { background: #606060; }
   .button.is-main:hover { background: #fff; }
+  .auto-layout[aria-pressed='true']:hover { background: #7bbdf5; }
   .button.is-quiet:hover, .icon-button:not(:disabled):hover { color: #fff; background: var(--raised); }
 }
 input:not([type]), select, textarea {
@@ -243,6 +247,7 @@ small { font-size: 14px; color: var(--muted); }
   .tools { justify-content: space-between; gap: 2px; border: 0; border-top: 1px solid var(--line); padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
   .button, .icon-button { height: 42px; }
   .icon-button { width: 42px; }
+  .auto-layout { width: 42px; padding: 0; }
   .progress { flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; }
   .progress ul { flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
   .progress li { gap: 5px; }

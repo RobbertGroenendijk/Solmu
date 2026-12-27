@@ -110,3 +110,19 @@ test('blocked shows on the node and holds up what comes after', () => {
 test('awaiting from an earlier version becomes to do', () => {
   assert.equal(build([], [t('1', 'awaiting')]).nodes[1].tasks[0].status, 'todo');
 });
+
+test('sequential nodes go side by side, parallel nodes are stacked', () => {
+  const node = (id) => ({ id, name: id });
+  const wires = [['r', 'a'], ['a', 'b'], ['a', 'c'], ['b', 'e'], ['c', 'e'], ['e', 'd']];
+  const placed = g.arrange(g.readGraph({
+    auto: true,
+    nodes: [{ id: 'r', kind: 'request' }, ...['a', 'b', 'c', 'e', 'loose'].map(node), { id: 'd', kind: 'done' }],
+    wires: wires.map(([from, to]) => ({ from, to })),
+  }), { b: { h: 300 }, c: { h: 80 } });
+  const at = (id) => placed.nodes.find((n) => n.id === id);
+  for (const [from, to] of wires) assert.ok(at(from).x < at(to).x, `${from} before ${to}`);
+  assert.equal(at('b').x, at('c').x);
+  assert.ok(at('b').y + 300 < at('c').y || at('c').y + 80 < at('b').y, 'parallel nodes do not overlap');
+  assert.equal(at('loose').x, at('a').x); // Depends on nothing, so it can start right away.
+  assert.equal(placed.auto, true);
+});

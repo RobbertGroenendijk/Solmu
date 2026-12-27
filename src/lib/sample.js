@@ -8,7 +8,7 @@ const node = (id, department, name, description, tasks = [], kind = 'work') => (
 function example(id, nodes, wires) {
   // Rough heights, so the first layout already fits.
   const sizes = Object.fromEntries(nodes.map((n) => [n.id, { h: 105 + n.tasks.length * 34 + (n.tasks.length ? 60 : 0) }]));
-  return arrange(readGraph({ id, nodes, wires: wires.map(([from, to]) => ({ from, to })) }), sizes);
+  return arrange(readGraph({ id, auto: true, nodes, wires: wires.map(([from, to]) => ({ from, to })) }), sizes);
 }
 
 const characterModel = () => example('example-model', [

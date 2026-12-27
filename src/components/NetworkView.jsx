@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { splitKey, statusOf, wireProblem } from '../lib/graph.js';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { arrange, splitKey, statusOf, wireProblem } from '../lib/graph.js';
 import AddMenu from './AddMenu.jsx';
 import { FlagMenu } from './FlagPicker.jsx';
 import NodeView from './NodeView.jsx';
@@ -14,10 +14,11 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddTask, onEdit, onMessage }) {
+export default function NetworkView({ ref, graph: source, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddTask, onEdit, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
+  const graph = useMemo(() => (source.auto ? arrange(source, sizes) : source), [source, sizes]);
   const [moving, setMoving] = useState(null); // { id, x, y } while a node is dragged
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
@@ -68,6 +69,22 @@ export default function NetworkView({ ref, graph, selected, onSelect, onMove, on
     frame(null, box.current.clientWidth < 700 ? 0.6 : 0.4);
   }, [sizes, graph, frame]);
 
+  // A node that auto layout puts out of sight is brought into view.
+  const count = useRef(graph.nodes.length);
+  useEffect(() => {
+    const added = graph.nodes.length > count.current ? graph.nodes.at(-1) : null;
+    count.current = graph.nodes.length;
+    if (!added || !graph.auto) return;
+    const { clientWidth: W, clientHeight: H } = box.current;
+    setView((v) => {
+      const left = v.x + added.x * v.z;
+      const top = v.y + added.y * v.z;
+      const x = clamp(left, 20, Math.max(20, W - 284 * v.z));
+      const y = clamp(top, 20, Math.max(20, H - 110 * v.z));
+      return x === left && y === top ? v : { ...v, x: v.x + x - left, y: v.y + y - top };
+    });
+  }, [graph]);
+
   const openMenu = (p, pending = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
     setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 400)), world: toWorld(p), wire: pending });
@@ -75,7 +92,8 @@ export default function NetworkView({ ref, graph, selected, onSelect, onMove, on
 
   useImperativeHandle(ref, () => ({
     frame,
-    sizes: () => now.current.sizes,
+    /** The graph with its nodes where they are on screen now. */
+    placed: () => now.current.graph,
     openMenu: () => {
       const { clientWidth: W, clientHeight: H } = box.current;
       openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 190 });

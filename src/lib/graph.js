@@ -3,7 +3,8 @@ import { readOwner } from './people.js';
 
 // All rules about nodes, tasks and wires live here, as pure functions without React.
 //
-// graph = { id, nodes: [node], wires: [{ id, from, to }] }
+// graph = { id, auto, nodes: [node], wires: [{ id, from, to }] }
+// With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
 // node  = { id, kind: 'request' | 'work' | 'done', name, description, department, owner, x, y, tasks: [task] }
 // task  = { id, name, description, status, jira, owner }
 // jira is the address of an issue, or null. For owner see people.js.
@@ -186,6 +187,7 @@ export function emptyGraph(name = 'New request') {
   const base = { description: '', department: null, owner: null, tasks: [], y: 0 };
   return {
     id: newId(),
+    auto: true,
     nodes: [
       { ...base, id: newId(), kind: 'request', name, x: 0 },
       { ...base, id: newId(), kind: 'done', name: 'Done', x: 800 },
@@ -194,7 +196,11 @@ export function emptyGraph(name = 'New request') {
   };
 }
 
-/** Places nodes in columns from left to right, following the wires. sizes = { nodeId: { h } } */
+/**
+ * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
+ * and work that can happen at the same time shares a column, one above the other.
+ *  sizes = { nodeId: { h } }
+ */
 export function arrange(graph, sizes = {}) {
   const COLUMN = 345;
   const GAP = 44;
@@ -269,7 +275,7 @@ export function readGraph(raw) {
   for (const kind of ['request', 'done']) {
     if (nodes.filter((n) => n.kind === kind).length !== 1) throw new Error(`Needs exactly one ${kind} node`);
   }
-  let graph = { id: id(raw.id), nodes, wires: [] };
+  let graph = { id: id(raw.id), auto: raw.auto === true, nodes, wires: [] };
   for (const w of raw.wires) graph = addWire(graph, text(w.from), text(w.to));
   return graph;
 }
