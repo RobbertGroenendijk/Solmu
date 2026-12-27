@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { DEPARTMENTS } from '../config.js';
 import * as g from '../lib/graph.js';
+import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 
@@ -71,7 +72,7 @@ function Overview({ graph, onOpenNode }) {
   );
 }
 
-export default function Parameters({ graph, selected, edit, onAddTask, onRemoveNode, onOpenNode, onClose }) {
+export default function Parameters({ graph, selected, edit, onAddTask, onRemoveNode, onNotify, onOpenNode, onClose }) {
   const node = selected?.type === 'node' && graph.nodes.find((n) => n.id === selected.id);
   const set = (patch, group) => edit((x) => g.updateNode(x, node.id, patch), group && `${node.id}:${group}`);
   return (
@@ -99,6 +100,12 @@ export default function Parameters({ graph, selected, edit, onAddTask, onRemoveN
               <textarea rows={3} value={node.description} onChange={(e) => set({ description: e.target.value }, 'description')} />
             </label>
             <DependsOn graph={graph} id={node.id} edit={edit} />
+            {node.kind !== 'done' && (
+              <button className="button notify-button" disabled={!downstreamOf(graph, node.id).length} onClick={() => onNotify(node.id)}
+                title={downstreamOf(graph, node.id).length ? undefined : 'Nobody depends on this node yet'}>
+                <Icon name="send" />Notify downstream
+              </button>
+            )}
             {node.kind === 'work' && (
               <>
                 <h3>Tasks</h3>

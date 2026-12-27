@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
+import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -19,6 +20,7 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
+  const [notifying, setNotifying] = useState(null); // The node whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
   const file = useRef(null);
@@ -206,10 +208,12 @@ export default function App() {
       <ProgressBar key={`progress-${graph.id}`} graph={graph} />
 
       {pane && (
-        <Parameters graph={graph} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode}
+        <Parameters graph={graph} selected={selected} edit={editGraph} onAddTask={addTask} onRemoveNode={removeNode} onNotify={setNotifying}
           onOpenNode={(id, taskId) => { setSelected({ type: 'node', id, taskId }); network.current.frame([id]); }}
           onClose={() => setPane(false)} />
       )}
+
+      {notifying && <NotifyDialog graph={graph} nodeId={notifying} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>
   );
 }

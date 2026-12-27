@@ -9,6 +9,7 @@ const PATHS = {
   close: 'm4 4 8 8M12 4l-8 8',
   up: 'm4 10 4-4 4 4',
   down: 'm4 6 4 4 4-4',
+  send: 'M14 2 7 9M14 2 9.5 14 7 9 2 6.5z',
   trash: 'M3 4.5h10M6.5 4V2.5h3V4M4.5 4.5l.5 9h6l.5-9',
 };
 
