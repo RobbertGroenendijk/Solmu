@@ -1,10 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setFlag } from '../src/lib/graph.js';
+import { readGraph, setFlag } from '../src/lib/graph.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
-import { sampleGraphs } from '../src/lib/sample.js';
 
-const [model] = sampleGraphs();
+const task = (id, name, status = 'todo') => ({ id, name, status });
+const model = readGraph({
+  nodes: [
+    { id: 'request', kind: 'request', name: 'Make a character model' },
+    { id: 'concept', name: 'Character concept', department: 'concept', tasks: [task('shape', 'Sketches', 'done'), task('sheet', 'Final sheet', 'progress')] },
+    { id: 'model', name: 'Character model', department: 'art3d', tasks: [task('block', 'Blockout', 'done'), task('final', 'Final model'), task('textures', 'Textures')] },
+    { id: 'anim', name: 'Animations', department: 'animation', tasks: [task('rig', 'Rig')] },
+    { id: 'code', name: 'Add to the game', department: 'code', tasks: [task('import', 'Import')] },
+    { id: 'done', kind: 'done', name: 'Done' },
+  ],
+  wires: [
+    ['request', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'],
+    ['model/block', 'anim/rig'], ['model', 'code/import'], ['code', 'done'],
+  ].map(([from, to]) => ({ from, to })),
+});
 
 test('finds the nodes directly after a node, but not the done node', () => {
   assert.deepEqual(downstreamOf(model, 'model').map((d) => d.node.id).sort(), ['anim', 'code']);

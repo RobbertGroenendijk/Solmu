@@ -11,7 +11,8 @@ function example(id, nodes, wires) {
   return arrange(readGraph({ id, auto: true, nodes, wires: wires.map(([from, to]) => ({ from, to })) }), sizes);
 }
 
-const characterModel = () => example('example-model', [
+// Four departments can work side by side once the concept and the controls are there.
+const characterModel = () => example('example-character', [
   node('request', null, 'Make a character model', 'A playable character, from first sketch to working in the game.', [], 'request'),
   node('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', [
     ['role', 'Role and abilities', 'done', 'What the player can do with this character.'],
@@ -21,28 +22,49 @@ const characterModel = () => example('example-model', [
     ['shape', 'Silhouette sketches', 'done', 'A few options, pick one together.'],
     ['sheet', 'Final sheet', 'progress', 'Front, side and back, with material notes.'],
   ]),
+  node('controls', 'code', 'Character controls', 'Move a stand-in through a test level.', [
+    ['move', 'Walk and run', 'done', 'Speeds from the brief.'],
+    ['jump', 'Jump', 'progress', 'Feels good before any animation is added.'],
+  ]),
   node('model', 'art3d', 'Character model', 'Game-ready model.', [
-    ['block', 'Blockout', 'done', 'Simple shapes at the right proportions.'],
+    ['block', 'Blockout', 'progress', 'Simple shapes at the right proportions.'],
     ['final', 'Final model', 'todo', 'Clean topology that bends well at the joints.'],
     ['textures', 'Textures', 'todo', 'Follow the material notes on the final sheet.'],
   ]),
-  node('anim', 'animation', 'Rig and animations', 'Skeleton and basic movement.', [
-    ['rig', 'Rig', 'todo', 'Can start on the blockout.'],
-    ['move', 'Idle, walk and run', 'todo', 'Looping, in place.'],
+  node('portrait', 'ui', 'Character portrait', 'Picture for the menu and the health bar.', [
+    ['draw', 'Draw the portrait', 'todo', 'Based on the final sheet.'],
   ]),
-  node('code', 'code', 'Add to the game', 'Character works in the main build.', [
-    ['import', 'Import the character', 'todo', 'Model, skeleton and materials.'],
-    ['blend', 'Blend the animations', 'todo', 'Smooth changes between idle, walk and run.'],
+  node('sounds', 'audio', 'Character sounds', 'Voice and movement.', [
+    ['voice', 'Voice', 'todo', 'Fits the look of the final sheet.'],
+    ['steps', 'Footsteps', 'todo', 'Fits the walk and run speeds.'],
+  ]),
+  node('anim', 'animation', 'Character animations', 'Made on a stand-in skeleton.', [
+    ['walk', 'Idle, walk and run', 'todo', 'Fits the walk and run speeds.'],
+    ['jump', 'Jump', 'todo', 'Fits the timing of the controls.'],
+  ]),
+  node('build', 'code', 'Add to the game', 'Everything together in the main build.', [
+    ['import', 'Import the character', 'todo', 'Model, materials and animations.'],
+    ['test', 'Play test', 'todo', 'Run through every level once.'],
   ]),
   node('done', null, 'Done', 'The character can be played.', [], 'done'),
 ], [
-  ['request', 'design'], ['design', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'],
-  ['concept/sheet', 'model/textures'], ['model/block', 'anim/rig'], ['model/final', 'anim/move'],
-  ['model', 'code/import'], ['anim/move', 'code/blend'], ['code', 'done'],
+  ['request', 'design'], ['design', 'concept'], ['design', 'controls'],
+  ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'],
+  ['concept/sheet', 'portrait'], ['concept/sheet', 'sounds/voice'], ['controls/move', 'sounds/steps'],
+  ['controls/move', 'anim/walk'], ['controls/jump', 'anim/jump'],
+  ['model', 'build'], ['portrait', 'build'], ['sounds', 'build'], ['anim', 'build'], ['build', 'done'],
 ]);
 
-const attack = () => example('example-attack', [
-  node('request', null, 'Make an attack', 'A basic attack the player can use against enemies.', [], 'request'),
+// Starts out untidy with auto layout off, to show what the button does.
+const UNTIDY = {
+  request: [330, 520], design: [0, 60], anim: [700, 330], code: [360, -60], vfx: [20, 700], audio: [1060, 40], qa: [690, 700], done: [1080, 560],
+};
+const untidy = (graph) => ({
+  ...graph, auto: false, nodes: graph.nodes.map((n) => ({ ...n, x: UNTIDY[n.id][0], y: UNTIDY[n.id][1] })),
+});
+
+const attack = () => untidy(example('example-untidy', [
+  node('request', null, 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these nodes.', [], 'request'),
   node('design', 'design', 'Attack design', 'How the attack works and feels.', [
     ['rules', 'Damage and range', 'done', 'Numbers to start testing with.'],
     ['timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'],
@@ -71,7 +93,7 @@ const attack = () => example('example-attack', [
   ['request', 'design'], ['design/timing', 'anim'], ['design/rules', 'code/damage'], ['anim/pose', 'code/input'],
   ['anim/final', 'vfx/trail'], ['code/input', 'vfx/impact'], ['anim/final', 'audio/swing'], ['code/input', 'audio/impact'],
   ['code', 'qa'], ['vfx', 'qa'], ['audio', 'qa'], ['qa', 'done'],
-]);
+]));
 
 /** Examples shown on the first visit. */
 export const sampleGraphs = () => [characterModel(), attack()];

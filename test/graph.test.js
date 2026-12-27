@@ -62,7 +62,7 @@ test('removing a node or task removes its wires', () => {
 });
 
 test('arrange never moves wires to the left in the examples', () => {
-  for (const s of sampleGraphs()) {
+  for (const s of sampleGraphs().map((x) => g.arrange(x))) {
     const x = (key) => g.find(s, key).node.x;
     assert.ok(s.wires.length >= 10);
     for (const w of s.wires) assert.ok(x(w.from) <= x(w.to), `${w.from} to ${w.to}`);
