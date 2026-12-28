@@ -1,9 +1,6 @@
-import { FLAGS } from '../config.js';
 import { leafTasks } from '../lib/graph.js';
+import { ORDER } from '../lib/progress.js';
 import { FlagMark } from './Icons.jsx';
-
-// Done fills up from the left.
-const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));
 
 /** The work in the open graph, split by flag. A task with sub-tasks is counted as those. */
 export default function ProgressBar({ graph }) {

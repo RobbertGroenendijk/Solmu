@@ -42,3 +42,18 @@ export const TRIGGERS = [
   { id: 'all', name: 'On all complete', hint: 'Everything wired in is done' },
   { id: 'cut', name: 'On cut', hint: 'A task is cut' },
 ];
+
+// How a visualiser can show progress.
+export const CHARTS = [
+  { id: 'ring', name: 'Ring', hint: 'Part done, split by status' },
+  { id: 'bar', name: 'Bar', hint: 'One bar, split by status' },
+  { id: 'status', name: 'Status bars', hint: 'A bar for each status' },
+  { id: 'departments', name: 'Department bars', hint: 'A bar for each department' },
+  { id: 'tiles', name: 'Tiles', hint: 'A square for each task' },
+  { id: 'number', name: 'Number', hint: 'Only how much is done' },
+];
+// Which tasks it counts.
+export const SCOPES = [
+  { id: 'before', name: 'Everything before it' },
+  { id: 'wired', name: 'Only wired in' },
+];

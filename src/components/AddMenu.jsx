@@ -5,6 +5,7 @@ import PopMenu from './PopMenu.jsx';
 const TYPES = [
   { id: 'task', name: 'Task', hint: 'A piece of work' },
   { id: 'merge', name: 'Merge node', hint: 'Follows a task in another network', off: { out: 'Nothing can come before it' } },
+  { id: 'chart', name: 'Visualiser', hint: 'Shows progress at this point' },
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
 ];
 

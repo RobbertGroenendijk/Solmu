@@ -1,6 +1,16 @@
 import { departmentOf, flagName } from '../config.js';
 import { departmentIdOf, flagOf, labelOf, mergesOf, needs, nodeOf, ownerOf, placeOf, seenFrom, splitKey, titleOf } from './graph.js';
 
+/** The wires behind a visualiser, as if they started where a wire into it does: [[graph, wire]]. */
+const passedOn = (graph, { from, to }) => seenFrom(graph, to).flatMap(([g, key]) => {
+  const start = `${key.slice(0, key.length - to.length)}${from}`;
+  return g.wires.filter((w) => w.from === key).map((w) => [g, { ...w, from: start }]);
+});
+
+/** The nodes right after a node in its own graph, looking past visualisers and notify nodes. */
+const nextTo = (graph, id) => graph.wires.filter((w) => splitKey(w.from).card === id).map((w) => nodeOf(graph, splitKey(w.to).card))
+  .flatMap((n) => (n.kind === 'chart' ? nextTo(graph, n.id) : n.kind === 'notify' ? [] : [n]));
+
 /**
  * The tasks that depend directly on a task or on one of its sub-tasks, with the wires that lead there.
  * The last work inside a task also counts for whatever comes after that task.
@@ -8,23 +18,24 @@ import { departmentIdOf, flagOf, labelOf, mergesOf, needs, nodeOf, ownerOf, plac
  */
 export function downstreamOf(graph, id) {
   const found = new Map();
-  const collect = (g, isFrom) => {
-    for (const wire of g.wires) {
-      const target = splitKey(wire.to).card;
-      if (!isFrom(wire.from) || splitKey(wire.from).card === target) continue;
-      const node = nodeOf(g, target);
-      if (node.kind === 'done' || node.kind === 'notify') continue; // Nobody works on these.
-      const place = placeOf(g, target);
-      if (!found.has(place)) found.set(place, { graph: g, node, wires: [] });
-      found.get(place).wires.push(wire);
-    }
+  const reach = (g, wire) => {
+    const target = splitKey(wire.to).card;
+    if (splitKey(wire.from).card === target) return;
+    const node = nodeOf(g, target);
+    // A visualiser passes on what is wired into it.
+    if (node.kind === 'chart') { passedOn(g, wire).forEach(([h, w]) => reach(h, w)); return; }
+    if (node.kind === 'done' || node.kind === 'notify') return; // Nobody works on these.
+    const place = placeOf(g, target);
+    if (!found.has(place)) found.set(place, { graph: g, node, wires: [] });
+    found.get(place).wires.push(wire);
   };
+  const collect = (g, isFrom) => g.wires.filter((w) => isFrom(w.from)).forEach((w) => reach(g, w));
   for (const [g, key] of seenFrom(graph, id)) collect(g, (from) => from === key || from.startsWith(`${key}/`));
   const across = (merges) => merges.forEach((m) => seenFrom(m.graph, m.id).forEach(([g, key]) => collect(g, (from) => from === key)));
   across(mergesOf(graph, id));
   const { context } = graph;
-  const next = graph.wires.filter((w) => splitKey(w.from).card === id && nodeOf(graph, splitKey(w.to).card).kind !== 'notify');
-  const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((w) => nodeOf(graph, splitKey(w.to).card).kind === 'done'));
+  const next = nextTo(graph, id);
+  const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((n) => n.kind === 'done'));
   if (!context) {
     // The last work also counts for whatever waits for the whole request.
     if (isLast) across(mergesOf(graph, graph.nodes.find((n) => n.kind === 'request').id, false));

@@ -1,5 +1,5 @@
 import { readIssue, siteOf } from './jira.js';
-import { FLAGS, TRIGGERS } from '../config.js';
+import { CHARTS, FLAGS, SCOPES, TRIGGERS } from '../config.js';
 import { keyFor, newKey, readKey } from './keys.js';
 import { readOwner, readRecipient } from './people.js';
 
@@ -25,6 +25,9 @@ import { readOwner, readRecipient } from './people.js';
 //
 // A node of kind 'notify' collects changes of what is wired into it, to tell people: { id, kind, name, when, people,
 // x, y }. See notices.js. Nothing comes after it. Wires into it also have `seen`, the flag last told about.
+//
+// A node of kind 'chart' shows how the work before it stands: { id, kind, name, view, scope, x, y }. See progress.js.
+// It passes dependencies on, so it can stand between two tasks: what comes after it waits for what is wired into it.
 //
 // A wire end is a path of ids, also called key here: "task" for a task in the graph, or "task/subtask" for one inside it, however deep.
 
@@ -53,7 +56,7 @@ export function find(graph, key) {
 
 export function labelOf(graph, key) {
   const node = find(graph, key);
-  if (node?.kind !== 'merge') return node?.name || (node?.kind === 'notify' ? 'Notify' : 'Untitled');
+  if (node?.kind !== 'merge') return node?.name || ({ notify: 'Notify', chart: 'Progress' }[node?.kind] || 'Untitled');
   return at(graph, key, (g, id) => sourceOf(g, id)?.name || 'Missing task');
 }
 export const titleOf = (graph) => graph.nodes.find((n) => n.kind === 'request')?.name || 'Untitled request';
@@ -263,8 +266,11 @@ const statusOfAll = (graph) => once(graph, 'all', () => {
   const done = graph.nodes.find((n) => n.kind === 'done');
   // Work from elsewhere only counts when it is wired to the end.
   const merged = sourcesOf(graph, done.id).filter((s) => find(s.graph, s.key).kind === 'merge').map((s) => statusOf(s.graph, s.key));
+  const charts = sourcesOf(graph, done.id).filter((s) => find(s.graph, s.key).kind === 'chart').map((s) => statusOf(s.graph, s.key));
   const left = [...work(graph).map((n) => statusOf(graph, n.id)), ...merged].filter((s) => s !== 'cut');
-  if (!left.length) return work(graph).length ? 'cut' : 'todo';
+  if (!left.length && work(graph).length) return 'cut';
+  left.push(...charts);
+  if (!left.length) return 'todo';
   // A cut task no longer counts, unless the end is wired to it.
   return sourcesOf(graph, done.id).some((s) => statusOf(s.graph, s.key) === 'cut') ? 'blocked' : combine(left);
 });
@@ -276,6 +282,11 @@ export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `statu
   if (context?.cut || node.status === 'cut') return 'cut';
   if (node.kind === 'merge') return follow(node, 'status', g, (s) => statusOf(s.graph, s.id), 'todo');
   if (node.kind === 'done') return statusOfAll(g);
+  if (node.kind === 'chart') {
+    if (causesBefore(g, id).length) return 'blocked';
+    const before = sourcesOf(g, id).map((s) => statusOf(s.graph, s.key));
+    return before.length ? combine(before) : 'done';
+  }
   if (node.kind === 'request') {
     // A request exists as soon as it is written, so nothing waits on it. Inside a task it stands for
     // everything that has to happen before that task.
@@ -332,7 +343,7 @@ export const comesAfterCut = (graph, key) => at(graph, key, (g, id) => causesBef
 // Leaves out the status of the task itself, which can depend on this through its sub-tasks.
 const unfinishedBefore = (graph, id) => unique(sourcesOf(graph, id)
   .filter((s) => !s.isRequest && !['done', 'cut'].includes(statusOf(s.graph, s.key)))
-  .map((s) => s.name));
+  .flatMap((s) => (find(s.graph, s.key).kind === 'chart' ? at(s.graph, s.key, unfinishedBefore) : [s.name])));
 
 /** Names of the unfinished work that something directly depends on. Empty once it is done or cut itself. */
 export const needs = (graph, key) => at(graph, key, (g, id) => {
@@ -499,15 +510,28 @@ export function afterPrevious(graph, id) {
   return previous ? addWire(graph, previous.id, id) : graph;
 }
 
+export const makeChart = () => ({ ...makeTask(), key: null, kind: 'chart', view: 'ring', scope: 'before' });
+
+/** Puts a node in the middle of a wire. */
+export function insertOnWire(graph, wireId, node) {
+  const wire = graph.wires.find((w) => w.id === wireId);
+  if (!wire) return graph;
+  return addWire(addWire(addTask(removeWire(graph, wireId), node), wire.from, node.id), node.id, wire.to);
+}
+
 export const makeNotify = () => ({ ...makeTask(), key: null, kind: 'notify', when: ['change'], people: [] });
 
 export function removeTask(graph, id) {
-  if (!nodeOf(graph, id) || isEnd(nodeOf(graph, id))) return graph;
-  return {
+  const node = nodeOf(graph, id);
+  if (!node || isEnd(node)) return graph;
+  const next = {
     ...graph,
     nodes: graph.nodes.filter((n) => n.id !== id),
     wires: graph.wires.filter((w) => splitKey(w.from).card !== id && splitKey(w.to).card !== id),
   };
+  if (node.kind !== 'chart') return next;
+  // What stood on both sides of a visualiser stays connected.
+  return graph.wires.filter((w) => w.to === id).reduce((g, a) => graph.wires.filter((w) => w.from === id).reduce((h, b) => addWire(h, a.from, b.to), g), next);
 }
 
 /** Marks a task. Ready is only saved when it overrules unfinished work; otherwise it follows from the wires. */
@@ -636,8 +660,8 @@ export function readGraph(input, place = null) {
   const here = place || graphId;
   const read = (n, id) => ({
     id,
-    key: ['merge', 'done', 'notify'].includes(n.kind) ? null : readKey(n.key) || keyFor(n.kind === 'request' ? here : `${here}/${id}`),
-    kind: ['request', 'done', 'merge', 'notify'].includes(n.kind) ? n.kind : 'work',
+    key: ['merge', 'done', 'notify', 'chart'].includes(n.kind) ? null : readKey(n.key) || keyFor(n.kind === 'request' ? here : `${here}/${id}`),
+    kind: ['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? n.kind : 'work',
     name: text(n.name),
     description: text(n.description),
     department: text(n.department) || null,
@@ -647,8 +671,12 @@ export function readGraph(input, place = null) {
     jira: readIssue(n.jira),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
-    inside: n.inside && !['request', 'done', 'merge', 'notify'].includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
+    inside: n.inside && !['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
     ...(n.kind === 'merge' ? { source: readKey(n.source) } : {}),
+    ...(n.kind === 'chart' ? {
+      view: (CHARTS.find((c) => c.id === n.view) || CHARTS[0]).id,
+      scope: (SCOPES.find((s) => s.id === n.scope) || SCOPES[0]).id,
+    } : {}),
     ...(n.kind === 'notify' ? {
       when: [TRIGGERS.map((t) => t.id).filter((t) => Array.isArray(n.when) && n.when.includes(t))].map((w) => (w.length ? w : ['change']))[0],
       people: (Array.isArray(n.people) ? n.people : []).map((p) => ({ id: readId(p?.id), ...readRecipient(p) })),

@@ -72,7 +72,7 @@ export default function App() {
   /** Opens the sub-tasks of the task at a key in the open graph. */
   const enter = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
-    if (g.nodeOf(place.graph, place.id).kind === 'notify') return;
+    if (g.nodeOf(place.graph, place.id).kind !== 'work' && g.nodeOf(place.graph, place.id).kind !== 'merge') return;
     if (g.nodeOf(place.graph, place.id).kind === 'merge') {
       const source = g.sourceOf(place.graph, place.id);
       if (source) goTo.current(source);
@@ -115,7 +115,7 @@ export default function App() {
       setMerging({ graph: place.graph, before: place.id, at, wire });
       return;
     }
-    placeNew(type === 'notify' ? g.makeNotify() : g.makeTask(), at, wire);
+    placeNew({ notify: g.makeNotify, chart: g.makeChart, task: g.makeTask }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
@@ -163,6 +163,15 @@ export default function App() {
     const place = g.locate(graph, key);
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { when: toggleTrigger(g.nodeOf(x, place.id).when, trigger) }));
   };
+  const setChart = (key, view) => {
+    const place = g.locate(graph, key);
+    editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { view }));
+  };
+  const insertChart = (inside, wireId, at) => {
+    const chart = { ...g.makeChart(), x: snap ? g.toGrid(at.x) : Math.round(at.x), y: snap ? g.toGrid(at.y) : Math.round(at.y) };
+    editAt([...path, ...inside], (x) => g.insertOnWire(x, wireId, chart));
+    setSelected({ type: 'node', key: [...inside, chart.id].join('/') });
+  };
   const sendNotice = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
     setSending(g.placeOf(place.graph, place.id));
@@ -194,7 +203,7 @@ export default function App() {
     const level = g.graphsAlong(root, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : `“${task.name || 'Untitled task'}”`;
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
@@ -368,7 +377,7 @@ export default function App() {
         <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
-          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+          onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">

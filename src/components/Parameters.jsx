@@ -6,6 +6,7 @@ import { FlagMark, Icon } from './Icons.jsx';
 import JiraField from './JiraField.jsx';
 import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
+import { VisualiserFields } from './Visualiser.jsx';
 
 function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
   const sources = g.sourcesOf(graph, id);
@@ -101,6 +102,21 @@ function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice
         {g.sourcesOf(graph, id).length ? <DependsOn graph={graph} id={id} editAt={editAt} label="Listens to" /> : <p className="hint">Pull wires from tasks into this node to listen to them.</p>}
       </NotifyFields>
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete notify node</button></div>
+    </>
+  );
+}
+
+/** A visualiser: which chart, and what it counts. */
+function VisualiserPanel({ graph, id, path, editAt, onRemove, onGo }) {
+  const node = g.nodeOf(graph, id);
+  const set = (patch, group) => editAt(path, (x) => g.updateNode(x, id, patch), group);
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Progress" value={node.name} onChange={(e) => set({ name: e.target.value }, `${path.join('/')}/${id}:name`)} />
+      </label>
+      <VisualiserFields graph={graph} node={node} set={set} onGo={onGo} />
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete visualiser</button></div>
     </>
   );
 }
@@ -225,7 +241,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
-  const Fields = { merge: MergeFields, notify: NotifyPanel }[place && g.nodeOf(place.graph, place.id).kind];
+  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">
