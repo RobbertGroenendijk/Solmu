@@ -10,7 +10,7 @@ const OLD_KEY = 'solmu:v1';
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
   const said = (g) => [
-    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.source ? [n.source] : [])]),
+    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.source ? [n.source] : []), ...(n.chart ? [n.chart] : [])]),
     g.wires.map((w) => [w.from, w.to]),
   ];
   let code = 0;

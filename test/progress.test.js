@@ -94,3 +94,22 @@ test('the example shows every kind of node, and each has something to show', asy
   assert.equal(tasksAt(top, 'half').length, 5);
   assert.equal(flags(top, 'build', 'hero', 'place', 'test', 'done'), 'progress progress todo todo progress');
 });
+
+test('any node can show progress on its card', () => {
+  const on = (node, scope = 'inside') => ({ ...node, chart: { view: 'bar', scope } });
+  const top = graph([
+    t('p'), on(t('a', [t('x'), t('y')])), on(t('b')), on(t('e', [t('z')]), 'before'),
+    { id: 'n', kind: 'notify', when: ['change'], chart: { view: 'nope', scope: 'wired' } },
+  ], [['p', 'a'], ['a', 'b'], ['a', 'e'], ['b', 'n']]);
+  assert.deepEqual(names(top, 'a'), ['x', 'y']);
+  assert.deepEqual(names(top, 'b'), ['p', 'x', 'y']); // Without sub-tasks there is only what comes before.
+  assert.deepEqual(names(top, 'e'), ['p', 'x', 'y']);
+  assert.deepEqual(names(top, 'n'), ['b']);
+  assert.deepEqual(names(top, 'done'), ['b', 'p', 'x', 'y', 'z']);
+  assert.deepEqual(names(top, 'request'), names(top, 'done'));
+  assert.deepEqual(names(levelOf(top, 'a/x'), 'done'), ['x', 'y']);
+  const again = g.readGraph(JSON.parse(JSON.stringify(top)));
+  assert.deepEqual(g.nodeOf(again, 'e').chart, { view: 'bar', scope: 'before' });
+  assert.deepEqual(g.nodeOf(again, 'n').chart, { view: 'ring', scope: 'wired' });
+  assert.equal('chart' in g.nodeOf(again, 'p'), false);
+});

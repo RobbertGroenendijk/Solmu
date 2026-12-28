@@ -1,6 +1,6 @@
 // What a visualiser shows: how the work before it stands.
-import { DEPARTMENTS, FLAGS, departmentOf } from '../config.js';
-import { departmentIdOf, flagOf, hasSubTasks, leafTasks, locate, networkOf, nodeOf, pathOf, placeOf, sourceOf, sourcesOf } from './graph.js';
+import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
+import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, networkOf, nodeOf, pathOf, placeOf, sourceOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
@@ -15,12 +15,30 @@ function leavesOf(graph, id) {
 }
 const leavesIn = (graph) => leafTasks(graph).map(({ path, task }) => locate(graph, [...path, task.id].join('/')));
 
+/** The chart a node shows, or null: { view, scope }. Any node can have one, and a visualiser is nothing else. */
+export const chartOf = (node) => (node.kind === 'chart' ? node : node.chart || null);
+
+/** What a chart on this node can count, as far as there is a choice. */
+export function scopesOf(node) {
+  if (['chart', 'notify'].includes(node.kind)) return SCOPES;
+  return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
+}
+/** What it counts now. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
+export function scopeOf(node) {
+  const scopes = scopesOf(node);
+  if (!scopes.length) return node.kind === 'work' ? 'before' : 'inside';
+  return (scopes.find((s) => s.id === chartOf(node)?.scope) || scopes[0]).id;
+}
+
 /**
- * The tasks a visualiser counts, once each: [{ graph, id, name, flag }]. A task with sub-tasks counts as those.
- * It looks back along the wires as far as they go, or only at what is wired in. A merge node counts as its source.
+ * The tasks a chart counts, once each: [{ graph, id, name, flag }]. A task with sub-tasks counts as those.
+ * It looks back along the wires as far as they go, only at what is wired in, or at what the node itself stands for:
+ * its sub-tasks, the source of a merge node, or for the request and done nodes all work in their network.
  */
 export function tasksAt(graph, id) {
-  const all = nodeOf(graph, id).scope !== 'wired';
+  const node = nodeOf(graph, id);
+  const scope = scopeOf(node);
+  const all = scope === 'before';
   const home = pathOf(graph).length;
   const found = new Map();
   const seen = new Set();
@@ -45,7 +63,8 @@ export function tasksAt(graph, id) {
       leaves.forEach((leaf) => back(leaf.graph, leaf.id));
     }
   };
-  back(graph, id);
+  if (scope !== 'inside') back(graph, id);
+  else (isEnd(node) ? leavesIn(graph) : leavesOf(graph, id)).forEach(add);
   return [...found.values()].map((leaf) => ({ ...leaf, name: nodeOf(leaf.graph, leaf.id).name || 'Untitled task', flag: flagOf(leaf.graph, leaf.id) }));
 }
 

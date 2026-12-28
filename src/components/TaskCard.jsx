@@ -79,6 +79,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
           {own.length > 0 && <div className="labels">{own.map((d) => <DepartmentLabel key={d} id={d} />)}</div>}
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           <Reasons graph={graph} id={task.id} />
+          <Chart graph={graph} node={task} />
           <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open sub-tasks' : 'Break up into sub-tasks'}</button>
         </div>
       </div>
@@ -178,6 +179,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
   }, []);
 
   const isTask = node.kind === 'work';
+  const isAside = ['chart', 'notify'].includes(node.kind); // Nobody waits to work on these.
   const subs = subTasks(node);
   const chosen = selected && selected !== id ? selected.slice(id.length + 1).split('/')[0] : null;
   const long = subs.length > SHOWN + 1;
@@ -190,7 +192,9 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.description && <p className="node-text">{node.description}</p>}
-      {node.kind === 'chart' ? <Chart graph={graph} node={node} /> : node.kind === 'notify' ? <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} /> : <Reasons graph={graph} id={node.id} className="node-text" />}
+      {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
+      <Chart graph={graph} node={node} />
+      {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">
           {shown.map((s) => {

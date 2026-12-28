@@ -26,6 +26,7 @@ import { readOwner, readRecipient } from './people.js';
 // A node of kind 'notify' collects changes of what is wired into it, to tell people: { id, kind, name, when, people,
 // x, y }. See notices.js. Nothing comes after it. Wires into it also have `seen`, the flag last told about.
 //
+// Any other node can have `chart: { view, scope }` as well, to show progress on its card.
 // A node of kind 'chart' shows how the work before it stands: { id, kind, name, view, scope, x, y }. See progress.js.
 // It passes dependencies on, so it can stand between two tasks: what comes after it waits for what is wired into it.
 //
@@ -673,6 +674,9 @@ export function readGraph(input, place = null) {
     y: Number(n.y) || 0,
     inside: n.inside && !['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
     ...(n.kind === 'merge' ? { source: readKey(n.source) } : {}),
+    ...(n.chart && n.kind !== 'chart' ? {
+      chart: { view: (CHARTS.find((c) => c.id === n.chart.view) || CHARTS[0]).id, scope: ['before', 'wired'].includes(n.chart.scope) ? n.chart.scope : 'inside' },
+    } : {}),
     ...(n.kind === 'chart' ? {
       view: (CHARTS.find((c) => c.id === n.view) || CHARTS[0]).id,
       scope: (SCOPES.find((s) => s.id === n.scope) || SCOPES[0]).id,

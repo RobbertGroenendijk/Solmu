@@ -6,7 +6,7 @@ import { FlagMark, Icon } from './Icons.jsx';
 import JiraField from './JiraField.jsx';
 import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
-import { VisualiserFields } from './Visualiser.jsx';
+import { ChartSwitch, VisualiserFields } from './Visualiser.jsx';
 
 function DescriptionField({ node, onChange }) {
   return (
@@ -89,6 +89,7 @@ function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }
         </>
       )}
       <DescriptionField node={g.nodeOf(graph, id)} onChange={(description) => editAt(path, (x) => g.updateNode(x, id, { description }), `${path.join('/')}/${id}:description`)} />
+      <ChartSwitch node={g.nodeOf(graph, id)} onChange={(chart) => editAt(path, (x) => g.updateNode(x, id, { chart }))} />
       <div className="pane-actions">
         <button className="button is-quiet" onClick={() => onChangeSource(graph, id)}>Change source</button>
         <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
@@ -108,6 +109,7 @@ function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice
       </label>
       <DescriptionField node={node} onChange={(description) => update(() => ({ description }), `${path.join('/')}/${id}:description`)} />
       <NotifyFields graph={graph} id={id} node={node} contacts={contacts} update={update} onSend={() => onSendNotice(graph, id)}>
+        <ChartSwitch node={node} onChange={(chart) => update(() => ({ chart }))} />
         <h3>Wired in</h3>
         {g.sourcesOf(graph, id).length ? <DependsOn graph={graph} id={id} editAt={editAt} label="Listens to" /> : <p className="hint">Pull wires from tasks into this node to listen to them.</p>}
       </NotifyFields>
@@ -229,6 +231,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
         </div>
       )}
       {(kind === 'work' || (kind === 'request' && !graph.context)) && <KeyField value={task.key} onMessage={onMessage} />}
+      <ChartSwitch node={task} onChange={(chart) => set({ chart })} />
       <DependsOn graph={graph} id={id} editAt={editAt} />
       {(kind === 'work' || (kind === 'request' && !graph.context)) && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind !== 'done' && (
