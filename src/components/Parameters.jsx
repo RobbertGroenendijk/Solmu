@@ -154,7 +154,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
     <>
       {isSub && <button className="part-of" onClick={() => onOpen(path.slice(0, -1), path.at(-1))}><Icon name="up" />{g.titleOf(graph)}</button>}
       <label className="field"><span>Name</span>
-        <input id="node-name" value={task.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <input id="node-name" placeholder={kind === 'work' ? 'Untitled task' : undefined} value={task.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </label>
       {kind === 'work' && (
         <div className="field"><span>Status</span>

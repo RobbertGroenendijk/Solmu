@@ -1,6 +1,6 @@
 export const APP_NAME = 'Solmu';
 
-// Departments offered in the add-node menu. Add, rename or recolour them here.
+// Departments a task can be assigned to, with the colour of their label. Add, rename or recolour them here.
 // Keep the ids stable: saved nodes refer to them.
 export const DEPARTMENTS = [
   { id: 'design', name: 'Game design', color: '#b9a7dc' },

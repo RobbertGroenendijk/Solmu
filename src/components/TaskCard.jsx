@@ -3,6 +3,7 @@ import { departmentOf, flagName } from '../config.js';
 import { cutReason, departmentIdOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, subKey, subTasks, networkOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
+import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import { OwnerMark } from './Owner.jsx';
 
@@ -53,6 +54,9 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
   const flag = flagOf(graph, task.id);
   const inside = hasSubTasks(task);
   const name = task.name || 'Untitled task';
+  // The card has the label for sub-tasks that are of the same department.
+  const department = departmentIdOf(graph, task.id);
+  const own = department !== graph.context.department && department;
   return (
     <li className={`task${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={id}>
@@ -60,6 +64,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
+          {own && <i className="department-dot" style={{ background: departmentOf(own).color }} title={departmentOf(own).name} />}
         </button>
         {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
         <OwnerMark owner={task.owner} />
@@ -70,6 +75,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
           <p>{task.description || 'No description yet.'}</p>
+          {own && <p><DepartmentLabel id={own} /></p>}
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           <Reasons graph={graph} id={task.id} />
           <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open sub-tasks' : 'Break up into sub-tasks'}</button>
@@ -79,23 +85,23 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
   );
 }
 
-/** The coloured top of a card or frame. */
-function Head({ graph, node, id, onOpenFlag, onEnter }) {
+/** The top of a card or frame. */
+function Head({ graph, node, id, onOpenFlag, onOpenDepartment, onEnter }) {
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const source = isMerge ? sourceOf(graph, node.id) : null;
   const departmentId = (isTask || isMerge) && departmentIdOf(graph, node.id);
-  const department = departmentId ? departmentOf(departmentId) : null;
   const flag = flagOf(graph, node.id);
   const name = isMerge ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const from = source && (source.whole ? 'Whole request' : `From ${source.trail.at(-1)}`);
   return (
-    <header className="node-head" data-key={id} style={{ '--department': department?.color }}>
+    <header className="node-head" data-key={id}>
       {['work', 'done'].includes(node.kind) && <Port id={id} side="in" label={name} />}
-      <button className="node-title" title={name}>
-        <strong>{name}</strong>
-        {isMerge ? <span>{from || 'Its key is not in this browser'}</span> : department && department.name !== name && <span>{department.name}</span>}
-      </button>
+      <div className="node-title">
+        <button title={name}><strong>{name}</strong></button>
+        {isTask && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} />}
+        {isMerge && <p><DepartmentLabel id={departmentId} /><span>{from || 'Its key is not in this browser'}</span></p>}
+      </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
       <OwnerMark owner={source ? source.node.owner : node.owner} />
@@ -119,17 +125,17 @@ export function FrameBack({ item, selected, onAddSubTask }) {
     </div>
   );
 }
-export function FrameHead({ item, onOpenFlag, onEnter }) {
+export function FrameHead({ item, ...actions }) {
   return (
     <article className={`node node-work frame-head${cutClass(item.graph, item.node)}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
       style={{ left: item.x, top: item.y, width: item.w }}>
-      <Head graph={item.graph} node={item.node} id={item.key} onOpenFlag={onOpenFlag} onEnter={onEnter} />
+      <Head graph={item.graph} node={item.node} id={item.key} {...actions} />
     </article>
   );
 }
 
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onAddSubTask, onEnter }) {
+function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onAddSubTask, onEnter }) {
   const ref = useRef(null);
   const [all, setAll] = useState(false);
 
@@ -168,7 +174,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onAd
   return (
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
-      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onEnter={onEnter} />
+      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onEnter={onEnter} />
       {node.description && <p className="node-text">{node.description}</p>}
       <Reasons graph={graph} id={node.id} className="node-text" />
       {subs.length > 0 && (

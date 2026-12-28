@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GRID, locate, statusOf, toGrid, wireProblem } from '../lib/graph.js';
 import { HEAD, buildScene, wirePath } from '../lib/scene.js';
+import { DEPARTMENTS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
-import { FlagMenu } from './FlagPicker.jsx';
+import { DepartmentMenu } from './Department.jsx';
+import { FlagChoices } from './FlagPicker.jsx';
+import PopMenu from './PopMenu.jsx';
 import TaskCard, { FrameBack, FrameHead } from './TaskCard.jsx';
 
 const ZOOM = [0.15, 2];
@@ -15,7 +18,7 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onDepartment, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -25,6 +28,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
   const [flagMenu, setFlagMenu] = useState(null); // { x, y, key }
+  const [departmentMenu, setDepartmentMenu] = useState(null); // The same.
   const pointers = useRef(new Map());
   const press = useRef(null);
   const swallowClick = useRef(false);
@@ -98,7 +102,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
 
   const openMenu = (p, pending = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
-    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - (window.innerWidth > 760 ? 450 : 550))), world: toWorld(p), wire: pending });
+    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 130)), world: toWorld(p), wire: pending });
   };
 
   useImperativeHandle(ref, () => ({
@@ -107,14 +111,14 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     placed: () => now.current.scene.placed,
     openMenu: () => {
       const { clientWidth: W, clientHeight: H } = box.current;
-      openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 190 });
+      openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 60 });
     },
     isHovered: () => Boolean(mouse.current),
     removeSelectedWire: () => {
       const line = scene.wires.find((w) => w.id === selected?.id);
       if (line) onRemoveWire(wirePath(graph, line), line.wire.id);
     },
-    cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); },
+    cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); setDepartmentMenu(null); },
   }));
 
   const openFlag = useCallback((key, rect) => {
@@ -124,6 +128,17 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
       x: clamp(rect.right - r.left - 160, 8, Math.max(8, r.width - 168)),
       // Below the flag, or above it when there is no room.
       y: rect.bottom - r.top + 262 > r.height ? Math.max(8, rect.top - r.top - 260) : rect.bottom - r.top + 4,
+    });
+  }, []);
+
+  const openDepartment = useCallback((key, rect) => {
+    const r = box.current.getBoundingClientRect();
+    const row = window.innerWidth > 760 ? 32 : 40;
+    const height = (DEPARTMENTS.length + 1) * row + 12;
+    setDepartmentMenu({
+      key,
+      x: clamp(rect.left - r.left, 8, Math.max(8, r.width - 218)),
+      y: clamp(rect.bottom - r.top + 4, 8, Math.max(8, r.height - height - 8)),
     });
   }, []);
 
@@ -292,15 +307,15 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   };
 
   const onDoubleClick = (e) => {
-    if (e.target.closest('.menu, .scrim, .flag, a, .task-inside, [data-port], .add-task, .fold')) return;
+    if (e.target.closest('.menu, .scrim, .flag, .label, a, .task-inside, [data-port], .add-task, .fold')) return;
     const card = e.target.closest('.node, .frame');
     if (card) {
       if (card.matches('.node-work, .node-merge, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
     } else if (!e.target.closest('[data-wire], .wire-remove')) openMenu(local(e));
   };
 
-  const pick = (department) => {
-    onAdd(department, { x: Math.round(menu.world.x), y: Math.round(menu.world.y) }, menu.wire);
+  const pick = (type) => {
+    onAdd(type, { x: Math.round(menu.world.x), y: Math.round(menu.world.y) }, menu.wire);
     setMenu(null);
   };
 
@@ -340,11 +355,11 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
             );
           })}
         </svg>
-        {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onEnter={onEnter} />)}
+        {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
         {scene.cards.map((c) => (
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
-            onMeasure={onMeasure} onOpenFlag={openFlag} onAddSubTask={onAddSubTask} onEnter={onEnter} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">
@@ -360,8 +375,13 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         )}
       </div>
       {flagMenu && (
-        <FlagMenu x={flagMenu.x} y={flagMenu.y} {...locate(graph, flagMenu.key)} onClose={() => setFlagMenu(null)}
-          onPick={(flag) => { onFlag(flagMenu.key, flag); setFlagMenu(null); }} />
+        <PopMenu x={flagMenu.x} y={flagMenu.y} label="Mark task as" className="flag-menu" onClose={() => setFlagMenu(null)}>
+          <FlagChoices role="menuitemradio" {...locate(graph, flagMenu.key)} onPick={(flag) => { onFlag(flagMenu.key, flag); setFlagMenu(null); }} />
+        </PopMenu>
+      )}
+      {departmentMenu && (
+        <DepartmentMenu x={departmentMenu.x} y={departmentMenu.y} {...locate(graph, departmentMenu.key)} onClose={() => setDepartmentMenu(null)}
+          onPick={(department) => { onDepartment(departmentMenu.key, department); setDepartmentMenu(null); }} />
       )}
       {menu && <AddMenu canMerge={menu.wire?.side !== 'out'} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>

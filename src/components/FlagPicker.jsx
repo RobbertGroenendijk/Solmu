@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { FLAGS, flagName } from '../config.js';
 import { canStart, comesAfterCut, flagOf, hasSubTasks, nodeOf } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
@@ -36,34 +35,4 @@ export function FlagChoices({ graph, id, onPick, role }) {
       <FlagMark status={f.id} />{f.name}
     </button>
   ));
-}
-
-/** The menu that opens from a flag on a node. */
-export function FlagMenu({ x, y, onClose, ...choices }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    (ref.current.querySelector('.is-current:not(:disabled)') || ref.current.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
-    return () => opener?.focus?.({ preventScroll: true });
-  }, []);
-  const onKeyDown = (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const all = [...ref.current.querySelectorAll('button:not(:disabled)')];
-      if (!all.length) return;
-      all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus();
-    } else if (e.key === 'Escape' || e.key === 'Tab') {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    }
-  };
-  return (
-    <>
-      <div className="scrim" onPointerDown={onClose} />
-      <div ref={ref} className="menu flag-menu" role="menu" aria-label="Mark task as" style={{ left: x, top: y }} onKeyDown={onKeyDown}>
-        <FlagChoices role="menuitemradio" {...choices} />
-      </div>
-    </>
-  );
 }

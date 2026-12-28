@@ -15,6 +15,7 @@ const PATHS = {
   network: 'M2.2 6.2h3.6v3.6H2.2zM10.2 2.2h3.6v3.6h-3.6zM10.2 10.2h3.6v3.6h-3.6zM5.8 8H8M10.2 4H8v8h2.2',
   merge: 'M2 3.5h2.5L9 8h5M2 12.5h2.5L9 8M11.5 5.5 14 8l-2.5 2.5',
   copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  task: 'M2.5 4h11v8h-11zM2.5 7h11',
   out: 'M8 13V4M4.5 7.5 8 4l3.5 3.5',
   top: 'M2 2.5h12M4 5h3v8.5H4zM9.5 5h3v5h-3z',
   center: 'M1.5 8H4M7 8h2.5M12.5 8h2M4 3h3v10H4zM9.5 5h3v6h-3z',

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
-import { MERGE } from './components/AddMenu.jsx';
 import MergeDialog from './components/MergeDialog.jsx';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
@@ -102,13 +101,13 @@ export default function App() {
     setSelected({ type: 'node', key: id });
   };
 
-  const addTask = (department, at, wire) => {
-    if (department === MERGE) {
+  const addNode = (type, at, wire) => {
+    if (type === 'merge') {
       const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
       setMerging({ graph: place.graph, before: place.id, at, wire });
       return;
     }
-    placeNew(g.makeTask(department.name, department.id), at, wire);
+    placeNew(g.makeTask(), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
@@ -146,6 +145,11 @@ export default function App() {
     setSelected({ type: 'node', key });
     addInside([...here.current, ...key.split('/')]);
   }, [addInside]);
+
+  const setDepartment = (key, department) => {
+    const place = g.locate(graph, key);
+    editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { department }));
+  };
 
   const setFlag = (key, flag) => {
     const place = g.locate(graph, key);
@@ -327,7 +331,7 @@ export default function App() {
       </header>
 
       <div className="tools">
-        <button className="button is-main" title="Add task (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add task</button>
+        <button className="button is-main" title="Add node (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add node</button>
         <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={g.alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
           onSnapAll={() => editGraph(g.snapAll)} />
         {tools.map(([icon, label, key, run, disabled]) => (
@@ -340,7 +344,7 @@ export default function App() {
         <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
-          onAdd={addTask} onRemoveWire={removeWire} onFlag={setFlag} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onDepartment={setDepartment} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">
