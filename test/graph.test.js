@@ -215,3 +215,14 @@ test('new sub-tasks are in parallel, or in sequence when asked', () => {
   const sequence = step(step(step(g.emptyGraph(), 'a'), 'b'), 'c');
   assert.deepEqual(sequence.wires.map((w) => `${w.from}>${w.to}`), ['a>b', 'b>c']);
 });
+
+test('a task lists the departments of everything inside it', () => {
+  const of = (id, department, rest = {}) => ({ ...t(id), department, ...rest });
+  const top = graph([
+    { ...t('a', [of('x', null), of('y', 'code'), of('z', 'vfx', { status: 'cut' }), { ...t('deep', [of('p', 'audio'), of('q', 'code')]) }]), department: 'design' },
+    t('b', [of('r', 'ui')]),
+    t('c'),
+  ]);
+  assert.deepEqual(['a', 'a/x', 'a/deep', 'b', 'c'].map((k) => g.departmentIdsOf(top, k)),
+    [['design', 'code', 'audio'], ['design'], ['design', 'audio', 'code'], ['ui'], []]);
+});

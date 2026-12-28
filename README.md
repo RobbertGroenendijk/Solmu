@@ -4,7 +4,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 ## How it works
 
-- **Everything is a task**, and any task can be broken up into sub-tasks, as many levels deep as you like. A task has a name, department, owner, description, Jira link and flag. The department shows as a coloured label on the card: click it to change it. A sub-task takes over the department and owner of the task it is in, unless it has its own.
+- **Everything is a task**, and any task can be broken up into sub-tasks, as many levels deep as you like. A task has a name, department, owner, description, Jira link and flag. The department shows as a coloured label on the card: click it to change it. When sub-tasks are of other departments, their labels are listed below it. A sub-task takes over the department and owner of the task it is in, unless it has its own.
 - **On the canvas** a card lists its direct sub-tasks. Open a task to see those as cards with their own wires, which list their own sub-tasks in turn. Press `E` to lay out all networks in frames instead, at every depth.
 - **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a flag to mark a task.
   - A task that has not started is to do, and turns awaiting by itself once everything before it is done: it can start. Mark it awaiting by hand to allow that earlier.

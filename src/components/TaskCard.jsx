@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, subKey, subTasks, networkOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
@@ -55,8 +55,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
   const inside = hasSubTasks(task);
   const name = task.name || 'Untitled task';
   // The card has the label for sub-tasks that are of the same department.
-  const department = departmentIdOf(graph, task.id);
-  const own = department !== graph.context.department && department;
+  const own = departmentIdsOf(graph, task.id).filter((d) => d !== graph.context.department);
   return (
     <li className={`task${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={id}>
@@ -64,7 +63,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
-          {own && <i className="department-dot" style={{ background: departmentOf(own).color }} title={departmentOf(own).name} />}
+          {own.map((d) => <i key={d} className="department-dot" style={{ background: departmentOf(d).color }} title={departmentOf(d).name} />)}
         </button>
         {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
         <OwnerMark owner={task.owner} />
@@ -75,7 +74,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
           <p>{task.description || 'No description yet.'}</p>
-          {own && <p><DepartmentLabel id={own} /></p>}
+          {own.length > 0 && <div className="labels">{own.map((d) => <DepartmentLabel key={d} id={d} />)}</div>}
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           <Reasons graph={graph} id={task.id} />
           <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open sub-tasks' : 'Break up into sub-tasks'}</button>
@@ -86,11 +85,14 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
 }
 
 /** The top of a card or frame. */
-function Head({ graph, node, id, onOpenFlag, onOpenDepartment, onEnter }) {
+function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onEnter }) {
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const source = isMerge ? sourceOf(graph, node.id) : null;
-  const departmentId = (isTask || isMerge) && departmentIdOf(graph, node.id);
+  const departmentId = isTask ? departmentIdOf(graph, node.id) : null;
+  // In a frame the sub-tasks show their own labels.
+  const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
+  const labels = others.map((d) => <DepartmentLabel key={d} id={d} title={isTask ? 'From its sub-tasks' : undefined} />);
   const flag = flagOf(graph, node.id);
   const name = isMerge ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const from = source && (source.whole ? 'Whole request' : `From ${source.trail.at(-1)}`);
@@ -99,8 +101,13 @@ function Head({ graph, node, id, onOpenFlag, onOpenDepartment, onEnter }) {
       {['work', 'done'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong>{name}</strong></button>
-        {isTask && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} />}
-        {isMerge && <p><DepartmentLabel id={departmentId} /><span>{from || 'Its key is not in this browser'}</span></p>}
+        {isTask && (
+          <div className="labels">
+            {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} />}
+            {labels}
+          </div>
+        )}
+        {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{from || 'Its key is not in this browser'}</span></p>}
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
@@ -129,7 +136,7 @@ export function FrameHead({ item, ...actions }) {
   return (
     <article className={`node node-work frame-head${cutClass(item.graph, item.node)}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
       style={{ left: item.x, top: item.y, width: item.w }}>
-      <Head graph={item.graph} node={item.node} id={item.key} {...actions} />
+      <Head graph={item.graph} node={item.node} id={item.key} isFrame {...actions} />
     </article>
   );
 }

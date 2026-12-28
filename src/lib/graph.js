@@ -147,6 +147,18 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
   return node.department || g.context?.department || null;
 });
 
+/**
+ * Every department that works on a task: its own first, and then those of the sub-tasks inside it, however deep.
+ * Cut sub-tasks don't count. A merge node has the ones of its source.
+ */
+export const departmentIdsOf = (graph, key) => at(graph, key, (g, id) => once(g, `departments ${id}`, () => {
+  const node = nodeOf(g, id);
+  if (node.kind === 'merge') return follow(node, 'departments', g, (s) => (s.whole ? [] : departmentIdsOf(s.graph, s.id)), []);
+  const inside = hasSubTasks(node) ? networkOf(g, id) : null;
+  const theirs = inside ? work(inside).filter((n) => statusOf(inside, n.id) !== 'cut').flatMap((n) => departmentIdsOf(inside, n.id)) : [];
+  return [...new Set([departmentIdOf(g, id), ...theirs].filter(Boolean))];
+}));
+
 // ---- Between requests ----
 //
 // linkGraphs() lets requests see each other, for merge nodes. Each gets a `world` with all of them.
