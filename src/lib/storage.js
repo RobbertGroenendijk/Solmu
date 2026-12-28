@@ -49,6 +49,16 @@ export function load() {
   return { graphs, current: graphs[0].id, path: [] };
 }
 
+const SNAP_KEY = 'solmu:snap';
+
+/** Whether cards snap to the grid. This is about how you work, so it is not part of a request. */
+export function loadSnap() {
+  try { return localStorage.getItem(SNAP_KEY) !== 'off'; } catch { return true; }
+}
+export function saveSnap(on) {
+  try { localStorage.setItem(SNAP_KEY, on ? 'on' : 'off'); } catch { /* Forgotten after this visit. */ }
+}
+
 /** Returns false when the browser refused to store the data. */
 export function save(doc) {
   try {

@@ -14,6 +14,11 @@ const PATHS = {
   open: 'M9 3h4v4M13 3 7.5 8.5M11 9.5V13H3V5h3.5',
   network: 'M2.2 6.2h3.6v3.6H2.2zM10.2 2.2h3.6v3.6h-3.6zM10.2 10.2h3.6v3.6h-3.6zM5.8 8H8M10.2 4H8v8h2.2',
   out: 'M8 13V4M4.5 7.5 8 4l3.5 3.5',
+  top: 'M2 2.5h12M4 5h3v8.5H4zM9.5 5h3v5h-3z',
+  center: 'M1.5 8H4M7 8h2.5M12.5 8h2M4 3h3v10H4zM9.5 5h3v6h-3z',
+  bottom: 'M2 13.5h12M4 2.5h3V11H4zM9.5 6h3v5h-3z',
+  grid: 'M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11',
+  snap: 'M3 2.5v5.5a5 5 0 0 0 10 0V2.5h-3V8a2 2 0 0 1-4 0V2.5zM3 5.5h3M10 5.5h3',
   trash: 'M3 4.5h10M6.5 4V2.5h3V4M4.5 4.5l.5 9h6l.5-9',
 };
 

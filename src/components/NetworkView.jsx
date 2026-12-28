@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { arrange, locate, splitKey, statusOf, wireProblem } from '../lib/graph.js';
+import { GRID, arrange, locate, splitKey, statusOf, toGrid, wireProblem } from '../lib/graph.js';
 import AddMenu from './AddMenu.jsx';
 import { FlagMenu } from './FlagPicker.jsx';
 import TaskCard from './TaskCard.jsx';
@@ -14,11 +14,11 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph: source, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph: source, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
-  const graph = useMemo(() => (source.auto ? arrange(source, sizes) : source), [source, sizes]);
+  const graph = useMemo(() => (source.auto ? arrange(source, sizes, snap) : source), [source, sizes, snap]);
   const [moving, setMoving] = useState(null); // { id, x, y } while a node is dragged
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
@@ -222,10 +222,11 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
     } else if (pr?.dragging && pr.type === 'pan') {
       setView({ ...pr.view, x: pr.view.x + p.x - pr.start.x, y: pr.view.y + p.y - pr.start.y });
     } else if (pr?.dragging && pr.type === 'node') {
+      const land = snap && !e.altKey ? toGrid : Math.round; // Alt moves freely.
       setMoving({
         id: pr.node.id,
-        x: Math.round(pr.node.x + (p.x - pr.start.x) / view.z),
-        y: Math.round(pr.node.y + (p.y - pr.start.y) / view.z),
+        x: land(pr.node.x + (p.x - pr.start.x) / view.z),
+        y: land(pr.node.y + (p.y - pr.start.y) / view.z),
       });
     }
   };
@@ -274,8 +275,8 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
   };
 
   const start = wire && portAt(wire.key, wire.side);
-  const snap = wire?.target && portAt(wire.target, wire.side === 'out' ? 'in' : 'out');
-  const end = snap || wire?.at;
+  const landing = wire?.target && portAt(wire.target, wire.side === 'out' ? 'in' : 'out');
+  const end = landing || wire?.at;
   const refused = wire?.target
     && wireProblem(graph, ...(wire.side === 'out' ? [wire.key, wire.target] : [wire.target, wire.key]));
   // Tasks nobody wired up still start after the request and lead to the end. A faint line shows that.
@@ -292,8 +293,8 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
   const middle = chosen && [portAt(chosen.from, 'out'), portAt(chosen.to, 'in')];
 
   return (
-    <div ref={box} className={`network${wire ? ' is-wiring' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
-      style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * view.z}px` }}
+    <div ref={box} className={`network${wire ? ' is-wiring' : ''}${moving && snap ? ' is-snapping' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
+      style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${6 * GRID * view.z}px`, '--step': `${GRID * view.z}px` }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
@@ -326,7 +327,7 @@ export default function NetworkView({ ref, graph: source, selected, onSelect, on
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">
             <path className={`wire-pull${refused ? ' is-refused' : ''}`} d={wire.side === 'out' ? curve(start, end) : curve(end, start)} />
-            {snap && <circle className={`wire-snap${refused ? ' is-refused' : ''}`} cx={snap.x} cy={snap.y} r="11" />}
+            {landing && <circle className={`wire-snap${refused ? ' is-refused' : ''}`} cx={landing.x} cy={landing.y} r="11" />}
           </svg>
         )}
         {middle?.[0] && middle[1] && (

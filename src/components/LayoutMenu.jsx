@@ -1,0 +1,34 @@
+import { useState } from 'react';
+import { Icon } from './Icons.jsx';
+
+const ALIGN = [['top', 'Align top'], ['center', 'Align center'], ['bottom', 'Align bottom']];
+
+/** Everything about where cards go. */
+export default function LayoutMenu({ auto, align, snap, onAuto, onAlign, onSnap, onSnapAll }) {
+  const [open, setOpen] = useState(false);
+  const check = (on) => ({ role: 'menuitemcheckbox', 'aria-checked': on, className: on ? 'is-on' : '' });
+  return (
+    <div className="more layout" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
+      <button className={`button auto-layout${auto ? ' is-on' : ''}`} title="Layout" aria-label="Layout" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="arrange" /><span className="wide-only">Layout</span>
+      </button>
+      {open && (
+        <>
+          <div className="scrim" onPointerDown={() => setOpen(false)} />
+          <div className="menu" role="menu" aria-label="Layout">
+            <button {...check(auto)} onClick={onAuto}><Icon name="arrange" />Auto layout<kbd>L</kbd></button>
+            <hr />
+            {ALIGN.map(([id, name]) => (
+              <button key={id} role="menuitemradio" aria-checked={auto && align === id} className={auto && align === id ? 'is-on' : ''} onClick={() => onAlign(id)}>
+                <Icon name={id} />{name}
+              </button>
+            ))}
+            <hr />
+            <button {...check(snap)} onClick={onSnap}><Icon name="grid" />Snap to grid<kbd>G</kbd></button>
+            <button role="menuitem" disabled={auto} title={auto ? 'Auto layout already places every card' : undefined} onClick={onSnapAll}><Icon name="snap" />Snap all cards now</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

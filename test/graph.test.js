@@ -170,3 +170,30 @@ test('files that are not requests are refused', () => {
   assert.throws(() => g.readGraph({}));
   assert.throws(() => g.readGraph({ ...raw([]), nodes: [] }));
 });
+
+test('columns line up at the top, center or bottom, also inside', () => {
+  const top = graph([t('a', [t('x')]), t('b'), t('c')], [['a', 'b'], ['a', 'c']]);
+  const sizes = { request: { h: 50 }, a: { h: 130 }, b: { h: 90 }, c: { h: 210 }, done: { h: 70 } };
+  const edges = (align, snap) => {
+    const placed = g.arrange({ ...top, align }, sizes, snap).nodes;
+    const columns = Map.groupBy(placed, (n) => n.x);
+    return [...columns.values()].map((c) => [Math.min(...c.map((n) => n.y)), Math.max(...c.map((n) => n.y + sizes[n.id].h))]);
+  };
+  assert.ok(edges('top').every(([y]) => y === 0));
+  assert.ok(edges('bottom').every(([, y]) => y === 0));
+  assert.ok(edges('bottom', true).every(([, y]) => y === 0));
+  assert.ok(edges('center').every(([a, b]) => Math.abs(a + b) <= 1));
+  assert.ok(edges('top', true).flatMap(([y]) => y).every((y) => y % g.GRID === 0));
+  assert.equal(g.alignOf(levelOf({ ...top, align: 'top' }, 'a/x')), 'top');
+  assert.equal(g.readGraph({ ...top, align: 'bottom' }).align, 'bottom');
+  assert.equal(g.readGraph({ ...top, align: 'sideways' }).align, null);
+});
+
+test('snapping keeps cards on the grid and apart', () => {
+  const heights = Object.fromEntries(['a', 'b', 'c', 'd'].map((id, i) => [id, { h: 101 + i * 37 }]));
+  const placed = g.arrange(graph(['a', 'b', 'c', 'd'].map((id) => t(id))), heights, true).nodes;
+  assert.ok(placed.every((n) => n.x % g.GRID === 0 && n.y % g.GRID === 0));
+  const column = placed.filter((n) => n.kind === 'work').sort((a, b) => a.y - b.y);
+  for (let i = 1; i < column.length; i += 1) assert.ok(column[i].y - column[i - 1].y - heights[column[i - 1].id].h >= 24);
+  assert.deepEqual(g.snapAll({ nodes: [{ x: 31, y: -9 }] }).nodes[0], { x: 40, y: 0 });
+});

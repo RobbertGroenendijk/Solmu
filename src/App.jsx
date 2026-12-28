@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
+import LayoutMenu from './components/LayoutMenu.jsx';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
@@ -8,6 +9,7 @@ import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
 import { peopleIn } from './lib/people.js';
+import { loadSnap, saveSnap } from './lib/storage.js';
 import { useDocument } from './lib/useDocument.js';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
@@ -25,6 +27,7 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
+  const [snap, setSnap] = useState(loadSnap);
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
@@ -71,7 +74,7 @@ export default function App() {
   };
 
   const addTask = (department, at, wire) => {
-    const task = g.makeTask(department.name, department.id, wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22);
+    const task = g.makeTask(department.name, department.id, ...[wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round));
     editGraph((x) => {
       const next = g.addTask(x, task);
       if (!wire) return next;
@@ -134,6 +137,12 @@ export default function App() {
     });
     setSelected(null);
     say(`Deleted “${title}”.`, true);
+  };
+
+  const toggleSnap = () => { saveSnap(!snap); setSnap(!snap); };
+  const setAlign = (align) => {
+    editGraph((x) => (x.auto && g.alignOf(x) === align ? x : { ...x, auto: true, align }));
+    setTimeout(() => network.current.frame(), 0);
   };
 
   // Turning it off keeps every node where auto layout had put it.
@@ -202,6 +211,7 @@ export default function App() {
     if (key === 'h') network.current.frame();
     if (key === 'f') network.current.frame(selected?.type === 'node' ? [selected.id] : null);
     if (key === 'l') toggleAuto();
+    if (key === 'g') toggleSnap();
     if (key === 'i' && chosenKey && g.nodeOf(graph, selected.id).kind === 'work') enter(chosenKey);
     if (key === 'u') goUp(path.length - 1);
     if (key === 'p') setPane((v) => !v);
@@ -246,7 +256,8 @@ export default function App() {
 
       <div className="tools">
         <button className="button is-main" title="Add task (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add task</button>
-        <button className="button auto-layout" title="Auto layout (L)" aria-label="Auto layout" aria-pressed={graph.auto} onClick={toggleAuto}><Icon name="arrange" /><span className="wide-only">Auto layout</span></button>
+        <LayoutMenu auto={graph.auto} align={g.alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
+          onSnapAll={() => editGraph(g.snapAll)} />
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
             aria-pressed={icon === 'panel' ? pane : undefined} onClick={run}><Icon name={icon} /></button>
@@ -254,7 +265,7 @@ export default function App() {
       </div>
 
       <main>
-        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} selected={selected} onSelect={setSelected}
+        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addTask} onRemoveWire={removeWire} onFlag={setFlag} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />

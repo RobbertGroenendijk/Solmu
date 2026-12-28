@@ -5,12 +5,13 @@ import { readOwner } from './people.js';
 //
 // Everything is a task, and a task can hold sub-tasks. A graph is one level of that:
 //
-// graph = { id, auto, nodes: [node], wires: [{ id, from, to }] }
+// graph = { id, auto, align, nodes: [node], wires: [{ id, from, to }] }
 // node  = { id, kind, name, description, department, owner, status, jira, x, y, inside }
 // kind  = 'work' for a task, or 'request' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
 // With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
+// align is 'top', 'center' or 'bottom', or null to do the same as the graph it is in.
 //
 // A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done' | 'cut'.
 // Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
@@ -351,17 +352,30 @@ export function moveTask(graph, id, step) {
 
 export function emptyGraph(name = 'New request', id = newId()) {
   const end = { ...makeTask(), id: 'done', kind: 'done', name: 'Done', x: 800 };
-  return { id, auto: true, nodes: [{ ...makeTask(name), id: 'request', kind: 'request' }, end], wires: [] };
+  return { id, auto: true, align: null, nodes: [{ ...makeTask(name), id: 'request', kind: 'request' }, end], wires: [] };
 }
+
+// ---- Layout ----
+
+export const GRID = 20;
+export const toGrid = (v) => Math.round(v / GRID) * GRID || 0;
+
+export const alignOf = (graph) => graph.align || (graph.context ? alignOf(graph.context.outer) : 'center');
+
+export const snapAll = (graph) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: toGrid(n.x), y: toGrid(n.y) })) });
 
 /**
  * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
  * and work that can happen at the same time shares a column, one above the other.
- *  sizes = { nodeId: { h } }
+ * align says which side of the columns lines up.
+ * sizes = { id: { h } }
  */
-export function arrange(graph, sizes = {}) {
-  const COLUMN = 345;
+export function arrange(graph, sizes = {}, snap = false) {
+  const COLUMN = 18 * GRID;
   const GAP = 44;
+  const align = alignOf(graph);
+  // Cards differ in height, so lining up their bottoms and being on the grid don't go together.
+  const onGrid = snap && align !== 'bottom';
   const height = (n) => sizes[n.id]?.h || 160;
   const before = new Map(graph.nodes.map((n) => [n.id, new Set()]));
   for (const w of graph.wires) {
@@ -397,9 +411,10 @@ export function arrange(graph, sizes = {}) {
       .map((n) => ({ n, m: middle(n) }))
       .sort((a, b) => a.m - b.m || a.n.y - b.n.y);
     const total = column.reduce((sum, { n }) => sum + height(n) + GAP, -GAP);
-    let y = -total / 2;
+    let y = { top: 0, center: -total / 2, bottom: -total }[align];
     for (const { n } of column) {
-      placed.set(n.id, { x: d * COLUMN, y: Math.round(y), mid: y + height(n) / 2 });
+      y = onGrid ? toGrid(y) : Math.round(y);
+      placed.set(n.id, { x: d * COLUMN, y, mid: y + height(n) / 2 });
       y += height(n) + GAP;
     }
   }
@@ -452,7 +467,7 @@ export function readGraph(input) {
   for (const kind of ['request', 'done']) {
     if (nodes.filter((n) => n.kind === kind).length !== 1) throw new Error(`Needs exactly one ${kind} node`);
   }
-  let graph = { id: readId(raw.id), auto: raw.auto === true, nodes, wires: [] };
+  let graph = { id: readId(raw.id), auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [] };
   for (const w of raw.wires) graph = addWire(graph, text(w.from), text(w.to));
   return graph;
 }

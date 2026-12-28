@@ -10,9 +10,10 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
   - A task that has not started is to do, and turns awaiting by itself once everything before it is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A task with sub-tasks follows them: blocked if any is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. Work inside waits for whatever the task itself depends on.
   - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
-- **Wires** connect tasks and the sub-tasks on their cards in any combination. Wires that would make a loop are refused, also when the loop runs through other levels. A dashed wire is still waiting, a solid green one is met. A faint dotted line shows where a task without wires fits in.
+- **Wires** connect tasks and the sub-tasks on their cards in any combination. Wires that would make a loop are refused, also when the loop runs through other levels. A grey wire is still waiting, a green one is met and a purple one comes from something cut. A faint line shows where a task without wires fits in.
 - **The progress bar** shows how the work in the open network stands. A task with sub-tasks is counted as those.
-- **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Moving a card by hand turns it off.
+- **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Cards line up at the top, center or bottom, which you choose in the Layout menu. Moving a card by hand turns auto layout off.
+- **Snap to grid** keeps cards you move by hand on the grid. Hold `Alt` to move one freely.
 - **Owners** can have a link to their Slack profile. The initials on a card open it.
 - **Jira**: paste the link of a Jira issue on a task to show its key and open it from there. Nothing is read from or written to Jira.
 - **Notify downstream** writes a message for everyone who depends directly on a task, to copy or share. Solmu does not send it itself yet.
@@ -25,7 +26,8 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
 | Remove a task or wire | Select it, then `Delete` | Select a wire, or use Parameters for a task |
 | Show everything / the selected task | `H` / `F` | Toolbar |
-| Auto layout on or off | `L` | Toolbar |
+| Auto layout on or off | `L` | Layout menu |
+| Snap to grid on or off | `G` | Layout menu |
 | Show or hide parameters | `P` | Toolbar |
 | Open the sub-tasks of a task | Double-click it, or select it and press `I` | Its network icon, or Parameters |
 | Up one level | `U` | The bar at the top left |
