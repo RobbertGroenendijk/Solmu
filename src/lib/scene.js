@@ -72,7 +72,8 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
     const line = (id, from, to) => ({ id: prefix + id, graph: g, from: end(from, 'out'), to: end(to, 'in') });
     scene.wires.push(...g.wires.map((wire) => ({ ...line(wire.id, wire.from, wire.to), wire })));
     // Tasks nobody wired up still start after the request and lead to the end.
-    const linked = (side) => new Set(g.wires.map((w) => splitKey(w[side]).card));
+    const work = g.wires.filter((w) => g.nodes.find((n) => n.id === splitKey(w.to).card).kind !== 'notify');
+    const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));
     const [starts, ends] = [linked('to'), linked('from')];
     for (const { id } of g.nodes.filter(isWork)) {
       if (!starts.has(id)) scene.loose.push(line(`${id} in`, request, id));

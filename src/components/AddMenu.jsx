@@ -1,20 +1,21 @@
 import { Icon } from './Icons.jsx';
 import PopMenu from './PopMenu.jsx';
 
-/** The kinds of node you can add. Nothing can go into a merge node, so a wire can't end at a new one. */
+/** The kinds of node you can add. `off` is why a kind can't go on the wire that is being pulled. */
 const TYPES = [
   { id: 'task', name: 'Task', hint: 'A piece of work' },
-  { id: 'merge', name: 'Merge node', hint: 'Follows a task in another network' },
+  { id: 'merge', name: 'Merge node', hint: 'Follows a task in another network', off: { out: 'Nothing can come before it' } },
+  { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
 ];
 
-export default function AddMenu({ canMerge, onPick, ...place }) {
+export default function AddMenu({ side, onPick, ...place }) {
   return (
     <PopMenu {...place} label="Add a node" className="add-menu">
-      {TYPES.map(({ id, name, hint }) => {
-        const off = id === 'merge' && !canMerge;
+      {TYPES.map(({ id, name, hint, off: reasons }) => {
+        const off = reasons?.[side];
         return (
-          <button key={id} role="menuitem" disabled={off} onClick={() => onPick(id)}>
-            <Icon name={id} /><span>{name}<small>{off ? 'Nothing can come before it' : hint}</small></span>
+          <button key={id} role="menuitem" disabled={Boolean(off)} onClick={() => onPick(id)}>
+            <Icon name={id} /><span>{name}<small>{off || hint}</small></span>
           </button>
         );
       })}

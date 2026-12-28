@@ -4,14 +4,15 @@ import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import JiraField from './JiraField.jsx';
+import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
 
-function DependsOn({ graph, id, editAt }) {
+function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
   const sources = g.sourcesOf(graph, id);
   if (!sources.length) return null;
   return (
     <div className="field">
-      <span>Depends on</span>
+      <span>{label}</span>
       <ul className="depends">
         {sources.map((s) => {
           const flag = g.flagOf(s.graph, s.key);
@@ -82,6 +83,24 @@ function MergeFields({ graph, id, path, onGo, onChangeSource, onRemove }) {
         <button className="button is-quiet" onClick={() => onChangeSource(graph, id)}>Change source</button>
         <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
       </div>
+    </>
+  );
+}
+
+/** A notify node: when it speaks up, and to whom. */
+function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice }) {
+  const node = g.nodeOf(graph, id);
+  const update = (fn, group) => editAt(path, (x) => g.updateNode(x, id, fn(g.nodeOf(x, id))), group);
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Notify" value={node.name} onChange={(e) => update(() => ({ name: e.target.value }), `${path.join('/')}/${id}:name`)} />
+      </label>
+      <NotifyFields graph={graph} id={id} node={node} contacts={contacts} update={update} onSend={() => onSendNotice(graph, id)}>
+        <h3>Wired in</h3>
+        {g.sourcesOf(graph, id).length ? <DependsOn graph={graph} id={id} editAt={editAt} label="Listens to" /> : <p className="hint">Pull wires from tasks into this node to listen to them.</p>}
+      </NotifyFields>
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete notify node</button></div>
     </>
   );
 }
@@ -206,6 +225,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
+  const Fields = { merge: MergeFields, notify: NotifyPanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">
@@ -214,7 +234,7 @@ export default function Parameters({ graph, selected, onClose, ...rest }) {
       </div>
       <datalist id="people">{rest.people.map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <div className="pane-body" key={place ? [...path, place.id].join(' ') : 'overview'}>
-        {place && g.nodeOf(place.graph, place.id).kind === 'merge' ? <MergeFields graph={place.graph} id={place.id} path={path} {...rest} /> : place
+        {Fields ? <Fields graph={place.graph} id={place.id} path={path} {...rest} /> : place
           ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={selected.key.includes('/')} {...rest} />
           : <Overview graph={graph} path={path} onOpen={rest.onOpen} />}
       </div>

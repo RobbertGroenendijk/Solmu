@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { editInside, graphsAlong, linkGraphs, unlink } from './graph.js';
+import { settle } from './notices.js';
 import { load, save } from './storage.js';
 
 const LIMIT = 100;
@@ -31,8 +32,9 @@ export function useDocument() {
   // Edits in the same group (typing in one field) become a single undo step.
   const change = useCallback((fn, group = null) => {
     setState((s) => {
-      const next = fn(s.doc);
+      let next = fn(s.doc);
       if (next === s.doc) return s;
+      if (next.graphs !== s.doc.graphs) next = { ...next, graphs: settle(next.graphs) };
       const past = group && group === s.group ? s.past : [...s.past, s.doc].slice(-LIMIT);
       return { doc: next, past, future: [], group };
     });

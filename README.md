@@ -12,6 +12,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
   - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
 - **Wires** connect tasks and sub-tasks in any combination, however deep. Wires that would make a loop are refused, also when the loop runs through other levels. A grey wire is still waiting, a green one is met and a purple one comes from something cut. A faint line shows where a task without wires fits in.
 - **Merge nodes** bring in a task from another network, in the same request or a different one, like an Object Merge in Houdini. Add one from the add menu, or by pulling a wire back from a task. It has the name and flag of its source, so work wired to it waits for that task. It can also wait for a whole request. Double-click it to go to its source.
+- **Notify nodes** tell people about the tasks you wire into them, by Slack or email. Choose when: on any change, on awaiting, start, block, complete, cut, or when everything wired in is complete. They collect the updates until you send them, so ten changes make one message. The node and the bell at the top show what is waiting. Solmu opens your mail app with the message, or copies it and opens the Slack profile: sending by itself needs a backend.
 - **Keys**: every task and request has a key of six characters that never changes, also when it is renamed. Merge nodes use it to find their source. Parameters shows it, and which networks a task is merged into.
 - **The progress bar** shows how the work in the open network stands. A task with sub-tasks is counted as those.
 - **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Cards line up at the top, center or bottom, which you choose in the Layout menu. Moving a card by hand turns auto layout off.
@@ -22,7 +23,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
-| Add a task or merge node | `Tab`, or double-click the canvas | Add node |
+| Add a task, merge or notify node | `Tab`, or double-click the canvas | Add node |
 | Connect | Drag between ports, or click one and then the other | The same |
 | Add a connected task | Pull a wire onto empty canvas | The same |
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
@@ -62,6 +63,7 @@ npm run build   # production build into docs/
 | `src/lib/people.js` | Owners and Slack profile links |
 | `src/lib/jira.js` | Reading Jira links |
 | `src/lib/notify.js` | Who is downstream, and the message for them |
+| `src/lib/notices.js` | Notify nodes: what is news, and the message |
 | `src/lib/storage.js` | Loading and saving |
 | `src/lib/settings.js` | The settings and their options |
 | `src/components/NetworkView.jsx` | Canvas, dragging and wiring |

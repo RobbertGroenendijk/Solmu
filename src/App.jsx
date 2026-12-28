@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
 import MergeDialog from './components/MergeDialog.jsx';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
+import { NoticeDialog } from './components/Notify.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
-import { peopleIn } from './lib/people.js';
+import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
+import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
 import { loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
@@ -39,6 +41,11 @@ export default function App() {
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
+  const [sending, setSending] = useState(null); // 'all', or the place of one notify node
+  const waiting = useMemo(() => waitingNotices(doc.graphs), [doc.graphs]);
+  const updates = waiting.reduce((sum, n) => sum + noticeOf(n.graph, n.id).changes.length, 0);
+  const notices = sending ? waiting.filter((n) => sending === 'all' || sending === g.placeOf(n.graph, n.id)) : [];
+  useEffect(() => { if (sending && !notices.length) setSending(null); }, [sending, notices.length]);
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
   const file = useRef(null);
@@ -65,6 +72,7 @@ export default function App() {
   /** Opens the sub-tasks of the task at a key in the open graph. */
   const enter = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
+    if (g.nodeOf(place.graph, place.id).kind === 'notify') return;
     if (g.nodeOf(place.graph, place.id).kind === 'merge') {
       const source = g.sourceOf(place.graph, place.id);
       if (source) goTo.current(source);
@@ -107,7 +115,7 @@ export default function App() {
       setMerging({ graph: place.graph, before: place.id, at, wire });
       return;
     }
-    placeNew(g.makeTask(), at, wire);
+    placeNew(type === 'notify' ? g.makeNotify() : g.makeTask(), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
@@ -151,6 +159,19 @@ export default function App() {
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { department }));
   };
 
+  const setTrigger = (key, trigger) => {
+    const place = g.locate(graph, key);
+    editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { when: toggleTrigger(g.nodeOf(x, place.id).when, trigger) }));
+  };
+  const sendNotice = useCallback((key) => {
+    const place = g.locate(openGraph.current, key);
+    setSending(g.placeOf(place.graph, place.id));
+  }, []);
+  const noticeSent = (level, id) => {
+    change((d) => ({ ...d, graphs: markSent(d.graphs, level, id) }));
+    say('Marked as sent.', true);
+  };
+
   const setFlag = (key, flag) => {
     const place = g.locate(graph, key);
     editAt(g.pathOf(place.graph), (x) => g.setFlag(x, place.id, flag));
@@ -173,7 +194,7 @@ export default function App() {
     const level = g.graphsAlong(root, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : `“${task.name || 'Untitled task'}”`;
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
@@ -311,6 +332,9 @@ export default function App() {
           {doc.graphs.map((x) => <option key={x.id} value={x.id}>{g.titleOf(x)}</option>)}
         </select>
         <button className="button" onClick={newRequest}><span>New<span className="wide-only"> request</span></span></button>
+        {waiting.length > 0 && (
+          <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
+        )}
         <div className="more">
           <button className="icon-button" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="more" /></button>
           {more && (
@@ -344,7 +368,7 @@ export default function App() {
         <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
-          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onDepartment={setDepartment} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+          onAdd={addNode} onRemoveWire={removeWire} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">
@@ -357,13 +381,14 @@ export default function App() {
       <ProgressBar key={`progress-${[root.id, ...path].join(' ')}`} graph={graph} />
 
       {pane && (
-        <Parameters graph={graph} people={peopleIn(doc.graphs)} selected={selected} editAt={editAt}
+        <Parameters graph={graph} people={peopleIn(doc.graphs)} contacts={contactsIn(doc.graphs)} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).source} onPick={pickSource} onClose={() => setMerging(null)} />}
+      {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
       {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
       {notifying && <NotifyDialog graph={g.graphsAlong(root, notifying.path).at(-1)} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>

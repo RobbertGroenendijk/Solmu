@@ -31,3 +31,14 @@ export const FLAGS = [
 ];
 
 export const flagName = (id) => FLAGS.find((s) => s.id === id).name;
+
+// What a notify node can listen for. The ids other than 'change' and 'all' are those of the flags.
+export const TRIGGERS = [
+  { id: 'change', name: 'On change', hint: 'Any change of status' },
+  { id: 'ready', name: 'On awaiting', hint: 'A task can start' },
+  { id: 'progress', name: 'On start', hint: 'A task is in progress' },
+  { id: 'blocked', name: 'On block', hint: 'A task is blocked' },
+  { id: 'done', name: 'On complete', hint: 'A task is done' },
+  { id: 'all', name: 'On all complete', hint: 'Everything wired in is done' },
+  { id: 'cut', name: 'On cut', hint: 'A task is cut' },
+];

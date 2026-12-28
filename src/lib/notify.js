@@ -13,7 +13,7 @@ export function downstreamOf(graph, id) {
       const target = splitKey(wire.to).card;
       if (!isFrom(wire.from) || splitKey(wire.from).card === target) continue;
       const node = nodeOf(g, target);
-      if (node.kind === 'done') continue; // Nobody works on the done node.
+      if (node.kind === 'done' || node.kind === 'notify') continue; // Nobody works on these.
       const place = placeOf(g, target);
       if (!found.has(place)) found.set(place, { graph: g, node, wires: [] });
       found.get(place).wires.push(wire);
@@ -23,7 +23,7 @@ export function downstreamOf(graph, id) {
   const across = (merges) => merges.forEach((m) => seenFrom(m.graph, m.id).forEach(([g, key]) => collect(g, (from) => from === key)));
   across(mergesOf(graph, id));
   const { context } = graph;
-  const next = graph.wires.filter((w) => splitKey(w.from).card === id);
+  const next = graph.wires.filter((w) => splitKey(w.from).card === id && nodeOf(graph, splitKey(w.to).card).kind !== 'notify');
   const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((w) => nodeOf(graph, splitKey(w.to).card).kind === 'done'));
   if (!context) {
     // The last work also counts for whatever waits for the whole request.

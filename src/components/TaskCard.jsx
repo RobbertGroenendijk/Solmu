@@ -5,6 +5,7 @@ import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
+import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
 import { OwnerMark } from './Owner.jsx';
 
 const SHOWN = 6; // Longer lists fold up after this many sub-tasks.
@@ -85,7 +86,8 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
 }
 
 /** The top of a card or frame. */
-function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onEnter }) {
+function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTriggers, onEnter }) {
+  const isNotify = node.kind === 'notify';
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const source = isMerge ? sourceOf(graph, node.id) : null;
@@ -94,11 +96,11 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onEnter 
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} title={isTask ? 'From its sub-tasks' : undefined} />);
   const flag = flagOf(graph, node.id);
-  const name = isMerge ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const name = isMerge || isNotify ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const from = source && (source.whole ? 'Whole request' : `From ${source.trail.at(-1)}`);
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong>{name}</strong></button>
         {isTask && (
@@ -107,6 +109,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onEnter 
             {labels}
           </div>
         )}
+        {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{from || 'Its key is not in this browser'}</span></p>}
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
@@ -117,7 +120,8 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onEnter 
       {(node.kind === 'done' || isMerge) && (
         <span className={`flag flag-${flag}`} role="img" title={isMerge ? `${flagName(flag)}, like its source` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
-      {node.kind !== 'done' && <Port id={id} side="out" label={name} />}
+      {isNotify && <NoticeBell graph={graph} id={node.id} />}
+      {node.kind !== 'done' && !isNotify && <Port id={id} side="out" label={name} />}
     </header>
   );
 }
@@ -142,7 +146,7 @@ export function FrameHead({ item, ...actions }) {
 }
 
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onAddSubTask, onEnter }) {
+function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onSendNotice, onAddSubTask, onEnter }) {
   const ref = useRef(null);
   const [all, setAll] = useState(false);
 
@@ -181,9 +185,9 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
   return (
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
-      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onEnter={onEnter} />
+      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onEnter={onEnter} />
       {node.description && <p className="node-text">{node.description}</p>}
-      <Reasons graph={graph} id={node.id} className="node-text" />
+      {node.kind === 'notify' ? <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} /> : <Reasons graph={graph} id={node.id} className="node-text" />}
       {subs.length > 0 && (
         <ul className="tasks">
           {shown.map((s) => {

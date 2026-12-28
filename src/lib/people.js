@@ -24,6 +24,29 @@ export function readOwner(raw) {
 
 export const displayName = (owner) => owner.name || 'Slack profile';
 
+const EMAIL = /^[^\s@,;:<>"]+@[^\s@,;:<>"]+\.[^\s@,;:<>"]+$/;
+export const readEmail = (value) => {
+  const email = typeof value === 'string' ? value.trim() : '';
+  return EMAIL.test(email) ? email : null;
+};
+
+/** Someone a notify node tells: { name, slack, email }. */
+export const readRecipient = (raw) => ({ name: readOwner(raw)?.name || '', slack: readProfile(raw?.slack), email: readEmail(raw?.email) });
+
+export const recipientName = (person) => person.name || person.email || (person.slack ? 'Slack profile' : 'New person');
+
+/** Everyone known by name with how to reach them, from owners and from notify nodes. */
+export function contactsIn(graphs) {
+  const all = (graph) => graph.nodes.flatMap((n) => [...(n.people || []), ...(n.inside ? all(n.inside) : [])]);
+  const contacts = new Map(peopleIn(graphs).map((p) => [p.name.toLowerCase(), { email: null, ...p }]));
+  for (const { name, slack, email } of graphs.flatMap(all)) {
+    if (!name) continue;
+    const known = contacts.get(name.toLowerCase());
+    contacts.set(name.toLowerCase(), { name: known?.name || name, slack: known?.slack || slack, email: known?.email || email });
+  }
+  return [...contacts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Everyone who owns something in these graphs, once each. A mention with a Slack profile wins. */
 export function peopleIn(graphs) {
   const people = new Map();

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GRID, locate, statusOf, toGrid, wireProblem } from '../lib/graph.js';
+import { GRID, find, locate, statusOf, toGrid, wireProblem } from '../lib/graph.js';
 import { HEAD, buildScene, wirePath } from '../lib/scene.js';
-import { DEPARTMENTS } from '../config.js';
+import { DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
 import { DepartmentMenu } from './Department.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
+import { TriggerMenu } from './Notify.jsx';
 import PopMenu from './PopMenu.jsx';
 import TaskCard, { FrameBack, FrameHead } from './TaskCard.jsx';
 
@@ -18,7 +19,7 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onDepartment, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onDepartment, onTrigger, onSendNotice, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -29,6 +30,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
   const [flagMenu, setFlagMenu] = useState(null); // { x, y, key }
   const [departmentMenu, setDepartmentMenu] = useState(null); // The same.
+  const [triggerMenu, setTriggerMenu] = useState(null); // The same.
   const pointers = useRef(new Map());
   const press = useRef(null);
   const swallowClick = useRef(false);
@@ -102,7 +104,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
 
   const openMenu = (p, pending = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
-    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 130)), world: toWorld(p), wire: pending });
+    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - (window.innerWidth > 760 ? 180 : 200))), world: toWorld(p), wire: pending });
   };
 
   useImperativeHandle(ref, () => ({
@@ -118,7 +120,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
       const line = scene.wires.find((w) => w.id === selected?.id);
       if (line) onRemoveWire(wirePath(graph, line), line.wire.id);
     },
-    cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); setDepartmentMenu(null); },
+    cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); setDepartmentMenu(null); setTriggerMenu(null); },
   }));
 
   const openFlag = useCallback((key, rect) => {
@@ -131,16 +133,13 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     });
   }, []);
 
-  const openDepartment = useCallback((key, rect) => {
+  /** Below a label on a card, or higher when a menu of this height does not fit. */
+  const under = (rect, height) => {
     const r = box.current.getBoundingClientRect();
-    const row = window.innerWidth > 760 ? 32 : 40;
-    const height = (DEPARTMENTS.length + 1) * row + 12;
-    setDepartmentMenu({
-      key,
-      x: clamp(rect.left - r.left, 8, Math.max(8, r.width - 218)),
-      y: clamp(rect.bottom - r.top + 4, 8, Math.max(8, r.height - height - 8)),
-    });
-  }, []);
+    return { x: clamp(rect.left - r.left, 8, Math.max(8, r.width - 218)), y: clamp(rect.bottom - r.top + 4, 8, Math.max(8, r.height - height - 20)) };
+  };
+  const openDepartment = useCallback((key, rect) => setDepartmentMenu({ key, ...under(rect, (DEPARTMENTS.length + 1) * (window.innerWidth > 760 ? 32 : 40)) }), []);
+  const openTriggers = useCallback((key, rect) => setTriggerMenu({ key, ...under(rect, TRIGGERS.length * 46) }), []);
 
   useEffect(() => {
     const el = box.current;
@@ -307,7 +306,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   };
 
   const onDoubleClick = (e) => {
-    if (e.target.closest('.menu, .scrim, .flag, .label, a, .task-inside, [data-port], .add-task, .fold')) return;
+    if (e.target.closest('.menu, .scrim, .flag, .label, .send-notice, a, .task-inside, [data-port], .add-task, .fold')) return;
     const card = e.target.closest('.node, .frame');
     if (card) {
       if (card.matches('.node-work, .node-merge, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
@@ -359,7 +358,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         {scene.cards.map((c) => (
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
-            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onAddSubTask={onAddSubTask} onEnter={onEnter} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onSendNotice={onSendNotice} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">
@@ -383,7 +382,10 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         <DepartmentMenu x={departmentMenu.x} y={departmentMenu.y} {...locate(graph, departmentMenu.key)} onClose={() => setDepartmentMenu(null)}
           onPick={(department) => { onDepartment(departmentMenu.key, department); setDepartmentMenu(null); }} />
       )}
-      {menu && <AddMenu canMerge={menu.wire?.side !== 'out'} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
+      {triggerMenu && find(graph, triggerMenu.key) && (
+        <TriggerMenu x={triggerMenu.x} y={triggerMenu.y} when={find(graph, triggerMenu.key).when} onClose={() => setTriggerMenu(null)} onToggle={(id) => onTrigger(triggerMenu.key, id)} />
+      )}
+      {menu && <AddMenu side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>
   );
 }
