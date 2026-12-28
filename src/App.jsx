@@ -29,10 +29,9 @@ export default function App() {
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
   const [snap, setSnap] = useState(() => loadSwitch('snap', true));
-  // Whether networks are shown in place. A request starts as a summary, and opening a task shows all of it.
-  const [spread, setSpread] = useState(() => ({ request: loadSwitch('spread-request', false), task: loadSwitch('spread-task', true) }));
-  const spreadHere = path.length ? 'task' : 'request';
-  const expanded = spread[spreadHere] && hasNested(graph);
+  // Whether networks are shown in place. Normally a card lists its sub-tasks, at every level.
+  const [spread, setSpread] = useState(() => loadSwitch('all-networks', false));
+  const expanded = spread && hasNested(graph);
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
@@ -153,8 +152,8 @@ export default function App() {
   const toggleSnap = () => { saveSwitch('snap', !snap); setSnap(!snap); };
   const toggleSpread = () => {
     if (!hasNested(graph)) { say('Nothing to show in place: no task here has sub-tasks.'); return; }
-    saveSwitch(`spread-${spreadHere}`, !spread[spreadHere]);
-    setSpread({ ...spread, [spreadHere]: !spread[spreadHere] });
+    saveSwitch('all-networks', !spread);
+    setSpread(!spread);
   };
   const setAlign = (align) => {
     editGraph((x) => ((x.auto || expanded) && g.alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
