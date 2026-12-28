@@ -197,3 +197,10 @@ test('snapping keeps cards on the grid and apart', () => {
   for (let i = 1; i < column.length; i += 1) assert.ok(column[i].y - column[i - 1].y - heights[column[i - 1].id].h >= 24);
   assert.deepEqual(g.snapAll({ nodes: [{ x: 31, y: -9 }] }).nodes[0], { x: 40, y: 0 });
 });
+
+test('a sub-task added to a network that is laid out by hand gets a free spot', () => {
+  const g1 = graph([t('a')]);
+  const manual = { ...g1, auto: false, nodes: g1.nodes.map((n, i) => ({ ...n, x: i * 300, y: i * 50 })) };
+  const added = g.addBelow(manual, g.makeTask('New')).nodes.at(-1);
+  assert.ok(manual.nodes.every((n) => added.y >= n.y + 160));
+});

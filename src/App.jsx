@@ -9,7 +9,8 @@ import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
 import { peopleIn } from './lib/people.js';
-import { loadSnap, saveSnap } from './lib/storage.js';
+import { hasNested } from './lib/scene.js';
+import { loadSwitch, saveSwitch } from './lib/storage.js';
 import { useDocument } from './lib/useDocument.js';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
@@ -27,7 +28,11 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
-  const [snap, setSnap] = useState(loadSnap);
+  const [snap, setSnap] = useState(() => loadSwitch('snap', true));
+  // Whether networks are shown in place. A request starts as a summary, and opening a task shows all of it.
+  const [spread, setSpread] = useState(() => ({ request: loadSwitch('spread-request', false), task: loadSwitch('spread-task', true) }));
+  const spreadHere = path.length ? 'task' : 'request';
+  const expanded = spread[spreadHere] && hasNested(graph);
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
@@ -56,44 +61,47 @@ export default function App() {
   const goUp = (level) => {
     if (level < 0 || level >= path.length) return;
     dive((p) => p.slice(0, level));
-    setSelected({ type: 'node', id: path[level] });
+    setSelected({ type: 'node', key: path[level] });
   };
   /** Selects a task anywhere in the request, and goes there if it is not on screen. */
   const openTask = (at, id) => {
-    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-    if (same(at, path)) {
-      setSelected({ type: 'node', id });
-      network.current.frame([id]);
-    } else if (same(at.slice(0, -1), path)) {
-      setSelected({ type: 'node', id: at.at(-1), sub: id });
-      network.current.frame([at.at(-1)]);
+    const inside = path.every((x, i) => x === at[i]);
+    const ids = [...at.slice(path.length), id];
+    if (inside && (expanded || ids.length <= 2)) {
+      setSelected({ type: 'node', key: ids.join('/') });
+      network.current.frame([ids.join('/')]);
     } else {
       dive(() => at);
-      setSelected({ type: 'node', id });
+      setSelected({ type: 'node', key: id });
     }
   };
 
   const addTask = (department, at, wire) => {
     const task = g.makeTask(department.name, department.id, ...[wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round));
-    editGraph((x) => {
-      const next = g.addTask(x, task);
+    // Pulled from a task in a frame, the new one goes in the same frame.
+    const ids = wire ? wire.key.split('/') : [];
+    const into = expanded ? ids.slice(0, -1) : [];
+    const source = ids.slice(into.length).join('/');
+    editAt([...path, ...into], (x) => {
+      // The spot on screen says nothing about the cards' own spots while networks are shown in place.
+      const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
       if (!wire) return next;
-      return wire.side === 'out' ? g.addWire(next, wire.key, task.id) : g.addWire(next, task.id, wire.key);
+      return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
-    setSelected({ type: 'node', id: task.id });
+    setSelected({ type: 'node', key: [...into, task.id].join('/') });
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
   /** Adds a task inside the one at the end of a path, and puts the cursor in its name. */
   const addInside = useCallback((at) => {
     const task = g.makeTask();
-    editAt(at, (x) => g.addTask(x, task));
+    editAt(at, (x) => g.addBelow(x, task));
     setPane(true);
     focusSoon(`sub-${task.id}`);
   }, [editAt]);
-  const addSubTask = useCallback((id) => {
-    setSelected({ type: 'node', id });
-    addInside([...here.current, id]);
+  const addSubTask = useCallback((key) => {
+    setSelected({ type: 'node', key });
+    addInside([...here.current, ...key.split('/')]);
   }, [addInside]);
 
   const setFlag = (key, flag) => {
@@ -104,7 +112,7 @@ export default function App() {
   const connect = (from, to) => {
     editGraph((x) => g.addWire(x, from, to));
     const shared = g.sharedTask(from, to);
-    if (shared) say(`“${g.labelOf(graph, to)}” now depends on “${g.labelOf(graph, from)}”. Open “${g.labelOf(graph, shared)}” to see the wire.`, true);
+    if (shared && !expanded) say(`“${g.labelOf(graph, to)}” now depends on “${g.labelOf(graph, from)}”. Open “${g.labelOf(graph, shared)}” to see the wire.`, true);
   };
 
   const removeTask = (at, id) => {
@@ -113,17 +121,20 @@ export default function App() {
     if (task?.kind !== 'work') { say('The request and done nodes always stay.'); return; }
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
-    if (selected?.sub === id) setSelected({ type: 'node', id: selected.id });
-    else if (selected?.id === id && at.length === path.length) setSelected(null);
+    const ids = [...at.slice(path.length), id];
+    const key = ids.join('/');
+    if (selected?.key === key || selected?.key?.startsWith(`${key}/`)) {
+      setSelected(ids.length > 1 ? { type: 'node', key: ids.slice(0, -1).join('/') } : null);
+    }
     say(`Deleted “${task.name || 'Untitled task'}”${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.`, true);
   };
 
-  const removeWire = (id) => { editGraph((x) => g.removeWire(x, id)); setSelected(null); };
+  const removeWire = (inside, id) => { editAt([...path, ...inside], (x) => g.removeWire(x, id)); setSelected(null); };
 
   const newRequest = () => {
     const next = g.emptyGraph();
     change((d) => ({ graphs: [...d.graphs, next], current: next.id }));
-    setSelected({ type: 'node', id: next.nodes[0].id });
+    setSelected({ type: 'node', key: next.nodes[0].id });
     setPane(true);
     focusSoon('node-name');
   };
@@ -139,22 +150,28 @@ export default function App() {
     say(`Deleted “${title}”.`, true);
   };
 
-  const toggleSnap = () => { saveSnap(!snap); setSnap(!snap); };
+  const toggleSnap = () => { saveSwitch('snap', !snap); setSnap(!snap); };
+  const toggleSpread = () => {
+    if (!hasNested(graph)) { say('Nothing to show in place: no task here has sub-tasks.'); return; }
+    saveSwitch(`spread-${spreadHere}`, !spread[spreadHere]);
+    setSpread({ ...spread, [spreadHere]: !spread[spreadHere] });
+  };
   const setAlign = (align) => {
-    editGraph((x) => (x.auto && g.alignOf(x) === align ? x : { ...x, auto: true, align }));
+    editGraph((x) => ((x.auto || expanded) && g.alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
     setTimeout(() => network.current.frame(), 0);
   };
 
   // Turning it off keeps every node where auto layout had put it.
   const toggleAuto = () => {
+    if (expanded) return; // Networks shown in place are always laid out.
     const placed = network.current.placed();
-    editGraph((x) => (x.auto ? { ...x, nodes: placed.nodes, auto: false } : { ...x, auto: true }));
+    editGraph((x) => (x.auto ? { ...x, nodes: placed, auto: false } : { ...x, auto: true }));
     if (!graph.auto) setTimeout(() => network.current.frame(), 0);
   };
 
   const moveNode = (id, x, y) => {
     const placed = network.current.placed();
-    editGraph((v) => g.updateNode(v.auto ? { ...v, nodes: placed.nodes, auto: false } : v, id, { x, y }));
+    editGraph((v) => g.updateNode(v.auto ? { ...v, nodes: placed, auto: false } : v, id, { x, y }));
     if (graph.auto) say('Auto layout is off, because you moved a task.', true);
   };
 
@@ -179,7 +196,7 @@ export default function App() {
     }
   };
 
-  const chosenKey = selected?.type === 'node' && g.nodeOf(graph, selected.id) ? (selected.sub ? g.subKey(selected.id, selected.sub) : selected.id) : null;
+  const chosenKey = selected?.type === 'node' && g.find(graph, selected.key) ? selected.key : null;
 
   const keys = useRef(null);
   keys.current = (e) => {
@@ -202,17 +219,18 @@ export default function App() {
     if (key === 'tab' && !e.shiftKey && network.current.isHovered()) { e.preventDefault(); network.current.openMenu(); }
     if ((key === 'delete' || key === 'backspace') && (chosenKey || selected?.type === 'wire')) {
       e.preventDefault();
-      if (selected.type === 'wire') removeWire(selected.id);
+      if (selected.type === 'wire') network.current.removeSelectedWire();
       else {
         const place = g.locate(graph, chosenKey);
         removeTask(g.pathOf(place.graph), place.id);
       }
     }
     if (key === 'h') network.current.frame();
-    if (key === 'f') network.current.frame(selected?.type === 'node' ? [selected.id] : null);
+    if (key === 'f') network.current.frame(chosenKey ? [chosenKey] : null);
     if (key === 'l') toggleAuto();
     if (key === 'g') toggleSnap();
-    if (key === 'i' && chosenKey && g.nodeOf(graph, selected.id).kind === 'work') enter(chosenKey);
+    if (key === 'i' && chosenKey && g.find(graph, chosenKey).kind === 'work') enter(chosenKey);
+    if (key === 'e') toggleSpread();
     if (key === 'u') goUp(path.length - 1);
     if (key === 'p') setPane((v) => !v);
   };
@@ -256,7 +274,7 @@ export default function App() {
 
       <div className="tools">
         <button className="button is-main" title="Add task (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add task</button>
-        <LayoutMenu auto={graph.auto} align={g.alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
+        <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={g.alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
           onSnapAll={() => editGraph(g.snapAll)} />
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
@@ -265,7 +283,7 @@ export default function App() {
       </div>
 
       <main>
-        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} snap={snap} selected={selected} onSelect={setSelected}
+        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addTask} onRemoveWire={removeWire} onFlag={setFlag} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />

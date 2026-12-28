@@ -4,7 +4,7 @@ import { Icon } from './Icons.jsx';
 const ALIGN = [['top', 'Align top'], ['center', 'Align center'], ['bottom', 'Align bottom']];
 
 /** Everything about where cards go. */
-export default function LayoutMenu({ auto, align, snap, onAuto, onAlign, onSnap, onSnapAll }) {
+export default function LayoutMenu({ auto, fixed, align, snap, spread, canSpread, onAuto, onAlign, onSnap, onSnapAll, onSpread }) {
   const [open, setOpen] = useState(false);
   const check = (on) => ({ role: 'menuitemcheckbox', 'aria-checked': on, className: on ? 'is-on' : '' });
   return (
@@ -16,7 +16,9 @@ export default function LayoutMenu({ auto, align, snap, onAuto, onAlign, onSnap,
         <>
           <div className="scrim" onPointerDown={() => setOpen(false)} />
           <div className="menu" role="menu" aria-label="Layout">
-            <button {...check(auto)} onClick={onAuto}><Icon name="arrange" />Auto layout<kbd>L</kbd></button>
+            <button {...check(spread)} disabled={!canSpread} title={canSpread ? undefined : 'No task here has sub-tasks'} onClick={onSpread}><Icon name="frames" />Show all networks<kbd>E</kbd></button>
+            <hr />
+            <button {...check(auto)} disabled={fixed} title={fixed ? 'Always on while all networks are shown' : undefined} onClick={onAuto}><Icon name="arrange" />Auto layout<kbd>L</kbd></button>
             <hr />
             {ALIGN.map(([id, name]) => (
               <button key={id} role="menuitemradio" aria-checked={auto && align === id} className={auto && align === id ? 'is-on' : ''} onClick={() => onAlign(id)}>

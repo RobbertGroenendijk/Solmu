@@ -79,7 +79,53 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
   );
 }
 
-function TaskCard({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddSubTask, onEnter }) {
+/** The coloured top of a card or frame. */
+function Head({ graph, node, id, onOpenFlag, onEnter }) {
+  const isTask = node.kind === 'work';
+  const departmentId = isTask && departmentIdOf(graph, node.id);
+  const department = departmentId ? departmentOf(departmentId) : null;
+  const flag = flagOf(graph, node.id);
+  const name = node.name || (isTask ? 'Untitled task' : 'Untitled');
+  return (
+    <header className="node-head" data-key={id} style={{ '--department': department?.color }}>
+      {node.kind !== 'request' && <Port id={id} side="in" label={name} />}
+      <button className="node-title" title={name}>
+        <strong>{name}</strong>
+        {department && department.name !== name && <span>{department.name}</span>}
+      </button>
+      {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
+      <OwnerMark owner={node.owner} />
+      {isTask && <JiraLink task={node} />}
+      {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
+      {node.kind === 'done' && (
+        <span className={`flag flag-${flag}`} role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      )}
+      {node.kind !== 'done' && <Port id={id} side="out" label={name} />}
+    </header>
+  );
+}
+
+const cutClass = (graph, node) => (flagOf(graph, node.id) === 'cut' ? ' is-cut' : '');
+
+/** The network of a task shown in place. The back lies under the wires, the head on top of them. */
+export function FrameBack({ item, selected, onAddSubTask }) {
+  return (
+    <div className={`frame${selected ? ' is-selected' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
+      <button className="add-task" onClick={() => onAddSubTask(item.key)}>Add sub-task</button>
+    </div>
+  );
+}
+export function FrameHead({ item, onOpenFlag, onEnter }) {
+  return (
+    <article className={`node node-work frame-head${cutClass(item.graph, item.node)}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
+      style={{ left: item.x, top: item.y, width: item.w }}>
+      <Head graph={item.graph} node={item.node} id={item.key} onOpenFlag={onOpenFlag} onEnter={onEnter} />
+    </article>
+  );
+}
+
+/** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
+function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onAddSubTask, onEnter }) {
   const ref = useRef(null);
   const [all, setAll] = useState(false);
 
@@ -96,7 +142,7 @@ function TaskCard({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddSub
     for (const port of el.querySelectorAll('[data-port]')) ports[port.dataset.port] = middle(port);
     // Wires to sub-tasks that are folded away meet at the button that shows them.
     const more = el.querySelector('.more-tasks');
-    onMeasure(node.id, { w: el.offsetWidth, h: el.offsetHeight, ports, more: more && middle(more).y });
+    onMeasure(id, { w: el.offsetWidth, h: el.offsetHeight, ports, more: more && middle(more).y });
   };
   const latest = useRef(measure);
   latest.current = measure;
@@ -109,36 +155,16 @@ function TaskCard({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddSub
 
   const isTask = node.kind === 'work';
   const subs = subTasks(node);
-  const isSelected = selected?.type === 'node' && selected.id === node.id;
-  const chosen = isSelected ? selected.sub : null;
+  const chosen = selected && selected !== id ? selected.slice(id.length + 1).split('/')[0] : null;
   const long = subs.length > SHOWN + 1;
   const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= SHOWN;
   useEffect(() => { if (chosenIsHidden) setAll(true); }, [chosenIsHidden]);
   const shown = long && !all ? subs.slice(0, SHOWN) : subs;
 
-  const departmentId = isTask && departmentIdOf(graph, node.id);
-  const department = departmentId ? departmentOf(departmentId) : null;
-  const flag = flagOf(graph, node.id);
-  const name = node.name || (isTask ? 'Untitled task' : 'Untitled');
-
   return (
-    <article ref={ref} className={`node node-${node.kind}${isSelected && !chosen ? ' is-selected' : ''}${flag === 'cut' ? ' is-cut' : ''}`} data-node={node.id}
-      style={{ left: x, top: y, '--department': department?.color }} aria-label={name}>
-      <header className="node-head" data-key={node.id}>
-        {node.kind !== 'request' && <Port id={node.id} side="in" label={name} />}
-        <button className="node-title" title={name}>
-          <strong>{name}</strong>
-          {department && department.name !== name && <span>{department.name}</span>}
-        </button>
-        {subs.length > 0 && <OpenButton id={node.id} name={name} onEnter={onEnter} />}
-        <OwnerMark owner={node.owner} />
-        {isTask && <JiraLink task={node} />}
-        {isTask && <FlagButton id={node.id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-        {node.kind === 'done' && (
-          <span className={`flag flag-${flag}`} role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
-        )}
-        {node.kind !== 'done' && <Port id={node.id} side="out" label={name} />}
-      </header>
+    <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
+      style={{ left: x, top: y }} aria-label={node.name || 'Untitled'}>
+      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onEnter={onEnter} />
       {node.description && <p className="node-text">{node.description}</p>}
       <Reasons graph={graph} id={node.id} className="node-text" />
       {subs.length > 0 && (
@@ -146,14 +172,14 @@ function TaskCard({ graph, node, x, y, selected, onMeasure, onOpenFlag, onAddSub
           {shown.map((s) => {
             const inside = networkOf(graph, node.id);
             return (
-              <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(node.id, s.id)} selected={chosen === s.id}
+              <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id}
                 onOpenFlag={onOpenFlag} onEnter={onEnter} />
             );
           })}
         </ul>
       )}
       {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - SHOWN} more`}</button>}
-      {isTask && <button className="add-task" onClick={() => onAddSubTask(node.id)}>Add sub-task</button>}
+      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>}
     </article>
   );
 }

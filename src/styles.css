@@ -143,6 +143,13 @@ textarea { resize: vertical; display: block; }
 .node-text + .node-text { padding-top: 0; }
 .waiting { color: var(--progress); }
 
+/* The network of a task, shown in place. */
+.frame { position: absolute; background: #ffffff0a; border-radius: 5px; box-shadow: 0 0 0 1px #1e1e1e, inset 0 0 0 1px #ffffff14; }
+.frame.is-selected { box-shadow: 0 0 0 2.5px var(--select); }
+.frame .add-task { position: absolute; left: 0; bottom: 0; width: auto; }
+.frame-head { background: none; box-shadow: none; }
+.frame-head .node-title { cursor: default; }
+
 /* The two ends of the flow are rounded on their outer side. */
 .node-request, .node-request .node-head { border-top-left-radius: 24px; }
 .node-request { border-bottom-left-radius: 24px; }

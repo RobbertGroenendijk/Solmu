@@ -1,0 +1,94 @@
+// Works out what is on the canvas and where, for one open graph.
+import { GRID, arrange, hasSubTasks, networkOf, pathOf, splitKey } from './graph.js';
+
+// A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
+export const HEAD = 44;
+const SIDE = 60; // Room for the wires between the edge of a frame and the work inside.
+const TOP = 24;
+const FOOT = 56;
+const CARD = { w: 264, h: 160 }; // Until a card has been measured.
+
+const up = (v) => Math.ceil(v / GRID) * GRID;
+const isWork = (n) => n.kind === 'work';
+
+/** Whether showing networks in place makes a difference. */
+export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubTasks(n));
+
+/**
+ * cards  = [{ key, node, graph, x, y }]
+ * frames = [{ key, node, graph, x, y, w, h, depth }], outer frames before the ones inside them
+ * wires  = [{ id, wire, graph, from: end, to: end }], where an end is { key, side }
+ * loose  = the same without a wire: how work without wires fits in
+ *
+ * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The request
+ * and done nodes inside it are left out, since the two sides of the frame already stand for them.
+ * sizes = { key: { w, h } } of the cards.
+ */
+export function buildScene(graph, { expanded = false, sizes = {}, snap = false } = {}) {
+  const level = (g, prefix, depth) => {
+    const nested = depth > 0;
+    const keyOf = (key) => prefix + key;
+    const nodes = nested ? g.nodes.filter(isWork) : g.nodes;
+    const inside = new Map();
+    const size = {};
+    for (const n of nodes) {
+      if (expanded && isWork(n) && hasSubTasks(n)) {
+        const scene = level(networkOf(g, n.id), `${keyOf(n.id)}/`, depth + 1);
+        inside.set(n.id, scene);
+        size[n.id] = { w: up(scene.w + 2 * SIDE), h: up(HEAD + TOP + scene.h + FOOT) };
+      } else size[n.id] = { ...CARD, ...sizes[keyOf(n.id)] };
+    }
+
+    const shown = new Set(nodes.map((n) => n.id));
+    const between = g.wires.filter((w) => [w.from, w.to].every((k) => shown.has(splitKey(k).card)));
+    const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, snap).nodes : nodes;
+    const left = nested ? Math.min(...placed.map((n) => n.x)) : 0;
+    const top = nested ? Math.min(...placed.map((n) => n.y)) : 0;
+
+    const scene = { cards: [], frames: [], wires: [], loose: [] };
+    const add = (dx, dy, other) => {
+      const move = (item) => ({ ...item, x: item.x + dx, y: item.y + dy });
+      scene.cards.push(...other.cards.map(move));
+      scene.frames.push(...other.frames.map(move));
+      scene.wires.push(...other.wires);
+      scene.loose.push(...other.loose);
+    };
+    for (const n of nodes) {
+      const at = placed.find((p) => p.id === n.id);
+      const item = { key: keyOf(n.id), node: n, graph: g, x: at.x - left, y: at.y - top };
+      if (inside.has(n.id)) {
+        scene.frames.push({ ...item, ...size[n.id], depth });
+        add(item.x + SIDE, item.y + HEAD + TOP, inside.get(n.id));
+      } else scene.cards.push(item);
+    }
+
+    const [request, done] = ['request', 'done'].map((kind) => g.nodes.find((n) => n.kind === kind).id);
+    const frame = prefix.slice(0, -1);
+    const end = (key, side) => {
+      if (nested && key === request) return { key: frame, side: 'in' };
+      if (nested && key === done) return { key: frame, side: 'out' };
+      return { key: keyOf(key), side };
+    };
+    const line = (id, from, to) => ({ id: prefix + id, graph: g, from: end(from, 'out'), to: end(to, 'in') });
+    scene.wires.push(...g.wires.map((wire) => ({ ...line(wire.id, wire.from, wire.to), wire })));
+    // Tasks nobody wired up still start after the request and lead to the end.
+    const linked = (side) => new Set(g.wires.map((w) => splitKey(w[side]).card));
+    const [starts, ends] = [linked('to'), linked('from')];
+    for (const { id } of g.nodes.filter(isWork)) {
+      if (!starts.has(id)) scene.loose.push(line(`${id} in`, request, id));
+      if (!ends.has(id)) scene.loose.push(line(`${id} out`, id, done));
+    }
+    return {
+      ...scene,
+      placed,
+      w: Math.max(0, ...placed.map((n) => n.x - left + size[n.id].w)),
+      h: Math.max(0, ...placed.map((n) => n.y - top + size[n.id].h)),
+    };
+  };
+  const scene = level(graph, '', 0);
+  scene.frames.sort((a, b) => a.depth - b.depth);
+  return scene;
+}
+
+/** The path, from the open graph, of the graph a scene's wire is in. */
+export const wirePath = (open, line) => pathOf(line.graph).slice(pathOf(open).length);

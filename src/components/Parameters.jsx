@@ -146,8 +146,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
 }
 
 export default function Parameters({ graph, selected, onClose, ...rest }) {
-  const isTask = selected?.type === 'node' && g.find(graph, selected.sub ? g.subKey(selected.id, selected.sub) : selected.id);
-  const place = isTask && g.locate(graph, selected.sub ? g.subKey(selected.id, selected.sub) : selected.id);
+  const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
   return (
     <aside className="parameters" aria-label="Parameters">
@@ -158,7 +157,7 @@ export default function Parameters({ graph, selected, onClose, ...rest }) {
       <datalist id="people">{rest.people.map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <div className="pane-body" key={place ? [...path, place.id].join(' ') : 'overview'}>
         {place
-          ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={Boolean(selected.sub)} {...rest} />
+          ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={selected.key.includes('/')} {...rest} />
           : <Overview graph={graph} path={path} onOpen={rest.onOpen} />}
       </div>
     </aside>

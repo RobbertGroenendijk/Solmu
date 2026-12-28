@@ -5,12 +5,12 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 ## How it works
 
 - **Everything is a task**, and any task can be broken up into sub-tasks, as many levels deep as you like. A task has a name, department, owner, description, Jira link and flag. A sub-task takes over the department and owner of the task it is in, unless it has its own.
-- **On the canvas** a card lists its direct sub-tasks. Open a task to see those as cards with their own wires, again from request to done.
+- **On the canvas** a card lists its direct sub-tasks. Open a task to see everything inside it: its sub-tasks with their own wires, and the networks of those sub-tasks laid out in frames, at every depth. Turn this on or off with `E`, for the request and for opened tasks separately.
 - **Flags** are to do, awaiting, in progress, blocked, done or cut. Click a flag to mark a task.
   - A task that has not started is to do, and turns awaiting by itself once everything before it is done: it can start. Mark it awaiting by hand to allow that earlier.
   - A task with sub-tasks follows them: blocked if any is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. Work inside waits for whatever the task itself depends on.
   - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
-- **Wires** connect tasks and the sub-tasks on their cards in any combination. Wires that would make a loop are refused, also when the loop runs through other levels. A grey wire is still waiting, a green one is met and a purple one comes from something cut. A faint line shows where a task without wires fits in.
+- **Wires** connect tasks and sub-tasks in any combination, however deep. Wires that would make a loop are refused, also when the loop runs through other levels. A grey wire is still waiting, a green one is met and a purple one comes from something cut. A faint line shows where a task without wires fits in.
 - **The progress bar** shows how the work in the open network stands. A task with sub-tasks is counted as those.
 - **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Cards line up at the top, center or bottom, which you choose in the Layout menu. Moving a card by hand turns auto layout off.
 - **Snap to grid** keeps cards you move by hand on the grid. Hold `Alt` to move one freely.
@@ -30,6 +30,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 | Snap to grid on or off | `G` | Layout menu |
 | Show or hide parameters | `P` | Toolbar |
 | Open the sub-tasks of a task | Double-click it, or select it and press `I` | Its network icon, or Parameters |
+| Show all networks, or only cards | `E` | Layout menu |
 | Up one level | `U` | The bar at the top left |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 
@@ -52,6 +53,7 @@ npm run build   # production build into docs/
 | --- | --- |
 | `src/config.js` | App name, departments and their colours |
 | `src/lib/graph.js` | Rules: flags, dependencies, loops, auto layout |
+| `src/lib/scene.js` | What is on the canvas and where |
 | `src/lib/people.js` | Owners and Slack profile links |
 | `src/lib/jira.js` | Reading Jira links |
 | `src/lib/notify.js` | Who is downstream, and the message for them |

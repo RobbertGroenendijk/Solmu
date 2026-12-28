@@ -17,13 +17,14 @@ import { readOwner } from './people.js';
 // Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
 // A saved 'ready' means someone marked it Awaiting before that. A task with sub-tasks follows those instead.
 //
-// A wire end is a key: "task" for a task in the graph, or "task/subtask" for one of its direct sub-tasks.
+// A wire end is a key: "task" for a task in the graph, or "task/subtask" for one inside it, however deep.
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 export const subKey = (card, sub) => `${card}/${sub}`;
+/** The task in the graph itself, and the rest of the key when it points further inside. */
 export const splitKey = (key) => {
-  const [card, sub] = key.split('/');
-  return { card, sub };
+  const i = key.indexOf('/');
+  return i < 0 ? { card: key } : { card: key.slice(0, i), sub: key.slice(i + 1) };
 };
 
 export const nodeOf = (graph, id) => graph.nodes.find((n) => n.id === id);
@@ -35,7 +36,8 @@ const work = (graph) => graph.nodes.filter((n) => n.kind === 'work');
 export function find(graph, key) {
   const { card, sub } = splitKey(key);
   const node = nodeOf(graph, card);
-  return sub && node ? subTasks(node).find((n) => n.id === sub) : node;
+  if (!sub || !node) return node;
+  return node.inside ? find({ nodes: subTasks(node) }, sub) : undefined;
 }
 
 export const labelOf = (graph, key) => find(graph, key)?.name || 'Untitled';
@@ -89,7 +91,7 @@ export const pathOf = (graph) => graph.context?.path || [];
 /** The graph a key's task is in, and its id there. This makes a sub-task the same as any other task. */
 export function locate(graph, key) {
   const { card, sub } = splitKey(key);
-  return sub ? { graph: networkOf(graph, card), id: sub } : { graph, id: card };
+  return sub ? locate(networkOf(graph, card), sub) : { graph, id: card };
 }
 const at = (graph, key, ask) => {
   const place = locate(graph, key);
@@ -128,17 +130,27 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => nodeOf(g
 
 // ---- Statuses ----
 
+/** A task in its own graph and in every graph around that, each with the key it has there. */
+export function seenFrom(graph, id) {
+  const views = [[graph, id]];
+  for (let g = graph, key = id; g.context; g = g.context.outer) {
+    key = subKey(g.context.id, key);
+    views.push([g.context.outer, key]);
+  }
+  return views;
+}
+
 /**
- * What a task directly depends on: the wires to it in its own graph, and the wires one level up that lead
+ * What a task directly depends on: the wires to it in its own graph, and the wires further out that lead
  * straight to it. Each has the wire and the path of the graph that wire is in.
  */
 export const sourcesOf = (graph, id) => once(graph, `sources ${id}`, () => {
   const read = (g, key) => g.wires.filter((w) => w.to === key).map((wire) => {
     const { card, sub } = splitKey(wire.from);
-    return { graph: g, key: wire.from, wire, path: pathOf(g), name: labelOf(g, wire.from), parent: sub ? labelOf(g, card) : null, isRequest: nodeOf(g, card).kind === 'request' };
+    const parent = sub ? labelOf(g, wire.from.slice(0, wire.from.lastIndexOf('/'))) : null;
+    return { graph: g, key: wire.from, wire, path: pathOf(g), name: labelOf(g, wire.from), parent, isRequest: nodeOf(g, card).kind === 'request' };
   });
-  const { context } = graph;
-  return [...read(graph, id), ...(context ? read(context.outer, subKey(context.id, id)) : [])];
+  return seenFrom(graph, id).flatMap(([g, key]) => read(g, key));
 });
 
 function combine(statuses) {
@@ -180,8 +192,10 @@ function causesBefore(graph, id) {
       const status = statusOf(s.graph, s.key);
       if (status === 'blocked') return causesOf(s.graph, s.key);
       if (status !== 'cut') return [];
-      const { card } = splitKey(s.key);
-      return [statusOf(s.graph, card) === 'cut' ? labelOf(s.graph, card) : s.name];
+      // When a whole task is cut, that is the one to name.
+      const ids = s.key.split('/');
+      const outermost = ids.map((_, i) => ids.slice(0, i + 1).join('/')).find((key) => statusOf(s.graph, key) === 'cut');
+      return [labelOf(s.graph, outermost)];
     }),
     ...(graph.context?.causes || []),
   ]));
@@ -283,7 +297,7 @@ function createsLoop(graph, from, to) {
   return false;
 }
 
-/** The task both ends are sub-tasks of. Such a wire belongs inside that task. */
+/** The task both ends are inside of. Such a wire belongs inside that task. */
 export function sharedTask(from, to) {
   const a = splitKey(from);
   const b = splitKey(to);
@@ -325,7 +339,11 @@ export const makeTask = (name = '', department = null, x = 0, y = 0) => ({
 });
 
 export const addTask = (graph, task) => ({ ...graph, nodes: [...graph.nodes, task] });
-export const addSubTask = (graph, id, task) => editInside(graph, [id], (g) => addTask(g, task));
+/** Adds a task without a spot of its own: below the others, so it never lands on top of one. */
+export const addBelow = (graph, task) => addTask(graph, {
+  ...task, x: toGrid(Math.min(...graph.nodes.map((n) => n.x))), y: toGrid(Math.max(...graph.nodes.map((n) => n.y)) + 10 * GRID),
+});
+export const addSubTask = (graph, id, task) => editInside(graph, [id], (g) => addBelow(g, task));
 
 export function removeTask(graph, id) {
   if (nodeOf(graph, id)?.kind !== 'work') return graph;
@@ -368,14 +386,15 @@ export const snapAll = (graph) => ({ ...graph, nodes: graph.nodes.map((n) => ({ 
  * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
  * and work that can happen at the same time shares a column, one above the other.
  * align says which side of the columns lines up.
- * sizes = { id: { h } }
+ * sizes = { id: { w, h } }
  */
 export function arrange(graph, sizes = {}, snap = false) {
-  const COLUMN = 18 * GRID;
   const GAP = 44;
+  const BETWEEN = 96;
   const align = alignOf(graph);
   // Cards differ in height, so lining up their bottoms and being on the grid don't go together.
   const onGrid = snap && align !== 'bottom';
+  const width = (n) => sizes[n.id]?.w || 264;
   const height = (n) => sizes[n.id]?.h || 160;
   const before = new Map(graph.nodes.map((n) => [n.id, new Set()]));
   for (const w of graph.wires) {
@@ -401,6 +420,7 @@ export function arrange(graph, sizes = {}, snap = false) {
   graph.nodes.filter((n) => n.kind === 'done').forEach((n) => depth.set(n.id, last));
 
   const placed = new Map();
+  let x = 0;
   for (let d = 0; d <= last; d += 1) {
     const middle = (n) => {
       const ys = [...before.get(n.id)].filter((p) => placed.has(p)).map((p) => placed.get(p).mid);
@@ -414,9 +434,10 @@ export function arrange(graph, sizes = {}, snap = false) {
     let y = { top: 0, center: -total / 2, bottom: -total }[align];
     for (const { n } of column) {
       y = onGrid ? toGrid(y) : Math.round(y);
-      placed.set(n.id, { x: d * COLUMN, y, mid: y + height(n) / 2 });
+      placed.set(n.id, { x, y, mid: y + height(n) / 2 });
       y += height(n) + GAP;
     }
+    if (column.length) x += Math.max(...column.map(({ n }) => width(n))) + BETWEEN;
   }
   return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: placed.get(n.id).x, y: placed.get(n.id).y })) };
 }

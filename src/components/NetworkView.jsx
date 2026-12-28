@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GRID, arrange, locate, splitKey, statusOf, toGrid, wireProblem } from '../lib/graph.js';
+import { GRID, locate, statusOf, toGrid, wireProblem } from '../lib/graph.js';
+import { HEAD, buildScene, wirePath } from '../lib/scene.js';
 import AddMenu from './AddMenu.jsx';
 import { FlagMenu } from './FlagPicker.jsx';
-import TaskCard from './TaskCard.jsx';
+import TaskCard, { FrameBack, FrameHead } from './TaskCard.jsx';
 
 const ZOOM = [0.15, 2];
 const DRAG_START = 5; // Pixels a pointer travels before a press becomes a drag.
@@ -14,12 +15,13 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph: source, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onFlag, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
-  const graph = useMemo(() => (source.auto ? arrange(source, sizes, snap) : source), [source, sizes, snap]);
-  const [moving, setMoving] = useState(null); // { id, x, y } while a node is dragged
+  const scene = useMemo(() => buildScene(graph, { expanded, sizes, snap }), [graph, expanded, sizes, snap]);
+  const chosenKey = selected?.type === 'node' ? selected.key : null;
+  const [moving, setMoving] = useState(null); // { key, x, y } while a card is dragged
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
   const [flagMenu, setFlagMenu] = useState(null); // { x, y, key }
@@ -30,7 +32,7 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
   const framed = useRef(false);
 
   const now = useRef({});
-  now.current = { view, sizes, graph, wire };
+  now.current = { view, sizes, scene, wire };
 
   const onMeasure = useCallback((id, size) => {
     setSizes((all) => (JSON.stringify(all[id]) === JSON.stringify(size) ? all : { ...all, [id]: size }));
@@ -47,14 +49,16 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
     return { z, x: p.x - ((p.x - v.x) * z) / v.z, y: p.y - ((p.y - v.y) * z) / v.z };
   });
 
-  const frame = useCallback((ids, minZoom = ZOOM[0]) => {
-    const { graph: g, sizes: s } = now.current;
-    const nodes = g.nodes.filter((n) => (!ids || ids.includes(n.id)) && s[n.id]);
-    if (!nodes.length) return;
-    const left = Math.min(...nodes.map((n) => n.x));
-    const top = Math.min(...nodes.map((n) => n.y));
-    const width = Math.max(...nodes.map((n) => n.x + s[n.id].w)) - left;
-    const height = Math.max(...nodes.map((n) => n.y + s[n.id].h)) - top;
+  /** Fits the cards and frames with these keys in view, or everything. A row counts as its card. */
+  const frame = useCallback((keys, minZoom = ZOOM[0]) => {
+    const { scene: { cards, frames }, sizes: s } = now.current;
+    const boxes = [...cards.filter((c) => s[c.key]).map((c) => ({ ...c, w: s[c.key].w, h: s[c.key].h })), ...frames]
+      .filter((n) => !keys || keys.some((k) => k === n.key || (k.startsWith(`${n.key}/`) && !frames.includes(n))));
+    if (!boxes.length) return;
+    const left = Math.min(...boxes.map((n) => n.x));
+    const top = Math.min(...boxes.map((n) => n.y));
+    const width = Math.max(...boxes.map((n) => n.x + n.w)) - left;
+    const height = Math.max(...boxes.map((n) => n.y + n.h)) - top;
     const { clientWidth: W, clientHeight: H } = box.current;
     const pad = W < 700 ? 24 : 56;
     const z = clamp(Math.min((W - pad * 2) / width, (H - pad * 2) / height), minZoom, 1);
@@ -63,27 +67,34 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
     setView({ z, x, y: (H - height * z) / 2 - top * z });
   }, []);
 
+  const shownAs = useRef(expanded);
   useLayoutEffect(() => {
-    if (framed.current || graph.nodes.some((n) => !sizes[n.id])) return;
+    if (shownAs.current !== expanded) framed.current = false;
+    shownAs.current = expanded;
+    if (framed.current || scene.cards.some((c) => !sizes[c.key])) return;
     framed.current = true;
-    frame(null, box.current.clientWidth < 700 ? 0.6 : 0.4);
-  }, [sizes, graph, frame]);
+    // With all networks shown the point is to see everything, so only a phone starts at a readable size.
+    const isPhone = box.current.clientWidth < 700;
+    frame(null, expanded ? (isPhone ? 0.45 : undefined) : isPhone ? 0.6 : 0.4);
+  }, [sizes, scene, expanded, frame]);
 
-  // A node that auto layout puts out of sight is brought into view.
-  const count = useRef(graph.nodes.length);
+  // A new card that ends up out of sight is brought into view.
+  const known = useRef(null);
   useEffect(() => {
-    const added = graph.nodes.length > count.current ? graph.nodes.at(-1) : null;
-    count.current = graph.nodes.length;
-    if (!added || !graph.auto) return;
+    const before = known.current;
+    known.current = new Set(scene.cards.map((c) => c.key));
+    const added = before && shownAs.current === expanded && scene.cards.filter((c) => !before.has(c.key));
+    if (added?.length !== 1 || !(expanded || graph.auto)) return;
+    const [card] = added;
     const { clientWidth: W, clientHeight: H } = box.current;
     setView((v) => {
-      const left = v.x + added.x * v.z;
-      const top = v.y + added.y * v.z;
+      const left = v.x + card.x * v.z;
+      const top = v.y + card.y * v.z;
       const x = clamp(left, 20, Math.max(20, W - 284 * v.z));
       const y = clamp(top, 20, Math.max(20, H - 110 * v.z));
       return x === left && y === top ? v : { ...v, x: v.x + x - left, y: v.y + y - top };
     });
-  }, [graph]);
+  }, [scene, expanded, graph.auto]);
 
   const openMenu = (p, pending = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
@@ -92,13 +103,17 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
 
   useImperativeHandle(ref, () => ({
     frame,
-    /** The graph with its nodes where they are on screen now. */
-    placed: () => now.current.graph,
+    /** The nodes of the open graph, where they are on screen now. */
+    placed: () => now.current.scene.placed,
     openMenu: () => {
       const { clientWidth: W, clientHeight: H } = box.current;
       openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 190 });
     },
     isHovered: () => Boolean(mouse.current),
+    removeSelectedWire: () => {
+      const line = scene.wires.find((w) => w.id === selected?.id);
+      if (line) onRemoveWire(wirePath(graph, line), line.wire.id);
+    },
     cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); },
   }));
 
@@ -124,14 +139,30 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  const place = (n) => (moving?.id === n.id ? moving : n);
+  const cards = useMemo(() => new Map(scene.cards.map((c) => [c.key, c])), [scene]);
+  const frames = useMemo(() => new Map(scene.frames.map((f) => [f.key, f])), [scene]);
+  const place = (c) => (moving?.key === c.key ? moving : c);
+  /** Where a port is. Work that is folded away or inside a closed card shares the port of what holds it. */
   const portAt = (key, side) => {
-    const node = graph.nodes.find((n) => n.id === splitKey(key).card);
-    const size = node && sizes[node.id];
-    const port = size && (size.ports[`${key}|${side}`] || (size.more && { x: side === 'in' ? 0 : size.w, y: size.more }));
-    if (!port) return null;
-    const { x, y } = place(node);
-    return { x: x + port.x, y: y + port.y };
+    const f = frames.get(key);
+    if (f) return { x: side === 'in' ? f.x : f.x + f.w, y: f.y + HEAD / 2 };
+    const ids = key.split('/');
+    const card = ids.map((_, i) => cards.get(ids.slice(0, i + 1).join('/'))).find(Boolean);
+    const size = card && sizes[card.key];
+    if (!size) return null;
+    const within = ids.slice(card.key.split('/').length);
+    const port = size.ports[`${within.length ? `${card.key}/${within[0]}` : card.key}|${side}`]
+      || (size.more && { x: side === 'in' ? 0 : size.w, y: size.more })
+      || size.ports[`${card.key}|${side}`];
+    const { x, y } = place(card);
+    return port && { x: x + port.x, y: y + port.y };
+  };
+
+  /** The task under the pointer. The frames a wire starts in are the background there. */
+  const overAt = (e, w) => {
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    const key = over?.closest('[data-key]')?.dataset.key || over?.closest('[data-node]')?.dataset.node;
+    return key && key !== w.key && !w.key.startsWith(`${key}/`) ? key : null;
   };
 
   /** What a pulled wire would land on: the closest port, or else the task under the pointer. */
@@ -140,19 +171,15 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
     const p = toWorld(local(e));
     let best = null;
     let distance = 22 / view.z;
-    for (const n of graph.nodes) {
-      for (const id of Object.keys(sizes[n.id]?.ports || {})) {
-        const [key, s] = id.split('|');
-        if (s !== side || key === w.key) continue;
-        const at = portAt(key, side);
-        const d = Math.hypot(at.x - p.x, at.y - p.y);
-        if (d < distance) { best = key; distance = d; }
-      }
+    const ports = scene.cards.flatMap((c) => Object.keys(sizes[c.key]?.ports || {}));
+    for (const id of [...ports, ...scene.frames.map((f) => `${f.key}|${side}`)]) {
+      const [key, s] = id.split('|');
+      if (s !== side || key === w.key) continue;
+      const at = portAt(key, side);
+      const d = Math.hypot(at.x - p.x, at.y - p.y);
+      if (d < distance) { best = key; distance = d; }
     }
-    if (best) return best;
-    const over = document.elementFromPoint(e.clientX, e.clientY);
-    const key = over?.closest('[data-key]')?.dataset.key || over?.closest('[data-node]')?.dataset.node;
-    return key && key !== w.key ? key : null;
+    return best || overAt(e, w);
   };
 
   const finishWire = (e, w) => {
@@ -163,7 +190,7 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
       const problem = wireProblem(graph, from, to);
       if (problem) onMessage(problem);
       else onConnect(from, to);
-    } else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-node]')) {
+    } else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.node')) {
       openMenu(local(e), w);
     }
   };
@@ -188,11 +215,13 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
       press.current = { type: 'wire', start: p };
       return;
     }
-    const nodeId = e.button === 0 && e.target.closest('[data-node]')?.dataset.node;
-    const node = nodeId && graph.nodes.find((n) => n.id === nodeId);
-    press.current = node
-      ? { type: 'node', start: p, node, sub: splitKey(e.target.closest('[data-key]')?.dataset.key || '').sub }
-      : { type: 'pan', start: p, view, wireId: e.button === 0 ? e.target.closest('[data-wire]')?.dataset.wire : null };
+    const on = e.button === 0 ? e.target : null;
+    const key = on?.closest('[data-key]')?.dataset.key || on?.closest('[data-node]')?.dataset.node;
+    const card = cards.get(on?.closest('[data-node]')?.dataset.node);
+    // With networks shown in place everything has its spot, so dragging a card moves the view.
+    press.current = card && !expanded
+      ? { type: 'node', start: p, card, key }
+      : { type: 'pan', start: p, view, key, wireId: on?.closest('[data-wire]')?.dataset.wire };
     if (e.button === 1) e.preventDefault();
   };
 
@@ -224,9 +253,9 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
     } else if (pr?.dragging && pr.type === 'node') {
       const land = snap && !e.altKey ? toGrid : Math.round; // Alt moves freely.
       setMoving({
-        id: pr.node.id,
-        x: land(pr.node.x + (p.x - pr.start.x) / view.z),
-        y: land(pr.node.y + (p.y - pr.start.y) / view.z),
+        key: pr.card.key,
+        x: land(pr.card.x + (p.x - pr.start.x) / view.z),
+        y: land(pr.card.y + (p.y - pr.start.y) / view.z),
       });
     }
   };
@@ -252,20 +281,21 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
       finishWire(e, wire);
     } else if (pr.type === 'node') {
       if (pr.dragging && moving) {
-        onMove(moving.id, moving.x, moving.y);
+        onMove(moving.key, moving.x, moving.y);
         setMoving(null);
       }
-      onSelect({ type: 'node', id: pr.node.id, sub: pr.sub });
+      onSelect({ type: 'node', key: pr.key });
     } else if (!pr.dragging) {
-      onSelect(pr.wireId ? { type: 'wire', id: pr.wireId } : null);
+      if (pr.key) onSelect({ type: 'node', key: pr.key });
+      else onSelect(pr.wireId ? { type: 'wire', id: pr.wireId } : null);
     }
   };
 
   const onDoubleClick = (e) => {
     if (e.target.closest('.menu, .scrim, .flag, a, .task-inside, [data-port], .add-task, .fold')) return;
-    const card = e.target.closest('.node');
+    const card = e.target.closest('.node, .frame');
     if (card) {
-      if (card.classList.contains('node-work')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
+      if (card.matches('.node-work, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
     } else if (!e.target.closest('[data-wire], .wire-remove')) openMenu(local(e));
   };
 
@@ -279,18 +309,14 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
   const end = landing || wire?.at;
   const refused = wire?.target
     && wireProblem(graph, ...(wire.side === 'out' ? [wire.key, wire.target] : [wire.target, wire.key]));
-  // Tasks nobody wired up still start after the request and lead to the end. A faint line shows that.
-  const loose = useMemo(() => {
-    const [request, done] = ['request', 'done'].map((kind) => graph.nodes.find((n) => n.kind === kind).id);
-    const linked = (end) => new Set(graph.wires.map((w) => splitKey(w[end]).card));
-    const [starts, ends] = [linked('to'), linked('from')];
-    return graph.nodes.filter((n) => n.kind === 'work').flatMap((n) => [
-      ...(starts.has(n.id) ? [] : [{ id: `${n.id} in`, from: request, to: n.id }]),
-      ...(ends.has(n.id) ? [] : [{ id: `${n.id} out`, from: n.id, to: done }]),
-    ]);
-  }, [graph]);
-  const chosen = selected?.type === 'wire' && graph.wires.find((w) => w.id === selected.id);
-  const middle = chosen && [portAt(chosen.from, 'out'), portAt(chosen.to, 'in')];
+  const between = (line) => {
+    const a = portAt(line.from.key, line.from.side);
+    const b = portAt(line.to.key, line.to.side);
+    return a && b && { a, b, d: curve(a, b) };
+  };
+  const isNear = (key) => chosenKey && (key === chosenKey || key.startsWith(`${chosenKey}/`) || (chosenKey.startsWith(`${key}/`) && !frames.has(key)));
+  const chosen = selected?.type === 'wire' && scene.wires.find((w) => w.id === selected.id);
+  const middle = chosen && between(chosen);
 
   return (
     <div ref={box} className={`network${wire ? ' is-wiring' : ''}${moving && snap ? ' is-snapping' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
@@ -299,29 +325,25 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        {scene.frames.map((f) => <FrameBack key={f.key} item={f} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
         <svg className="wires" aria-hidden="true">
-          {loose.map(({ id, from, to }) => {
-            const a = portAt(from, 'out');
-            const b = portAt(to, 'in');
-            return a && b && <path key={id} className="wire-loose" d={curve(a, b)} />;
-          })}
-          {graph.wires.map((w) => {
-            const a = portAt(w.from, 'out');
-            const b = portAt(w.to, 'in');
-            if (!a || !b) return null;
-            const d = curve(a, b);
-            const near = selected?.type === 'node' && [w.from, w.to].some((k) => splitKey(k).card === selected.id);
-            const state = `${{ done: ' is-met', cut: ' is-cut' }[statusOf(graph, w.from)] || ''}${near ? ' is-near' : ''}${chosen === w ? ' is-selected' : ''}`;
+          {scene.loose.map((line) => <path key={line.id} className="wire-loose" d={between(line)?.d} />)}
+          {scene.wires.map((line) => {
+            const d = between(line)?.d;
+            if (!d) return null;
+            const state = `${{ done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || ''}${isNear(line.from.key) || isNear(line.to.key) ? ' is-near' : ''}${chosen === line ? ' is-selected' : ''}`;
             return (
-              <g key={w.id} className={`wire${state}`} data-wire={w.id}>
+              <g key={line.id} className={`wire${state}`} data-wire={line.id}>
                 <path className="wire-hit" d={d} />
                 <path className="wire-line" d={d} />
               </g>
             );
           })}
         </svg>
-        {graph.nodes.map((n) => (
-          <TaskCard key={n.id} graph={graph} node={n} x={place(n).x} y={place(n).y} selected={selected}
+        {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onEnter={onEnter} />)}
+        {scene.cards.map((c) => (
+          <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
+            selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
             onMeasure={onMeasure} onOpenFlag={openFlag} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}
         {start && end && (
@@ -330,9 +352,9 @@ export default function NetworkView({ ref, graph: source, snap, selected, onSele
             {landing && <circle className={`wire-snap${refused ? ' is-refused' : ''}`} cx={landing.x} cy={landing.y} r="11" />}
           </svg>
         )}
-        {middle?.[0] && middle[1] && (
-          <button className="wire-remove" onClick={() => onRemoveWire(chosen.id)}
-            style={{ left: (middle[0].x + middle[1].x) / 2, top: (middle[0].y + middle[1].y) / 2, '--unzoom': 1 / view.z }}>
+        {middle && (
+          <button className="wire-remove" onClick={() => onRemoveWire(wirePath(graph, chosen), chosen.wire.id)}
+            style={{ left: (middle.a.x + middle.b.x) / 2, top: (middle.a.y + middle.b.y) / 2, '--unzoom': 1 / view.z }}>
             Remove wire
           </button>
         )}

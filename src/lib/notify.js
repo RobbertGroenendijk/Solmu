@@ -1,5 +1,5 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, labelOf, needs, nodeOf, ownerOf, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, labelOf, needs, nodeOf, ownerOf, seenFrom, splitKey, titleOf } from './graph.js';
 
 /**
  * The tasks that depend directly on a task or on one of its sub-tasks, with the wires that lead there.
@@ -18,10 +18,9 @@ export function downstreamOf(graph, id) {
       found.get(target).wires.push(wire);
     }
   };
-  collect(graph, (from) => splitKey(from).card === id);
+  for (const [g, key] of seenFrom(graph, id)) collect(g, (from) => from === key || from.startsWith(`${key}/`));
   const { context } = graph;
   if (!context) return [...found.values()];
-  collect(context.outer, (from) => from === `${context.id}/${id}`);
   const next = graph.wires.filter((w) => splitKey(w.from).card === id);
   const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((w) => nodeOf(graph, splitKey(w.to).card).kind === 'done'));
   const beyond = isLast ? downstreamOf(context.outer, context.id) : [];
