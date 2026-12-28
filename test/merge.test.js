@@ -73,7 +73,7 @@ test('a source that is gone holds work up and can be told apart', () => {
 
 test('loops through other requests are refused', () => {
   const [first, second] = pair();
-  const back = { ...first, nodes: [...first.nodes, { ...g.makeMerge(keyFor('B/d')), id: 'back' }] };
+  const back = { ...first, nodes: [...first.nodes, { ...g.makeMerge([keyFor('B/d')]), id: 'back' }] };
   const [a] = g.linkGraphs([back, second]);
   assert.match(g.wireProblem(a, 'back', 'a'), /loop/); // a holds x, which c and d wait for.
   assert.match(g.wireProblem(a, 'back', 'a/x'), /loop/);
@@ -150,4 +150,42 @@ test('saving leaves out what links the requests', () => {
   const [a] = g.linkGraphs(pair());
   assert.ok(!('world' in g.unlink(a)));
   JSON.stringify(g.unlink(g.editInside(a, ['a'], (x) => g.removeTask(x, 'x'))));
+});
+
+const many = (...sources) => [
+  request('A', [t('a', [t('x'), t('y')]), t('b')]),
+  request('B', [{ id: 'm', kind: 'merge', sources: sources.map(keyFor) }, t('c'), t('d')], [['m', 'c'], ['c', 'd']]),
+  request('C', [t('z')]),
+];
+
+test('a merge node can bring together tasks from different places', () => {
+  let list = many('A/a/x', 'A/b', 'C/z');
+  assert.equal(g.labelOf(B(list), 'm'), 'Merge of 3 tasks');
+  assert.equal(flags(B(list), 'm', 'c'), 'ready todo');
+  assert.deepEqual(g.needs(B(list), 'c'), ['x', 'b', 'z']);
+  list = after(after(list, 0, 'a/x', 'done'), 2, 'z', 'done');
+  assert.equal(flags(B(list), 'm', 'c'), 'progress todo');
+  assert.deepEqual(g.needs(B(list), 'c'), ['b']);
+  assert.equal(flags(B(after(list, 0, 'b', 'done')), 'm', 'c'), 'done ready');
+  const cut = B(after(list, 0, 'b', 'cut'));
+  assert.equal(flags(cut, 'm', 'c'), 'blocked blocked');
+  assert.equal(g.cutReason(cut, 'd'), '“b” was cut');
+  assert.equal(g.labelOf(g.updateNode(B(list), 'm', { name: 'Assets' }), 'm'), 'Assets');
+});
+
+test('one missing source among several still holds the rest up', () => {
+  const list = after(many('A/b', 'A/gone'), 0, 'b', 'done');
+  assert.equal(flags(B(list), 'm', 'c'), 'progress todo');
+  assert.deepEqual(g.needs(B(list), 'c'), ['Missing task']);
+  assert.deepEqual(g.mergedOf(B(list), 'm').map((s) => Boolean(s.missing)), [false, true]);
+});
+
+test('each source of a merge node is told apart in messages and loops', () => {
+  const [a] = g.linkGraphs(many('A/a/x', 'A/b'));
+  assert.match(messageFor(a, 'b'), /- b is awaiting\. c still needs x and b\./);
+  assert.deepEqual(g.mergesOf(a, 'b')[0].via, [keyFor('A/b')]);
+  assert.ok(!g.mergeSources(a, { before: 'b' }).some((s) => s.name === 'c'));
+  const copy = g.withOwnKeys(many('A/b', 'B/c')[1], [many()[1]]);
+  assert.equal(copy.nodes.find((n) => n.kind === 'merge').sources[0], keyFor('A/b'));
+  assert.notEqual(copy.nodes.find((n) => n.kind === 'merge').sources[1], keyFor('B/c'));
 });

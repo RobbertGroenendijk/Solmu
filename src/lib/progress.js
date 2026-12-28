@@ -1,14 +1,12 @@
 // What a visualiser shows: how the work before it stands.
 import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
-import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, networkOf, nodeOf, pathOf, placeOf, sourceOf, sourcesOf } from './graph.js';
+import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, networkOf, mergedOf, nodeOf, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
   const node = nodeOf(graph, id);
   if (node.kind === 'merge') {
-    const source = sourceOf(graph, id);
-    if (!source) return [];
-    return source.whole ? leavesIn(source.graph) : leavesOf(source.graph, source.id);
+    return mergedOf(graph, id).filter((s) => !s.missing).flatMap((s) => (s.whole ? leavesIn(s.graph) : leavesOf(s.graph, s.id)));
   }
   if (node.kind !== 'work') return [];
   return hasSubTasks(node) ? leavesIn(networkOf(graph, id)) : [{ graph, id }];

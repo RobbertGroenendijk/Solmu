@@ -314,11 +314,11 @@ button.is-derived:disabled { opacity: 1; }
 .merge-dialog[open] { display: flex; }
 .merge-dialog > form { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .merge-dialog input { margin: 6px 0 4px; flex: none; }
-.merge-list { height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.merge-list { height: 400px; overflow-y: auto; overscroll-behavior: contain; }
 .merge-list h3 { margin: 12px 0 4px; }
 .merge-list button { width: 100%; min-height: 40px; padding: 4px 8px; display: flex; align-items: center; gap: 10px; text-align: left; border-radius: 3px; }
-.merge-list button:hover, .merge-list [aria-current] { background: var(--raised); }
-.merge-list button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.merge-list button:hover, .merge-list .is-on { background: var(--raised); }
+.merge-list button span:not(.check) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .merge-list small { display: block; }
 .merge-list .dot { flex: none; }
 .merge-list .hint { padding: 12px 0; }
@@ -396,6 +396,18 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .segments.is-two [aria-pressed='true'] { background: var(--ready); color: var(--ink); }
 .counted button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; text-align: left; border-radius: 3px; }
 .counted button:hover { background: var(--raised); }
+.merge-dialog .notify-actions { margin-top: 12px; flex: none; }
+.merged { padding: 6px 8px; }
+.parameters .merged { padding: 0; margin-bottom: 8px; }
+.merged li { display: flex; align-items: center; }
+.merged .hint { padding: 4px 6px; }
+.pane-body > .hint + .field { margin-top: 12px; }
+.merged-source { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 3px 6px; text-align: left; line-height: 1.25; border-radius: 3px; }
+.merged-source:disabled { opacity: 1; }
+.merged-source span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.merged-source small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.merged-source .dot { flex: none; }
+.merged-source:not(:disabled):hover { background: var(--raised); }
 .dialog::backdrop { background: #0008; }
 .dialog > div { padding: 10px 16px 16px; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }

@@ -50,3 +50,6 @@ export function FlagMark({ status }) {
     </svg>
   );
 }
+
+/** A tick box inside a button that is a checkbox itself. */
+export const Check = ({ on }) => <span className="check" aria-hidden="true">{on && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>;

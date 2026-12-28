@@ -5,6 +5,7 @@ import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
+import { MergedList, originOf } from './Merged.jsx';
 import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
 import { OwnerMark } from './Owner.jsx';
 import { Chart, ViewLabel } from './Visualiser.jsx';
@@ -100,7 +101,6 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} title={isTask ? 'From its sub-tasks' : undefined} />);
   const flag = flagOf(graph, node.id);
   const name = isMerge || isNotify || isChart ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
-  const from = source && (source.whole ? 'Whole request' : `From ${source.trail.at(-1)}`);
   return (
     <header className="node-head" data-key={id}>
       {['work', 'done', 'notify', 'chart'].includes(node.kind) && <Port id={id} side="in" label={name} />}
@@ -114,7 +114,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
         )}
         {isChart && <ViewLabel view={node.view} onOpen={(rect) => onOpenCharts(id, rect)} />}
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
-        {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{from || 'Its key is not in this browser'}</span></p>}
+        {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
@@ -122,7 +122,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
       {(node.kind === 'done' || isMerge) && (
-        <span className={`flag flag-${flag}`} role="img" title={isMerge ? `${flagName(flag)}, like its source` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+        <span className={`flag flag-${flag}`} role="img" title={isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
       {node.kind !== 'done' && !isNotify && <Port id={id} side="out" label={name} />}
@@ -150,7 +150,7 @@ export function FrameHead({ item, ...actions }) {
 }
 
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onAddSubTask, onEnter }) {
+function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
   const ref = useRef(null);
   const [all, setAll] = useState(false);
 
@@ -194,6 +194,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
       {node.description && <p className="node-text">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
+      {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">

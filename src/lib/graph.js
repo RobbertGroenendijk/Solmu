@@ -12,8 +12,8 @@ import { readOwner, readRecipient } from './people.js';
 // kind  = 'work' for a task, or 'request' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
-// A node of kind 'merge' brings in a task from another network: { id, kind, source, x, y }, where source is the
-// key of that task (see keys.js), or of a request to wait for all of it. It has no work of its own. Its name,
+// A node of kind 'merge' brings in a task from another network: { id, kind, name, sources, x, y }, where
+// sources are the keys of those tasks (see keys.js), or of requests to wait for all of them. It has no work of its own. Its name,
 // flag and the rest are those of its source, so wires from it follow the source.
 //
 // With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
@@ -57,8 +57,11 @@ export function find(graph, key) {
 
 export function labelOf(graph, key) {
   const node = find(graph, key);
-  if (node?.kind !== 'merge') return node?.name || ({ notify: 'Notify', chart: 'Progress' }[node?.kind] || 'Untitled');
-  return at(graph, key, (g, id) => sourceOf(g, id)?.name || 'Missing task');
+  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress' }[node?.kind] || 'Untitled');
+  return at(graph, key, (g, id) => {
+    const merged = mergedOf(g, id);
+    return merged.length > 1 ? `Merge of ${merged.length} tasks` : merged[0]?.name || 'Missing task';
+  });
 }
 export const titleOf = (graph) => graph.nodes.find((n) => n.kind === 'request')?.name || 'Untitled request';
 
@@ -146,12 +149,12 @@ export function editInside(graph, path, fn) {
 // A sub-task takes over the owner and department of the task it is in, unless it has its own.
 export const ownerOf = (graph, key) => at(graph, key, (g, id) => {
   const node = nodeOf(g, id);
-  if (node.kind === 'merge') return follow(node, 'owner', g, (s) => s.node.owner || s.graph.context?.owner || null, null);
+  if (node.kind === 'merge') return shared(follow(node, 'owner', g, (s) => s.node.owner || s.graph.context?.owner || null, null));
   return node.owner || g.context?.owner || null;
 });
 export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
   const node = nodeOf(g, id);
-  if (node.kind === 'merge') return follow(node, 'department', g, (s) => departmentIdOf(s.graph, s.id), null);
+  if (node.kind === 'merge') return shared(follow(node, 'department', g, (s) => departmentIdOf(s.graph, s.id), null));
   return node.department || g.context?.department || null;
 });
 
@@ -161,7 +164,7 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
  */
 export const departmentIdsOf = (graph, key) => at(graph, key, (g, id) => once(g, `departments ${id}`, () => {
   const node = nodeOf(g, id);
-  if (node.kind === 'merge') return follow(node, 'departments', g, (s) => (s.whole ? [] : departmentIdsOf(s.graph, s.id)), []);
+  if (node.kind === 'merge') return unique(follow(node, 'departments', g, (s) => (s.whole ? [] : departmentIdsOf(s.graph, s.id)), []).flat());
   const inside = hasSubTasks(node) ? networkOf(g, id) : null;
   const theirs = inside ? work(inside).filter((n) => statusOf(inside, n.id) !== 'cut').flatMap((n) => departmentIdsOf(inside, n.id)) : [];
   return [...new Set([departmentIdOf(g, id), ...theirs].filter(Boolean))];
@@ -208,26 +211,40 @@ const places = (graph) => {
 /** The names from the request to the task a graph is in. */
 const trailOf = (graph) => [...(graph.context ? trailOf(graph.context.outer) : []), titleOf(graph)];
 
-/** What a merge node points at: { key, graph, id, node, name, trail, whole }, or null when that is gone. */
-export const sourceOf = (graph, id) => places(graph).get(nodeOf(graph, id).source) || null;
+/**
+ * What a merge node points at: [{ key, graph, id, node, name, trail, whole }]. One that is gone has only its key
+ * and `missing`.
+ */
+export const mergedOf = (graph, id) => nodeOf(graph, id).sources
+  .map((key) => places(graph).get(key) || { key, name: 'Missing task', trail: [], missing: true });
+
+/** The same for a merge node with one source, or null when it has more or its source is gone. */
+export const sourceOf = (graph, id) => {
+  const merged = mergedOf(graph, id);
+  return merged.length === 1 && !merged[0].missing ? merged[0] : null;
+};
 
 // Merge nodes that make a loop are refused, but files from different moments can still add up to one.
 const following = new Set();
-function follow(node, question, graph, ask, otherwise) {
-  const source = sourceOf(graph, node.id);
-  const name = `${question} ${node.source}`;
-  if (!source || following.has(name)) return otherwise;
+/** Asks something about every source of a merge node: a list of answers. */
+const follow = (node, question, graph, ask, otherwise) => mergedOf(graph, node.id).map((source) => {
+  const name = `${question} ${source.key}`;
+  if (source.missing || following.has(name)) return otherwise;
   following.add(name);
   try { return ask(source); } finally { following.delete(name); }
-}
+});
+/** The answer all sources agree on, or null. */
+const shared = (answers) => (new Set(answers).size === 1 ? answers[0] : null);
 
-/** The merge nodes that point at a task or at something inside it: [{ graph, id }]. */
+/** The merge nodes that point at a task or at something inside it: [{ graph, id, via }], where via has the
+ * keys that do. */
 export function mergesOf(graph, id, withInside = true) {
   const node = nodeOf(graph, id);
   const keys = new Set([node.key]);
   if (withInside && node.kind === 'work' && node.inside) levels(networkOf(graph, id)).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
   if (withInside && node.kind === 'request' && !graph.context) levels(graph).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
-  return allGraphs(graph).flatMap(levels).flatMap((g) => g.nodes.filter((n) => n.kind === 'merge' && keys.has(n.source)).map((n) => ({ graph: g, id: n.id })));
+  return allGraphs(graph).flatMap(levels).flatMap((g) => g.nodes.filter((n) => n.kind === 'merge').map((n) => ({ graph: g, id: n.id, via: n.sources.filter((k) => keys.has(k)) })))
+    .filter((m) => m.via.length);
 }
 
 // ---- Statuses ----
@@ -249,8 +266,8 @@ export function seenFrom(graph, id) {
 export const sourcesOf = (graph, id) => once(graph, `sources ${id}`, () => {
   const read = (g, key) => g.wires.filter((w) => w.to === key).map((wire) => {
     const { card, sub } = splitKey(wire.from);
-    const merged = find(g, wire.from).kind === 'merge' && at(g, wire.from, sourceOf);
-    const parent = merged ? merged.trail.at(-1) || null : sub ? labelOf(g, wire.from.slice(0, wire.from.lastIndexOf('/'))) : null;
+    const isMerge = find(g, wire.from).kind === 'merge';
+    const parent = isMerge ? at(g, wire.from, sourceOf)?.trail.at(-1) || null : sub ? labelOf(g, wire.from.slice(0, wire.from.lastIndexOf('/'))) : null;
     return { graph: g, key: wire.from, wire, path: pathOf(g), name: labelOf(g, wire.from), parent, isRequest: nodeOf(g, card).kind === 'request' };
   });
   return seenFrom(graph, id).flatMap(([g, key]) => read(g, key));
@@ -281,7 +298,11 @@ export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `statu
   const node = nodeOf(g, id);
   const { context } = g;
   if (context?.cut || node.status === 'cut') return 'cut';
-  if (node.kind === 'merge') return follow(node, 'status', g, (s) => statusOf(s.graph, s.id), 'todo');
+  if (node.kind === 'merge') {
+    const statuses = follow(node, 'status', g, (s) => statusOf(s.graph, s.id), 'todo');
+    if (statuses.length < 2) return statuses[0] || 'todo';
+    return statuses.includes('cut') ? 'blocked' : combine(statuses);
+  }
   if (node.kind === 'done') return statusOfAll(g);
   if (node.kind === 'chart') {
     if (causesBefore(g, id).length) return 'blocked';
@@ -319,7 +340,12 @@ function causesBefore(graph, id) {
 function causesOf(graph, key) {
   return at(graph, key, (g, id) => {
     const node = nodeOf(g, id);
-    if (node.kind === 'merge') return follow(node, 'causes', g, (s) => causesOf(s.graph, s.id), []);
+    if (node.kind === 'merge') {
+      return unique(follow(node, 'causes', g, (s) => {
+        const status = statusOf(s.graph, s.id);
+        return status === 'cut' ? [s.name] : status === 'blocked' ? causesOf(s.graph, s.id) : [];
+      }, []).flat());
+    }
     const inside = node.kind === 'done' ? g : hasSubTasks(node) && networkOf(g, id);
     if (!inside) return causesBefore(g, id);
     const blocked = work(inside).filter((n) => statusOf(inside, n.id) === 'blocked').flatMap((n) => causesOf(inside, n.id));
@@ -344,7 +370,12 @@ export const comesAfterCut = (graph, key) => at(graph, key, (g, id) => causesBef
 // Leaves out the status of the task itself, which can depend on this through its sub-tasks.
 const unfinishedBefore = (graph, id) => unique(sourcesOf(graph, id)
   .filter((s) => !s.isRequest && !['done', 'cut'].includes(statusOf(s.graph, s.key)))
-  .flatMap((s) => (find(s.graph, s.key).kind === 'chart' ? at(s.graph, s.key, unfinishedBefore) : [s.name])));
+  .flatMap((s) => {
+    const { kind } = find(s.graph, s.key);
+    if (kind === 'chart') return at(s.graph, s.key, unfinishedBefore);
+    if (kind !== 'merge') return [s.name];
+    return at(s.graph, s.key, (g, mergeId) => mergedOf(g, mergeId).filter((m) => m.missing || !['done', 'cut'].includes(statusOf(m.graph, m.id))).map((m) => m.name));
+  }));
 
 /** Names of the unfinished work that something directly depends on. Empty once it is done or cut itself. */
 export const needs = (graph, key) => at(graph, key, (g, id) => {
@@ -362,7 +393,11 @@ export const canStart = (graph, key) => at(graph, key, (g, id) =>
 export const flagOf = (graph, key) => at(graph, key, (g, id) => {
   const status = statusOf(g, id);
   const node = nodeOf(g, id);
-  if (node.kind === 'merge') return follow(node, 'flag', g, (s) => flagOf(s.graph, s.id), 'todo');
+  if (node.kind === 'merge') {
+    const flags = follow(node, 'flag', g, (s) => flagOf(s.graph, s.id), 'todo');
+    if (flags.length < 2) return flags[0] || 'todo';
+    return status === 'todo' && flags.includes('ready') ? 'ready' : status;
+  }
   if (status !== 'todo' || node.kind !== 'work') return status;
   if (!hasSubTasks(node)) return canStart(g, id) ? 'ready' : 'todo';
   const inside = networkOf(g, id);
@@ -393,7 +428,7 @@ const flowOf = (graph) => once(graph, 'flow', () => {
     for (const n of current.nodes) {
       const me = `${prefix}/${n.id}`;
       link(`${me}:in`, `${me}:out`);
-      if (n.kind === 'merge') merges.push([n.source, `${me}:in`]);
+      if (n.kind === 'merge') n.sources.forEach((source) => merges.push([source, `${me}:in`]));
       if (n.kind !== 'work') continue;
       outputs.set(n.key, `${me}:out`);
       for (const s of subTasks(n)) {
@@ -496,7 +531,7 @@ export const makeTask = (name = '', department = null, x = 0, y = 0) => ({
   id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, x, y, inside: null,
 });
 
-export const makeMerge = (source, x = 0, y = 0) => ({ ...makeTask('', null, x, y), key: null, kind: 'merge', source });
+export const makeMerge = (sources, x = 0, y = 0) => ({ ...makeTask('', null, x, y), key: null, kind: 'merge', sources });
 
 export const addTask = (graph, task) => ({ ...graph, nodes: [...graph.nodes, task] });
 /** Adds a task without a spot of its own: below the others, so it never lands on top of one. */
@@ -673,7 +708,8 @@ export function readGraph(input, place = null) {
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
     inside: n.inside && !['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
-    ...(n.kind === 'merge' ? { source: readKey(n.source) } : {}),
+    // It had a single source before.
+    ...(n.kind === 'merge' ? { sources: unique((Array.isArray(n.sources) ? n.sources : [n.source]).map(readKey).filter(Boolean)) } : {}),
     ...(n.chart && n.kind !== 'chart' ? {
       chart: { view: (CHARTS.find((c) => c.id === n.chart.view) || CHARTS[0]).id, scope: ['before', 'wired'].includes(n.chart.scope) ? n.chart.scope : 'inside' },
     } : {}),
@@ -711,7 +747,7 @@ export function withOwnKeys(graph, others) {
     nodes: g.nodes.map((n) => ({
       ...n,
       key: changed.get(n.key) || n.key,
-      ...(n.source ? { source: changed.get(n.source) || n.source } : {}),
+      ...(n.sources ? { sources: n.sources.map((key) => changed.get(key) || key) } : {}),
       inside: n.inside && renew(n.inside),
     })),
   });

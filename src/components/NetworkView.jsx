@@ -20,7 +20,7 @@ function curve(a, b) {
 }
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -309,7 +309,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   };
 
   const onDoubleClick = (e) => {
-    if (e.target.closest('.menu, .scrim, .flag, .label, .send-notice, a, .task-inside, [data-port], .add-task, .fold')) return;
+    if (e.target.closest('.menu, .scrim, .flag, .label, .send-notice, .merged-source, a, .task-inside, [data-port], .add-task, .fold')) return;
     const card = e.target.closest('.node, .frame');
     if (card) {
       if (card.matches('.node-work, .node-merge, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
@@ -361,7 +361,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         {scene.cards.map((c) => (
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
-            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onAddSubTask={onAddSubTask} onEnter={onEnter} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onGo={onGo} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">

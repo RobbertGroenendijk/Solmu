@@ -10,7 +10,7 @@ const OLD_KEY = 'solmu:v1';
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
   const said = (g) => [
-    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.source ? [n.source] : []), ...(n.chart ? [n.chart] : [])]),
+    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...(n.chart ? [n.chart] : [])]),
     g.wires.map((w) => [w.from, w.to]),
   ];
   let code = 0;
@@ -27,15 +27,18 @@ const OLD_EXAMPLES = {
   'example-character-2': [-2057784775],
 };
 
-// This one got a merge node. It takes the place of the earlier one, if you did not change that.
-const REPLACED = { id: 'example-1-attack', print: -1427399672, by: 'example-2-attack', needs: 'example-1-character' };
-function replaceExample({ graphs, current }) {
-  const { id, print, by, needs } = REPLACED;
+// These were improved later. The new one takes the place of the earlier one, if you did not change that.
+const REPLACED = [
+  { id: 'example-1-attack', print: -1427399672, by: 'example-2-attack' },
+  { id: 'example-1-nodes', print: 23999487, by: NODES_ID },
+];
+const replaceExamples = (doc) => REPLACED.reduce(({ graphs, current }, { id, print, by }) => {
   const old = graphs.find((g) => g.id === id && fingerprint(g) === print);
-  if (!old || !graphs.some((g) => g.id === needs)) return { graphs, current };
+  // Their merge nodes point at this one.
+  if (!old || !graphs.some((g) => g.id === 'example-1-character')) return { graphs, current };
   const next = sampleGraphs().find((g) => g.id === by);
   return { graphs: graphs.map((g) => (g === old ? next : g)), current: current === id ? by : current };
-}
+}, doc);
 
 function refreshExamples({ graphs, current }) {
   const isOld = (g) => g.id === 'example' || g.id in OLD_EXAMPLES;
@@ -50,19 +53,19 @@ function refreshExamples({ graphs, current }) {
 // The example of every node came later. Whoever was here before gets it once, so deleting it is final.
 const EXAMPLES_KEY = 'solmu:examples';
 function addNodesExample({ graphs, current }) {
-  if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => g.id === NODES_ID)) return { graphs, current };
+  if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => [NODES_ID, 'example-1-nodes'].includes(g.id))) return { graphs, current };
   const example = sampleGraphs().find((g) => g.id === NODES_ID);
   // Its merge node needs another request to follow.
   const isThere = graphs.some((g) => g.id === 'example-1-character' && g.nodes.some((n) => n.id === 'model'));
   const source = graphs[0].nodes.find((n) => n.kind === 'request').key;
-  const nodes = isThere ? example.nodes : example.nodes.map((n) => (n.kind === 'merge' ? { ...n, source } : n));
+  const nodes = isThere ? example.nodes : example.nodes.map((n) => (n.kind === 'merge' ? { ...n, sources: [source] } : n));
   return { graphs: [...graphs, { ...example, nodes }], current };
 }
 
 export function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY));
-    const { graphs, current } = addNodesExample(refreshExamples(replaceExample({ graphs: raw.graphs.map((g) => readGraph(g)), current: raw.current })));
+    const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: raw.graphs.map((g) => readGraph(g)), current: raw.current })));
     const found = graphs.some((g) => g.id === current);
     const path = found && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
     if (graphs.length) return { graphs, current: found ? current : graphs[0].id, path };

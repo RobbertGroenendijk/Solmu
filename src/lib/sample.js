@@ -95,7 +95,7 @@ const attack = () => untidy(request('example-2-attack', 'Make an attack', 'A bas
   ])),
   task('qa', 'qa', 'Test the attack', 'Check it with the final character model.', 'todo'),
   // From the other example, to show how work in one request can wait for work in another.
-  { id: 'character', kind: 'merge', source: keyFor('example-1-character/model') },
+  { id: 'character', kind: 'merge', sources: [keyFor('example-1-character/model')] },
 ], [
   ['request', 'design'], ['design/timing', 'anim'], ['design/rules', 'code/damage'], ['anim/pose', 'code/input'],
   ['anim/final', 'vfx/trail'], ['code/input', 'vfx/impact'], ['anim/final', 'audio/swing'], ['code/input', 'audio/impact'],
@@ -103,7 +103,7 @@ const attack = () => untidy(request('example-2-attack', 'Make an attack', 'A bas
 ]));
 
 /** Every kind of node, each explaining itself. */
-export const NODES_ID = 'example-1-nodes';
+export const NODES_ID = 'example-2-nodes';
 const everyNode = () => request(NODES_ID, 'How every node works', 'The start of every request. Follow the wires to the right to see what each node does.', 'The end of every request. It is done once everything before it is.', [
   task('layout', 'level', 'Plan the level', 'Task node: one piece of work. Click its label to change the department, or the square on the right to change the status.', 'done'),
   task('build', 'art3d', 'Build the level', 'Task node with sub-tasks. It follows their status and lists their departments. Double-click its name to look inside.', 'todo', holds([
@@ -117,7 +117,7 @@ const everyNode = () => request(NODES_ID, 'How every node works', 'The start of 
     description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
   },
   { id: 'half', kind: 'chart', view: 'ring', scope: 'before', name: 'Level so far', description: 'Visualiser node: shows how everything before it is going. Click its label for another chart. Dependencies pass through it.' },
-  { id: 'hero', kind: 'merge', source: keyFor('example-1-character/model'), description: 'Merge node: follows work in another request. Double-click it to go there.' },
+  { id: 'hero', kind: 'merge', sources: [keyFor('example-1-character/model'), keyFor('example-1-character/controls')], description: 'Merge node: follows one or more tasks in other networks. Click one to go there.' },
   task('place', 'design', 'Put the character in', 'Waits for the level, through the visualiser, and for the other request, through the merge node.', 'todo'),
   task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done.', 'todo'),
   { id: 'all', kind: 'chart', view: 'departments', scope: 'before', name: 'Everything by department', description: 'The same kind of node with another chart.' },

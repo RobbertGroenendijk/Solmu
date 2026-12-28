@@ -35,12 +35,12 @@ test('the example of every node is added once', () => {
   const [character, attack] = sampleGraphs();
   const ids = (doc) => doc.graphs.map((g) => g.id);
   const before = { graphs: [character, attack], current: attack.id };
-  assert.deepEqual(ids(withSaved(before)), [character.id, attack.id, 'example-1-nodes']);
+  assert.deepEqual(ids(withSaved(before)), [character.id, attack.id, 'example-2-nodes']);
   assert.equal(withSaved(before).current, attack.id);
   assert.deepEqual(ids(withSaved(before, 'solmu:v2', 'nodes')), [character.id, attack.id]); // Deleted since.
   // Without the other example, its merge node follows a request that is there.
   const mine = emptyGraph('Mine');
   const alone = withSaved({ graphs: [mine], current: mine.id });
-  const source = alone.graphs[1].nodes.find((n) => n.kind === 'merge').source;
+  const source = alone.graphs[1].nodes.find((n) => n.kind === 'merge').sources[0];
   assert.equal(source, alone.graphs[0].nodes[0].key);
 });

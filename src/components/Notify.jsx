@@ -3,7 +3,7 @@ import { TRIGGERS } from '../config.js';
 import { newId, placeOf, titleOf } from '../lib/graph.js';
 import { mailLink, noticeOf, noticeText, toggleTrigger, triggerNames } from '../lib/notices.js';
 import { readEmail, readProfile, recipientName } from '../lib/people.js';
-import { Icon } from './Icons.jsx';
+import { Check, Icon } from './Icons.jsx';
 import PopMenu from './PopMenu.jsx';
 
 const count = (n) => `${n} ${n === 1 ? 'update' : 'updates'}`;
@@ -46,7 +46,7 @@ export function TriggerChoices({ when, onToggle, role }) {
     const on = when.includes(id);
     return (
       <button key={id} role={role || 'checkbox'} aria-checked={on} className={on ? 'is-on' : ''} onClick={() => onToggle(id)}>
-        <span className="check" aria-hidden="true">{on && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>
+        <Check on={on} />
         <span>{name}<small>{hint}</small></span>
       </button>
     );

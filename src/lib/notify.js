@@ -1,5 +1,5 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, labelOf, mergesOf, needs, nodeOf, ownerOf, placeOf, seenFrom, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, placeOf, seenFrom, splitKey, titleOf } from './graph.js';
 
 /** The wires behind a visualiser, as if they started where a wire into it does: [[graph, wire]]. */
 const passedOn = (graph, { from, to }) => seenFrom(graph, to).flatMap(([g, key]) => {
@@ -31,7 +31,10 @@ export function downstreamOf(graph, id) {
   };
   const collect = (g, isFrom) => g.wires.filter((w) => isFrom(w.from)).forEach((w) => reach(g, w));
   for (const [g, key] of seenFrom(graph, id)) collect(g, (from) => from === key || from.startsWith(`${key}/`));
-  const across = (merges) => merges.forEach((m) => seenFrom(m.graph, m.id).forEach(([g, key]) => collect(g, (from) => from === key)));
+  // The message is about the source, not about everything that is merged with it.
+  const across = (merges) => merges.forEach((m) => mergedOf(m.graph, m.id).filter((s) => m.via.includes(s.key)).forEach((via) => {
+    seenFrom(m.graph, m.id).forEach(([g, key]) => g.wires.filter((w) => w.from === key).forEach((w) => reach(g, { ...w, via })));
+  }));
   across(mergesOf(graph, id));
   const { context } = graph;
   const next = nextTo(graph, id);
@@ -60,7 +63,10 @@ const withDepartment = (graph, node) => {
 
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
-function lineFor(graph, { from, to }) {
+const flagFrom = (graph, { from, via }) => (via ? flagOf(via.graph, via.id) : flagOf(graph, from));
+
+function lineFor(graph, wire) {
+  const { from, to, via } = wire;
   const flag = flagOf(graph, to);
   const name = labelOf(graph, to);
   let effect = `${name} is ${flagName(flag).toLowerCase()}.`;
@@ -71,7 +77,7 @@ function lineFor(graph, { from, to }) {
   }
   // A request has no progress to report.
   if (nodeOf(graph, splitKey(from).card).kind === 'request') return `- ${effect}`;
-  return `- ${labelOf(graph, from)} is ${flagName(flagOf(graph, from)).toLowerCase()}. ${effect}`;
+  return `- ${via ? via.name : labelOf(graph, from)} is ${flagName(flagFrom(graph, wire)).toLowerCase()}. ${effect}`;
 }
 
 /** The text for everyone directly downstream of a task, as things stand now. */
@@ -82,7 +88,7 @@ export function messageFor(graph, id) {
   const parts = downstreamOf(graph, id).map((d) => {
     const other = titleOf(d.graph.context?.root || d.graph);
     // Work that is finished on both ends is old news, unless there is nothing else to say.
-    const open = d.wires.filter((w) => flagOf(d.graph, w.from) !== 'done' || flagOf(d.graph, w.to) !== 'done');
+    const open = d.wires.filter((w) => flagFrom(d.graph, w) !== 'done' || flagOf(d.graph, w.to) !== 'done');
     const wires = open.length ? open : d.wires;
     const owners = ownersOf({ graph: d.graph, wires }).filter((o) => o.name);
     return [

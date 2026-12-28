@@ -109,6 +109,8 @@ export default function App() {
     setSelected({ type: 'node', key: id });
   };
 
+  const goToPlace = useCallback((place) => goTo.current(place), []);
+
   const addNode = (type, at, wire) => {
     if (type === 'merge') {
       const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
@@ -119,11 +121,11 @@ export default function App() {
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
-  const pickSource = (key) => {
+  const pickSources = (sources) => {
     const { graph: level, id, at, wire } = merging;
     setMerging(null);
-    if (id) editAt(g.pathOf(level), (x) => g.updateNode(x, id, { source: key }));
-    else placeNew(g.makeMerge(key), at, wire);
+    if (id) editAt(g.pathOf(level), (x) => g.updateNode(x, id, { sources }));
+    else placeNew(g.makeMerge(sources), at, wire);
   };
 
   const placeNew = (made, at, wire) => {
@@ -196,7 +198,7 @@ export default function App() {
   const lostMerges = (merges, level, id) => {
     const gone = g.placeOf(level, id);
     const count = merges.filter((m) => !`${g.placeOf(m.graph, m.id)}/`.startsWith(`${gone}/`)).length;
-    return count ? ` ${count} merge ${count === 1 ? 'node has' : 'nodes have'} no source now.` : '';
+    return count ? ` ${count} merge ${count === 1 ? 'node misses' : 'nodes miss'} a task now.` : '';
   };
 
   const removeTask = (at, id) => {
@@ -377,7 +379,7 @@ export default function App() {
         <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
-          onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+          onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">
@@ -396,7 +398,7 @@ export default function App() {
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
-      {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).source} onPick={pickSource} onClose={() => setMerging(null)} />}
+      {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
       {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
       {notifying && <NotifyDialog graph={g.graphsAlong(root, notifying.path).at(-1)} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}

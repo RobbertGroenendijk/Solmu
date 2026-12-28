@@ -4,6 +4,7 @@ import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import JiraField from './JiraField.jsx';
+import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
 import { ChartSwitch, VisualiserFields } from './Visualiser.jsx';
@@ -70,28 +71,29 @@ function MergedInto({ graph, id, onGo }) {
 
 /** A merge node has nothing of its own but its source. */
 function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }) {
+  const node = g.nodeOf(graph, id);
+  const merged = g.mergedOf(graph, id);
   const source = g.sourceOf(graph, id);
   const flag = g.flagOf(graph, id);
   const reason = g.cutReason(graph, id);
   return (
     <>
-      <div className="field"><span>Source</span>
-        {source ? (
-          <div className="ready"><button onClick={() => onGo(source)}>{source.name}<small>{source.whole ? 'Whole request' : source.trail.join(' / ')}</small></button></div>
-        ) : <p className="stopped cut-reason">No task here has the key {g.nodeOf(graph, id).source || 'it needs'}. It was deleted, or it is in a request that is not in this browser.</p>}
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder={g.labelOf(g.updateNode(graph, id, { name: '' }), id)} value={node.name}
+          onChange={(e) => editAt(path, (x) => g.updateNode(x, id, { name: e.target.value }), `${path.join('/')}/${id}:name`)} />
+      </label>
+      <div className="field"><span>{merged.length > 1 ? 'Merges' : 'Source'}</span>
+        <MergedList graph={graph} id={id} onGo={onGo} onRemove={(key) => editAt(path, (x) => g.updateNode(x, id, { sources: node.sources.filter((k) => k !== key) }))} />
+        {merged.some((s) => s.missing) && <p className="stopped">A missing task was deleted, or it is in a request that is not in this browser.</p>}
+        <button className="button" onClick={() => onChangeSource(graph, id)}><Icon name="plus" />Add or change tasks</button>
       </div>
-      {source && (
-        <>
-          <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>
-          {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
-          {source.node.description && <div className="field"><span>Description of the source</span><p>{source.node.description}</p></div>}
-          <p className="hint">A merge node follows its source. Change the task there.</p>
-        </>
-      )}
+      <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>
+      {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
+      {source?.node.description && <div className="field"><span>Description of the source</span><p>{source.node.description}</p></div>}
+      <p className="hint">{merged.length > 1 ? 'It is done when all of these are.' : 'A merge node follows its source.'} Change the {merged.length > 1 ? 'tasks' : 'task'} there.</p>
       <DescriptionField node={g.nodeOf(graph, id)} onChange={(description) => editAt(path, (x) => g.updateNode(x, id, { description }), `${path.join('/')}/${id}:description`)} />
       <ChartSwitch node={g.nodeOf(graph, id)} onChange={(chart) => editAt(path, (x) => g.updateNode(x, id, { chart }))} />
       <div className="pane-actions">
-        <button className="button is-quiet" onClick={() => onChangeSource(graph, id)}>Change source</button>
         <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
       </div>
     </>
