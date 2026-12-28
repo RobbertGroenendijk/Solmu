@@ -3,7 +3,7 @@ import { keyFor } from './keys.js';
 
 const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });
 const ends = (doneText) => [{ id: 'request', kind: 'request' }, { id: 'done', kind: 'done', name: 'Done', description: doneText }];
-const pairs = (wires) => wires.map(([from, to]) => ({ from, to }));
+const pairs = (wires) => wires.map(([from, to, seen]) => ({ from, to, seen }));
 
 /** Sub-tasks, with the wires between them. */
 const holds = (tasks, wires = [], doneText = '') => ({ id: 'inside', auto: true, nodes: [...ends(doneText), ...tasks], wires: pairs(wires) });
@@ -102,5 +102,30 @@ const attack = () => untidy(request('example-2-attack', 'Make an attack', 'A bas
   ['code', 'qa'], ['vfx', 'qa'], ['audio', 'qa'], ['character', 'qa'], ['qa', 'done'],
 ]));
 
+/** Every kind of node, each explaining itself. */
+export const NODES_ID = 'example-1-nodes';
+const everyNode = () => request(NODES_ID, 'How every node works', 'The start of every request. Follow the wires to the right to see what each node does.', 'The end of every request. It is done once everything before it is.', [
+  task('layout', 'level', 'Plan the level', 'Task node: one piece of work. Click its label to change the department, or the square on the right to change the status.', 'done'),
+  task('build', 'art3d', 'Build the level', 'Task node with sub-tasks. It follows their status and lists their departments. Double-click its name to look inside.', 'todo', holds([
+    sub('blockout', 'Blockout', 'done', 'Simple shapes to walk around in.', null, 'level'),
+    sub('props', 'Props', 'progress', 'Everything that stands around.'),
+    sub('light', 'Lighting', 'todo', 'Waits for the props.'),
+    sub('sound', 'Background sound', 'todo', 'Can happen at the same time.', null, 'audio'),
+  ], [['request', 'blockout'], ['blockout', 'props'], ['props', 'light'], ['blockout', 'sound']])),
+  {
+    id: 'tell', kind: 'notify', name: 'Tell the team', when: ['change'], people: [{ id: 'team', name: 'Level team', email: 'level-team@example.com' }],
+    description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
+  },
+  { id: 'half', kind: 'chart', view: 'ring', scope: 'before', name: 'Level so far', description: 'Visualiser node: shows how everything before it is going. Click its label for another chart. Dependencies pass through it.' },
+  { id: 'hero', kind: 'merge', source: keyFor('example-1-character/model'), description: 'Merge node: follows work in another request. Double-click it to go there.' },
+  task('place', 'design', 'Put the character in', 'Waits for the level, through the visualiser, and for the other request, through the merge node.', 'todo'),
+  task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done.', 'todo'),
+  { id: 'all', kind: 'chart', view: 'departments', scope: 'before', name: 'Everything by department', description: 'The same kind of node with another chart.' },
+], [
+  ['request', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'place'], ['hero', 'place'], ['place', 'test'], ['test', 'all'], ['all', 'done'],
+  // The team was last told when nothing had started, so there is something to send.
+  ['build', 'tell', 'todo'],
+]);
+
 /** Examples shown on the first visit. */
-export const sampleGraphs = () => [characterModel(), attack()];
+export const sampleGraphs = () => [characterModel(), attack(), everyNode()];

@@ -1,7 +1,7 @@
 // Where the work is kept. For now that is this browser only.
 // To share requests between people, replace load() and save() with calls to a backend.
 import { newId, readGraph } from './graph.js';
-import { sampleGraphs } from './sample.js';
+import { NODES_ID, sampleGraphs } from './sample.js';
 
 const KEY = 'solmu:v2';
 // From when nodes held tasks. It is read once and never changed, so it stays behind as a copy.
@@ -47,10 +47,22 @@ function refreshExamples({ graphs, current }) {
   return { graphs: [...examples, ...kept], current: kept.some((g) => g.id === current) ? current : examples[0]?.id };
 }
 
+// The example of every node came later. Whoever was here before gets it once, so deleting it is final.
+const EXAMPLES_KEY = 'solmu:examples';
+function addNodesExample({ graphs, current }) {
+  if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => g.id === NODES_ID)) return { graphs, current };
+  const example = sampleGraphs().find((g) => g.id === NODES_ID);
+  // Its merge node needs another request to follow.
+  const isThere = graphs.some((g) => g.id === 'example-1-character' && g.nodes.some((n) => n.id === 'model'));
+  const source = graphs[0].nodes.find((n) => n.kind === 'request').key;
+  const nodes = isThere ? example.nodes : example.nodes.map((n) => (n.kind === 'merge' ? { ...n, source } : n));
+  return { graphs: [...graphs, { ...example, nodes }], current };
+}
+
 export function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY));
-    const { graphs, current } = refreshExamples(replaceExample({ graphs: raw.graphs.map((g) => readGraph(g)), current: raw.current }));
+    const { graphs, current } = addNodesExample(refreshExamples(replaceExample({ graphs: raw.graphs.map((g) => readGraph(g)), current: raw.current })));
     const found = graphs.some((g) => g.id === current);
     const path = found && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
     if (graphs.length) return { graphs, current: found ? current : graphs[0].id, path };
@@ -63,6 +75,7 @@ export function load() {
 export function save(doc) {
   try {
     localStorage.setItem(KEY, JSON.stringify(doc));
+    localStorage.setItem(EXAMPLES_KEY, 'nodes');
     return true;
   } catch {
     return false;

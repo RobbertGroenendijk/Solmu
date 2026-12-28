@@ -8,6 +8,14 @@ import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
 import { VisualiserFields } from './Visualiser.jsx';
 
+function DescriptionField({ node, onChange }) {
+  return (
+    <label className="field"><span>Description</span>
+      <textarea rows={3} value={node.description} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
 function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
   const sources = g.sourcesOf(graph, id);
   if (!sources.length) return null;
@@ -61,7 +69,7 @@ function MergedInto({ graph, id, onGo }) {
 }
 
 /** A merge node has nothing of its own but its source. */
-function MergeFields({ graph, id, path, onGo, onChangeSource, onRemove }) {
+function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }) {
   const source = g.sourceOf(graph, id);
   const flag = g.flagOf(graph, id);
   const reason = g.cutReason(graph, id);
@@ -76,10 +84,11 @@ function MergeFields({ graph, id, path, onGo, onChangeSource, onRemove }) {
         <>
           <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>
           {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
-          {source.node.description && <div className="field"><span>Description</span><p>{source.node.description}</p></div>}
+          {source.node.description && <div className="field"><span>Description of the source</span><p>{source.node.description}</p></div>}
           <p className="hint">A merge node follows its source. Change the task there.</p>
         </>
       )}
+      <DescriptionField node={g.nodeOf(graph, id)} onChange={(description) => editAt(path, (x) => g.updateNode(x, id, { description }), `${path.join('/')}/${id}:description`)} />
       <div className="pane-actions">
         <button className="button is-quiet" onClick={() => onChangeSource(graph, id)}>Change source</button>
         <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
@@ -97,6 +106,7 @@ function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice
       <label className="field"><span>Name</span>
         <input id="node-name" placeholder="Notify" value={node.name} onChange={(e) => update(() => ({ name: e.target.value }), `${path.join('/')}/${id}:name`)} />
       </label>
+      <DescriptionField node={node} onChange={(description) => update(() => ({ description }), `${path.join('/')}/${id}:description`)} />
       <NotifyFields graph={graph} id={id} node={node} contacts={contacts} update={update} onSend={() => onSendNotice(graph, id)}>
         <h3>Wired in</h3>
         {g.sourcesOf(graph, id).length ? <DependsOn graph={graph} id={id} editAt={editAt} label="Listens to" /> : <p className="hint">Pull wires from tasks into this node to listen to them.</p>}
@@ -115,6 +125,7 @@ function VisualiserPanel({ graph, id, path, editAt, onRemove, onGo }) {
       <label className="field"><span>Name</span>
         <input id="node-name" placeholder="Progress" value={node.name} onChange={(e) => set({ name: e.target.value }, `${path.join('/')}/${id}:name`)} />
       </label>
+      <DescriptionField node={node} onChange={(description) => set({ description }, `${path.join('/')}/${id}:description`)} />
       <VisualiserFields graph={graph} node={node} set={set} onGo={onGo} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete visualiser</button></div>
     </>

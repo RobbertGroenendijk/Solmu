@@ -133,7 +133,7 @@ test('sequential tasks go side by side, parallel tasks are stacked', () => {
 test('the examples are sound', () => {
   for (const s of sampleGraphs()) {
     const count = (x) => x.wires.length + x.nodes.reduce((n, y) => n + (y.inside ? count(y.inside) : 0), 0);
-    assert.ok(count(s) >= 14, `${count(s)} wires`);
+    assert.ok(count(s) >= 13, `${count(s)} wires`);
     const x = (key) => g.arrange(s).nodes.find((n) => n.id === g.splitKey(key).card).x;
     for (const w of s.wires) assert.ok(x(w.from) < x(w.to));
   }

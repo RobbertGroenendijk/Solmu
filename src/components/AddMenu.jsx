@@ -3,9 +3,9 @@ import PopMenu from './PopMenu.jsx';
 
 /** The kinds of node you can add. `off` is why a kind can't go on the wire that is being pulled. */
 const TYPES = [
-  { id: 'task', name: 'Task', hint: 'A piece of work' },
+  { id: 'task', name: 'Task node', hint: 'A piece of work' },
   { id: 'merge', name: 'Merge node', hint: 'Follows a task in another network', off: { out: 'Nothing can come before it' } },
-  { id: 'chart', name: 'Visualiser', hint: 'Shows progress at this point' },
+  { id: 'chart', name: 'Visualiser node', hint: 'Shows progress at this point' },
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
 ];
 

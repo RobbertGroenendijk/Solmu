@@ -82,3 +82,15 @@ test('a notify node can listen to a visualiser', () => {
   assert.equal(noticeOf(g.linkGraphs(one)[0], 'n'), null);
   assert.equal(noticeOf(g.linkGraphs(step(one, 'b'))[0], 'n').changes.length, 1);
 });
+
+test('the example shows every kind of node, and each has something to show', async () => {
+  const { sampleGraphs } = await import('../src/lib/sample.js');
+  const list = settle(sampleGraphs());
+  const top = g.linkGraphs(list)[2];
+  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'done', 'merge', 'notify', 'request', 'work']);
+  assert.ok(top.nodes.every((n) => n.description));
+  assert.equal(noticeOf(top, 'tell').changes.length, 1);
+  assert.equal(g.labelOf(top, 'hero'), 'Character model');
+  assert.equal(tasksAt(top, 'half').length, 5);
+  assert.equal(flags(top, 'build', 'hero', 'place', 'test', 'done'), 'progress progress todo todo progress');
+});
