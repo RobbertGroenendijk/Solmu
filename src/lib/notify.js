@@ -33,7 +33,7 @@ export function downstreamOf(graph, id) {
   for (const [g, key] of seenFrom(graph, id)) collect(g, (from) => from === key || from.startsWith(`${key}/`));
   // The message is about the source, not about everything that is merged with it.
   const across = (merges) => merges.forEach((m) => mergedOf(m.graph, m.id).filter((s) => m.via.includes(s.key)).forEach((via) => {
-    seenFrom(m.graph, m.id).forEach(([g, key]) => g.wires.filter((w) => w.from === key).forEach((w) => reach(g, { ...w, via })));
+    seenFrom(m.graph, m.id).forEach(([g, key]) => g.wires.filter((w) => w.from === key || w.from === `${key}/${via.key}`).forEach((w) => reach(g, { ...w, via })));
   }));
   across(mergesOf(graph, id));
   const { context } = graph;

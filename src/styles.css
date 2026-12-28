@@ -397,7 +397,10 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .counted button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; text-align: left; border-radius: 3px; }
 .counted button:hover { background: var(--raised); }
 .merge-dialog .notify-actions { margin-top: 12px; flex: none; }
-.merged { padding: 6px 8px; }
+.merged { padding: 6px 0; }
+.node .merged li { position: relative; padding: 0 16px 0 8px; }
+.node .merged li:has(.more-tasks) { padding: 0; }
+.merged .port::after { width: 11px; height: 11px; background: #a5a5a5; }
 .parameters .merged { padding: 0; margin-bottom: 8px; }
 .merged li { display: flex; align-items: center; }
 .merged .hint { padding: 4px 6px; }

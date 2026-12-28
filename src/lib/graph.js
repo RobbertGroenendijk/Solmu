@@ -13,7 +13,8 @@ import { readOwner, readRecipient } from './people.js';
 // inside = the graph with the sub-tasks of a task, or null
 //
 // A node of kind 'merge' brings in a task from another network: { id, kind, name, sources, x, y }, where
-// sources are the keys of those tasks (see keys.js), or of requests to wait for all of them. It has no work of its own. Its name,
+// sources are the keys of those tasks (see keys.js), or of requests to wait for all of them. A wire can also start at
+// one of the sources: "merge/KEY". That end acts as a merge node with only that source. It has no work of its own. Its name,
 // flag and the rest are those of its source, so wires from it follow the source.
 //
 // With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
@@ -40,7 +41,14 @@ export const splitKey = (key) => {
   return i < 0 ? { card: key } : { card: key.slice(0, i), sub: key.slice(i + 1) };
 };
 
-export const nodeOf = (graph, id) => graph.nodes.find((n) => n.id === id);
+/** One source of a merge node, as a merge node of its own. */
+const partOf = (merge, key) => (merge.sources.includes(key) ? { ...merge, id: subKey(merge.id, key), name: '', sources: [key] } : undefined);
+
+export function nodeOf(graph, id) {
+  const { card, sub } = splitKey(id);
+  const node = graph.nodes.find((n) => n.id === card);
+  return sub && node ? partOf(node, sub) : node;
+}
 export const subTasks = (node) => node.inside?.nodes.filter((n) => n.kind === 'work') || [];
 export const hasSubTasks = (node) => subTasks(node).length > 0;
 /** The request and done nodes, which every graph has and which always stay. */
@@ -52,6 +60,7 @@ export function find(graph, key) {
   const { card, sub } = splitKey(key);
   const node = nodeOf(graph, card);
   if (!sub || !node) return node;
+  if (node.kind === 'merge') return partOf(node, sub);
   return node.inside ? find({ nodes: node.inside.nodes.filter((n) => !isEnd(n)) }, sub) : undefined;
 }
 
@@ -113,7 +122,7 @@ export const pathOf = (graph) => graph.context?.path || [];
 /** The graph a key's task is in, and its id there. This makes a sub-task the same as any other task. */
 export function locate(graph, key) {
   const { card, sub } = splitKey(key);
-  return sub ? locate(networkOf(graph, card), sub) : { graph, id: card };
+  return sub && nodeOf(graph, card).kind !== 'merge' ? locate(networkOf(graph, card), sub) : { graph, id: key };
 }
 const at = (graph, key, ask) => {
   const place = locate(graph, key);
@@ -428,7 +437,7 @@ const flowOf = (graph) => once(graph, 'flow', () => {
     for (const n of current.nodes) {
       const me = `${prefix}/${n.id}`;
       link(`${me}:in`, `${me}:out`);
-      if (n.kind === 'merge') n.sources.forEach((source) => merges.push([source, `${me}:in`]));
+      if (n.kind === 'merge') n.sources.forEach((source) => merges.push([source, `${me}:in`], [source, `${me}/${source}:out`]));
       if (n.kind !== 'work') continue;
       outputs.set(n.key, `${me}:out`);
       for (const s of subTasks(n)) {
@@ -530,6 +539,12 @@ export const updateNode = (graph, id, patch) => ({
 export const makeTask = (name = '', department = null, x = 0, y = 0) => ({
   id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, x, y, inside: null,
 });
+
+/** Changes what a merge node brings in. Wires from a source that is taken out go with it. */
+export function setSources(graph, id, sources) {
+  const next = updateNode(graph, id, { sources });
+  return { ...next, wires: next.wires.filter((w) => find(next, w.from)) };
+}
 
 export const makeMerge = (sources, x = 0, y = 0) => ({ ...makeTask('', null, x, y), key: null, kind: 'merge', sources });
 
@@ -742,8 +757,10 @@ export function withOwnKeys(graph, others) {
   const changed = new Map();
   each(graph, (n) => { if (n.key && taken.has(n.key) && !changed.has(n.key)) changed.set(n.key, newKey()); });
   if (!changed.size) return graph;
+  const renewPath = (path) => path.split('/').map((part) => changed.get(part) || part).join('/');
   const renew = (g) => ({
     ...g,
+    wires: g.wires.map((w) => ({ ...w, from: renewPath(w.from) })), // A wire can start at one source of a merge node.
     nodes: g.nodes.map((n) => ({
       ...n,
       key: changed.get(n.key) || n.key,

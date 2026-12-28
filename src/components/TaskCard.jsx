@@ -5,19 +5,13 @@ import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
+import Port from './Port.jsx';
 import { MergedList, originOf } from './Merged.jsx';
 import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
 import { OwnerMark } from './Owner.jsx';
 import { Chart, ViewLabel } from './Visualiser.jsx';
 
 const SHOWN = 6; // Longer lists fold up after this many sub-tasks.
-
-function Port({ id, side, label }) {
-  return (
-    <span className={`port port-${side}`} data-port={`${id}|${side}`}
-      title={side === 'in' ? `What ${label} depends on` : `What depends on ${label}`} />
-  );
-}
 
 function FlagButton({ id, name, flag, onOpenFlag }) {
   return (
@@ -194,7 +188,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
       {node.description && <p className="node-text">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
-      {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} onGo={onGo} />}
+      {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">

@@ -189,3 +189,49 @@ test('each source of a merge node is told apart in messages and loops', () => {
   assert.equal(copy.nodes.find((n) => n.kind === 'merge').sources[0], keyFor('A/b'));
   assert.notEqual(copy.nodes.find((n) => n.kind === 'merge').sources[1], keyFor('B/c'));
 });
+
+test('a wire can start at one task of a merge node', () => {
+  const [x, b] = ['A/a/x', 'A/b'].map(keyFor);
+  const start = () => [
+    many()[0],
+    request('B', [{ id: 'm', kind: 'merge', name: 'Assets', sources: [x, b] }, t('c'), t('d'), t('e')], [[`m/${x}`, 'c'], ['m', 'd'], [`m/${b}`, 'e']]),
+  ];
+  let list = start();
+  assert.equal(B(list).wires.length, 3);
+  assert.deepEqual([g.needs(B(list), 'c'), g.needs(B(list), 'd')], [['x'], ['x', 'b']]);
+  assert.deepEqual(g.sourcesOf(B(list), 'c').map((s) => [s.name, s.parent]), [['x', 'a']]);
+  list = after(list, 0, 'a/x', 'done');
+  assert.equal(flags(B(list), 'c', 'd', 'e'), 'ready todo todo');
+  assert.equal(flags(B(after(list, 0, 'b', 'cut')), 'c', 'd', 'e'), 'ready blocked blocked');
+  const [a] = g.linkGraphs(start());
+  assert.deepEqual(downstreamOf(a, 'b').map((d) => d.node.name), ['d', 'e']);
+  // Saved and read, and taken out of the merge node again.
+  assert.equal(g.readGraph(JSON.parse(JSON.stringify(start()[1]))).wires.length, 3);
+  assert.deepEqual(g.setSources(B(start()), 'm', [b]).wires.map((w) => w.to), ['d', 'e']);
+  assert.equal(g.removeTask(B(start()), 'm').wires.length, 0);
+  // A source that is gone keeps its wire, in case its request comes back.
+  const alone = g.linkGraphs([start()[1]])[0];
+  assert.equal(g.updateNode(alone, 'c', { name: 'C' }).wires.length, 3);
+  assert.deepEqual(g.needs(alone, 'c'), ['Missing task']);
+});
+
+test('loops through one task of a merge node are refused, also from inside a task', () => {
+  const d = keyFor('B/d');
+  const first = request('A', [t('a', [{ id: 'm', kind: 'merge', sources: [d, keyFor('B/e')] }, t('x')]), t('b')]);
+  const second = request('B', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x')] }, t('d'), t('e')], [['m', 'd']]);
+  const [top] = g.linkGraphs([first, second]);
+  assert.match(g.wireProblem(top, `a/m/${d}`, 'a/x'), /loop/);
+  assert.equal(g.wireProblem(top, `a/m/${keyFor('B/e')}`, 'a/x'), null);
+  const wired = g.addWire(top, `a/m/${keyFor('B/e')}`, 'b');
+  assert.deepEqual(g.needs(wired, 'b'), ['e']);
+  assert.equal(buildScene(wired, { expanded: true }).wires.filter((w) => w.to.key === 'b').length, 1);
+});
+
+test('a copy with new keys keeps the wires from single tasks', () => {
+  const own = request('A', [t('a', [t('x')]), t('b', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x'), keyFor('Z')] }, t('p')], [[`m/${keyFor('A/a/x')}`, 'p']])]);
+  const copy = { ...g.withOwnKeys(own, [own]), id: 'copy' };
+  const [, top] = g.linkGraphs([own, copy]);
+  const inner = levelOf(top, 'b/m');
+  assert.equal(inner.wires.length, 1);
+  assert.deepEqual(g.needs(inner, 'p'), ['x']);
+});

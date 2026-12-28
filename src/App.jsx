@@ -124,7 +124,7 @@ export default function App() {
   const pickSources = (sources) => {
     const { graph: level, id, at, wire } = merging;
     setMerging(null);
-    if (id) editAt(g.pathOf(level), (x) => g.updateNode(x, id, { sources }));
+    if (id) editAt(g.pathOf(level), (x) => g.setSources(x, id, sources));
     else placeNew(g.makeMerge(sources), at, wire);
   };
 
@@ -132,9 +132,9 @@ export default function App() {
     const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round);
     const task = { ...made, x: x0, y: y0 };
     // Pulled from a task in a frame, the new one goes in the same frame.
-    const ids = wire ? wire.key.split('/') : [];
-    const into = expanded ? ids.slice(0, -1) : [];
-    const source = ids.slice(into.length).join('/');
+    const from = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
+    const into = g.pathOf(from.graph).slice(path.length);
+    const source = from.id;
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while networks are shown in place.
       const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);

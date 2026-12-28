@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, mergedOf, titleOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
+import Port from './Port.jsx';
 
 const SHOWN = 6;
 const requestOf = (s) => titleOf(s.graph.context?.root || s.graph);
@@ -15,10 +17,14 @@ export function originOf(graph, id) {
   return requests.size > 1 ? `From ${requests.size} requests` : `From ${[...requests][0]}`;
 }
 
-/** The sources of a merge node, to go to or to take out. A card shows the first few. */
-export function MergedList({ graph, id, onGo, onRemove }) {
+/**
+ * The sources of a merge node, to go to or to take out. On a card, which is known by `cardKey`, each has a port of
+ * its own, and only the first few show.
+ */
+export function MergedList({ graph, id, cardKey, onGo, onRemove }) {
+  const [all, setAll] = useState(false);
   const merged = mergedOf(graph, id);
-  const shown = onRemove || merged.length <= SHOWN + 1 ? merged : merged.slice(0, SHOWN);
+  const shown = !cardKey || all || merged.length <= SHOWN + 1 ? merged : merged.slice(0, SHOWN);
   return (
     <ul className="merged">
       {shown.map((s) => {
@@ -30,11 +36,12 @@ export function MergedList({ graph, id, onGo, onRemove }) {
               <i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>
               <span>{s.name}<small>{s.missing ? `Key ${s.key}` : place}</small></span>
             </button>
+            {cardKey && <Port id={`${cardKey}/${s.key}`} side="out" label={s.name} />}
             {onRemove && merged.length > 1 && <button className="icon-button" aria-label={`Take out ${s.name}`} onClick={() => onRemove(s.key)}><Icon name="close" /></button>}
           </li>
         );
       })}
-      {shown.length < merged.length && <li className="hint">And {merged.length - shown.length} more</li>}
+      {cardKey && merged.length > SHOWN + 1 && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${merged.length - SHOWN} more`}</button></li>}
     </ul>
   );
 }

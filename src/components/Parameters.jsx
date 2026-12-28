@@ -83,7 +83,7 @@ function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }
           onChange={(e) => editAt(path, (x) => g.updateNode(x, id, { name: e.target.value }), `${path.join('/')}/${id}:name`)} />
       </label>
       <div className="field"><span>{merged.length > 1 ? 'Merges' : 'Source'}</span>
-        <MergedList graph={graph} id={id} onGo={onGo} onRemove={(key) => editAt(path, (x) => g.updateNode(x, id, { sources: node.sources.filter((k) => k !== key) }))} />
+        <MergedList graph={graph} id={id} onGo={onGo} onRemove={(key) => editAt(path, (x) => g.setSources(x, id, node.sources.filter((k) => k !== key)))} />
         {merged.some((s) => s.missing) && <p className="stopped">A missing task was deleted, or it is in a request that is not in this browser.</p>}
         <button className="button" onClick={() => onChangeSource(graph, id)}><Icon name="plus" />Add or change tasks</button>
       </div>
