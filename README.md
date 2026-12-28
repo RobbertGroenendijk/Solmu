@@ -36,6 +36,8 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 ## Where the data is
 
+**Settings** in the `...` menu holds your preferences, such as whether new sub-tasks are in parallel (the default) or one after another.
+
 Requests are saved in the browser you use, so other people can't see them yet. Use Export and Import in the `...` menu to pass a request on as a file. To share requests between people, connect a backend in `src/lib/storage.js`.
 
 Requests from before everything was a task are converted when they are opened. The browser keeps the old version under `solmu:v1`.
@@ -58,6 +60,7 @@ npm run build   # production build into docs/
 | `src/lib/jira.js` | Reading Jira links |
 | `src/lib/notify.js` | Who is downstream, and the message for them |
 | `src/lib/storage.js` | Loading and saving |
+| `src/lib/settings.js` | The settings and their options |
 | `src/components/NetworkView.jsx` | Canvas, dragging and wiring |
 | `src/components/TaskCard.jsx` | Cards and their sub-tasks |
 | `src/components/Parameters.jsx` | Side panel |

@@ -34,10 +34,10 @@ export default function NotifyDialog({ graph, id, onClose, onMessage }) {
   };
 
   return (
-    <dialog ref={dialog} className="notify" aria-labelledby="notify-title" onClose={onClose} onKeyDown={(e) => e.stopPropagation()}
+    <dialog ref={dialog} className="dialog notify" aria-labelledby="notify-title" onClose={onClose} onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }}>
       <div>
-        <div className="notify-head">
+        <div className="dialog-head">
           <h2 id="notify-title">Notify downstream</h2>
           <button className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>

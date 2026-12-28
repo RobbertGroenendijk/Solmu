@@ -274,13 +274,17 @@ button.is-derived:disabled { opacity: 1; }
 
 /* Notify */
 .notify-button { width: 100%; }
-.notify { width: min(500px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 0; border: 1px solid #1f1f1f; border-radius: 5px; background: var(--pane); color: var(--text); box-shadow: 0 10px 40px #0009; }
-.notify::backdrop { background: #0008; }
-.notify > div { padding: 10px 16px 16px; }
-.notify-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
+.dialog { width: min(500px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 0; border: 1px solid #1f1f1f; border-radius: 5px; background: var(--pane); color: var(--text); box-shadow: 0 10px 40px #0009; }
+.dialog::backdrop { background: #0008; }
+.dialog > div { padding: 10px 16px 16px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
 .notify-to { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
 .notify-to li { padding: 2px 9px; border-radius: 3px; color: var(--ink); font-weight: 600; }
 .notify .hint { margin: 8px 0 14px; }
+.setting { margin: 10px 0 16px; }
+.setting h3 { font-size: inherit; font-weight: 600; }
+.setting .hint { margin-top: 5px; }
+.setting [aria-pressed='true'] { background: var(--ready); color: var(--ink); }
 .notify-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Phones: tools move to the bottom, parameters become a sheet. */

@@ -204,3 +204,14 @@ test('a sub-task added to a network that is laid out by hand gets a free spot', 
   const added = g.addBelow(manual, g.makeTask('New')).nodes.at(-1);
   assert.ok(manual.nodes.every((n) => added.y >= n.y + 160));
 });
+
+test('new sub-tasks are in parallel, or in sequence when asked', () => {
+  const add = (x, id) => g.addBelow(x, { ...g.makeTask(id), id });
+  const parallel = add(add(g.emptyGraph(), 'a'), 'b');
+  assert.equal(parallel.wires.length, 0);
+  const [a, b] = ['a', 'b'].map((id) => g.arrange(parallel).nodes.find((n) => n.id === id));
+  assert.ok(a.x === b.x && a.y !== b.y);
+  const step = (x, id) => g.afterPrevious(add(x, id), id);
+  const sequence = step(step(step(g.emptyGraph(), 'a'), 'b'), 'c');
+  assert.deepEqual(sequence.wires.map((w) => `${w.from}>${w.to}`), ['a>b', 'b>c']);
+});

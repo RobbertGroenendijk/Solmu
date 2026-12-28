@@ -345,6 +345,12 @@ export const addBelow = (graph, task) => addTask(graph, {
 });
 export const addSubTask = (graph, id, task) => editInside(graph, [id], (g) => addBelow(g, task));
 
+/** Wires a task that was just added so that it comes after the one added before it. */
+export function afterPrevious(graph, id) {
+  const previous = graph.nodes.filter((n) => n.kind === 'work' && n.id !== id).at(-1);
+  return previous ? addWire(graph, previous.id, id) : graph;
+}
+
 export function removeTask(graph, id) {
   if (nodeOf(graph, id)?.kind !== 'work') return graph;
   return {

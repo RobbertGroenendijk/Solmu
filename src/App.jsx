@@ -5,12 +5,13 @@ import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
+import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
 import { peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
-import { loadSwitch, saveSwitch } from './lib/storage.js';
+import { loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
@@ -28,10 +29,13 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [pane, setPane] = useState(() => window.innerWidth > 760);
   const [more, setMore] = useState(false);
-  const [snap, setSnap] = useState(() => loadSwitch('snap', true));
+  const [settings, setSettings] = useState(loadSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const setSetting = (id, value) => { saveSetting(id, value); setSettings((s) => ({ ...s, [id]: value })); };
+  const snap = settings.snap === 'on';
+  const inSequence = settings['sub-tasks'] === 'sequence';
   // Whether networks are shown in place. Normally a card lists its sub-tasks, at every level.
-  const [spread, setSpread] = useState(() => loadSwitch('all-networks', false));
-  const expanded = spread && hasNested(graph);
+  const expanded = settings['all-networks'] === 'on' && hasNested(graph);
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
@@ -84,7 +88,7 @@ export default function App() {
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while networks are shown in place.
       const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
-      if (!wire) return next;
+      if (!wire) return path.length && inSequence ? g.afterPrevious(next, task.id) : next;
       return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
     setSelected({ type: 'node', key: [...into, task.id].join('/') });
@@ -94,10 +98,10 @@ export default function App() {
   /** Adds a task inside the one at the end of a path, and puts the cursor in its name. */
   const addInside = useCallback((at) => {
     const task = g.makeTask();
-    editAt(at, (x) => g.addBelow(x, task));
+    editAt(at, (x) => (inSequence ? g.afterPrevious(g.addBelow(x, task), task.id) : g.addBelow(x, task)));
     setPane(true);
     focusSoon(`sub-${task.id}`);
-  }, [editAt]);
+  }, [editAt, inSequence]);
   const addSubTask = useCallback((key) => {
     setSelected({ type: 'node', key });
     addInside([...here.current, ...key.split('/')]);
@@ -131,7 +135,7 @@ export default function App() {
   const removeWire = (inside, id) => { editAt([...path, ...inside], (x) => g.removeWire(x, id)); setSelected(null); };
 
   const newRequest = () => {
-    const next = g.emptyGraph();
+    const next = { ...g.emptyGraph(), align: settings.align };
     change((d) => ({ graphs: [...d.graphs, next], current: next.id }));
     setSelected({ type: 'node', key: next.nodes[0].id });
     setPane(true);
@@ -149,11 +153,10 @@ export default function App() {
     say(`Deleted “${title}”.`, true);
   };
 
-  const toggleSnap = () => { saveSwitch('snap', !snap); setSnap(!snap); };
+  const toggleSnap = () => setSetting('snap', snap ? 'off' : 'on');
   const toggleSpread = () => {
     if (!hasNested(graph)) { say('Nothing to show in place: no task here has sub-tasks.'); return; }
-    saveSwitch('all-networks', !spread);
-    setSpread(!spread);
+    setSetting('all-networks', expanded ? 'off' : 'on');
   };
   const setAlign = (align) => {
     editGraph((x) => ((x.auto || expanded) && g.alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
@@ -255,7 +258,7 @@ export default function App() {
         </select>
         <button className="button" onClick={newRequest}><span>New<span className="wide-only"> request</span></span></button>
         <div className="more">
-          <button className="icon-button" aria-label="Request options" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="more" /></button>
+          <button className="icon-button" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="more" /></button>
           {more && (
             <>
               <div className="scrim" onPointerDown={() => setMore(false)} />
@@ -263,6 +266,8 @@ export default function App() {
                 <button onClick={exportFile}>Export request</button>
                 <button onClick={() => file.current.click()}>Import request</button>
                 <button onClick={deleteRequest}>Delete request</button>
+                <hr />
+                <button onClick={() => setSettingsOpen(true)}>Settings</button>
               </div>
             </>
           )}
@@ -303,6 +308,7 @@ export default function App() {
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
+      {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
       {notifying && <NotifyDialog graph={g.graphsAlong(root, notifying.path).at(-1)} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>
   );
