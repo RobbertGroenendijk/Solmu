@@ -1,7 +1,6 @@
-import { readIssue, siteOf } from './jira.js';
-import { CHARTS, FLAGS, SCOPES, TRIGGERS } from '../config.js';
-import { keyFor, newKey, readKey } from './keys.js';
-import { readOwner, readRecipient } from './people.js';
+import { siteOf } from './jira.js';
+import { newKey } from './keys.js';
+import { GRID, toGrid } from './layout.js';
 
 // All rules about tasks and wires live here, as pure functions without React.
 //
@@ -12,12 +11,12 @@ import { readOwner, readRecipient } from './people.js';
 // kind  = 'work' for a task, or 'request' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
-// A node of kind 'merge' brings in a task from another network: { id, kind, name, sources, x, y }, where
-// sources are the keys of those tasks (see keys.js), or of requests to wait for all of them. A wire can also start at
-// one of the sources: "merge/KEY". That end acts as a merge node with only that source. It has no work of its own. Its name,
-// flag and the rest are those of its source, so wires from it follow the source.
+// A node of kind 'merge' brings in tasks from other networks: { id, kind, name, sources, x, y }, where sources are
+// the keys of those tasks (see keys.js), or of requests to wait for all of them. It has no work of its own: its flag
+// and the rest follow from its sources. A wire can also start at one of the sources: "merge/KEY". That end acts as
+// a merge node with only that source.
 //
-// With auto on, nodes are placed by arrange() and their own x and y are only used to break ties.
+// With auto on, nodes are placed by arrange() in layout.js and their own x and y are only used to break ties.
 // align is 'top', 'center' or 'bottom', or null to do the same as the graph it is in.
 //
 // A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done' | 'cut'.
@@ -77,7 +76,7 @@ export const titleOf = (graph) => graph.nodes.find((n) => n.kind === 'request')?
 // Answers follow each other through the wires and levels. Graphs are never changed in place, so each
 // one is worked out once per graph.
 const answers = new WeakMap();
-function once(graph, question, answer) {
+export function once(graph, question, answer) {
   if (!answers.has(graph)) answers.set(graph, new Map());
   const known = answers.get(graph);
   if (!known.has(question)) known.set(question, answer());
@@ -106,12 +105,12 @@ export const networkOf = (graph, id) => once(graph, `inside ${id}`, () => {
       path: [...pathOf(graph), id],
       owner: ownerOf(graph, id),
       department: departmentIdOf(graph, id),
-      site: siteOf(graph),
+      get site() { return siteOf(graph); },
       cut: Boolean(graph.context?.cut || task.status === 'cut'),
       /** Names of cut work before this task. */
       get causes() { return causesBefore(graph, id); },
       /** Names of unfinished work before this task. */
-      get waiting() { return unique([...unfinishedBefore(graph, id), ...(graph.context?.waiting || [])]); },
+      get waiting() { return once(graph, `waiting ${id}`, () => unique([...unfinishedBefore(graph, id), ...(graph.context?.waiting || [])])); },
     },
   };
 });
@@ -195,14 +194,14 @@ export function linkGraphs(graphs) {
 }
 export const unlink = ({ world, ...graph }) => graph;
 
-const rootOf = (graph) => graph.context?.root || graph;
+/** The request a graph is part of. */
+export const rootOf = (graph) => graph.context?.root || graph;
 const allGraphs = (graph) => rootOf(graph).world?.graphs || [rootOf(graph)];
 /** A name for a place that no other task in any request has. */
 export const placeOf = (graph, id) => [rootOf(graph).id, ...pathOf(graph), id].join('/');
 
 /** A graph and every network inside it. */
-export const networksOf = (graph) => levels(graph);
-const levels = (graph) => [graph, ...work(graph).filter((n) => n.inside).flatMap((n) => levels(networkOf(graph, n.id)))];
+export const networksOf = (graph) => [graph, ...work(graph).filter((n) => n.inside).flatMap((n) => networksOf(networkOf(graph, n.id)))];
 /** Everything a merge node can point at. The done node stands for the whole request, since it follows all of it. */
 const places = (graph) => {
   const root = rootOf(graph);
@@ -211,14 +210,14 @@ const places = (graph) => {
     const [request, done] = ['request', 'done'].map((kind) => top.nodes.find((n) => n.kind === kind));
     return [
       [request.key, { key: request.key, graph: top, id: done.id, node: request, name: titleOf(top), trail: [], whole: true }],
-      ...levels(top).flatMap((g) => work(g).map((node) => [
+      ...networksOf(top).flatMap((g) => work(g).map((node) => [
         node.key, { key: node.key, graph: g, id: node.id, node, name: node.name || 'Untitled task', trail: trailOf(g), whole: false },
       ])),
     ];
   })));
 };
 /** The names from the request to the task a graph is in. */
-const trailOf = (graph) => [...(graph.context ? trailOf(graph.context.outer) : []), titleOf(graph)];
+export const trailOf = (graph) => [...(graph.context ? trailOf(graph.context.outer) : []), titleOf(graph)];
 
 /**
  * What a merge node points at: [{ key, graph, id, node, name, trail, whole }]. One that is gone has only its key
@@ -245,15 +244,20 @@ const follow = (node, question, graph, ask, otherwise) => mergedOf(graph, node.i
 /** The answer all sources agree on, or null. */
 const shared = (answers) => (new Set(answers).size === 1 ? answers[0] : null);
 
-/** The merge nodes that point at a task or at something inside it: [{ graph, id, via }], where via has the
- * keys that do. */
+/** Every merge node in every request: [{ graph, id, sources }]. */
+const allMerges = (graph) => once(rootOf(graph).world || rootOf(graph), 'merges', () => allGraphs(graph).flatMap(networksOf)
+  .flatMap((g) => g.nodes.filter((n) => n.kind === 'merge').map(({ id, sources }) => ({ graph: g, id, sources }))));
+
+/**
+ * The merge nodes that point at a task or at something inside it: [{ graph, id, via }], where via has the keys
+ * that do.
+ */
 export function mergesOf(graph, id, withInside = true) {
   const node = nodeOf(graph, id);
   const keys = new Set([node.key]);
-  if (withInside && node.kind === 'work' && node.inside) levels(networkOf(graph, id)).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
-  if (withInside && node.kind === 'request' && !graph.context) levels(graph).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
-  return allGraphs(graph).flatMap(levels).flatMap((g) => g.nodes.filter((n) => n.kind === 'merge').map((n) => ({ graph: g, id: n.id, via: n.sources.filter((k) => keys.has(k)) })))
-    .filter((m) => m.via.length);
+  const inside = node.kind === 'work' && node.inside ? networkOf(graph, id) : node.kind === 'request' && !graph.context ? graph : null;
+  if (withInside && inside) networksOf(inside).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
+  return allMerges(graph).map((m) => ({ graph: m.graph, id: m.id, via: m.sources.filter((k) => keys.has(k)) })).filter((m) => m.via.length);
 }
 
 // ---- Statuses ----
@@ -364,7 +368,7 @@ function causesOf(graph, key) {
 }
 
 /** Names of the cut work that blocks something. Empty when it is blocked by hand, or not at all. */
-export const blockedByCut = (graph, key) => (statusOf(graph, key) === 'blocked' ? causesOf(graph, key) : []);
+const blockedByCut = (graph, key) => (statusOf(graph, key) === 'blocked' ? causesOf(graph, key) : []);
 
 /** For example: “Final sheet” was cut. */
 export function cutReason(graph, key) {
@@ -503,30 +507,57 @@ export function sharedTask(from, to) {
   return a.sub && b.sub && a.card === b.card ? a.card : null;
 }
 
-/** Returns a message when the wire is not allowed, or null when it is fine. */
-export function wireProblem(graph, from, to) {
-  if (!find(graph, from) || !find(graph, to)) return 'That task no longer exists.';
-  const shared = sharedTask(from, to);
-  if (shared) return wireProblem(networkOf(graph, shared), splitKey(from).sub, splitKey(to).sub);
+/** What is wrong with the two ends of a wire, apart from loops. */
+function endsProblem(graph, from, to) {
   if (find(graph, from).kind === 'done') return 'Nothing can come after the done node.';
   if (find(graph, from).kind === 'notify') return 'A notify node only listens, so nothing can come after it.';
   if (find(graph, to).kind === 'request') return 'Nothing can come before the request.';
   if (find(graph, to).kind === 'merge') return 'A merge node only follows its source, so nothing can come before it.';
   if (find(graph, to).kind === 'notify' && find(graph, from).kind === 'request') return 'The request has no status that changes. Wire a task to the notify node.';
   if (graph.wires.some((w) => w.from === from && w.to === to)) return 'These are already connected.';
+  return null;
+}
+
+/** Returns a message when the wire is not allowed, or null when it is fine. */
+export function wireProblem(graph, from, to) {
+  if (!find(graph, from) || !find(graph, to)) return 'That task no longer exists.';
+  const shared = sharedTask(from, to);
+  if (shared) return wireProblem(networkOf(graph, shared), splitKey(from).sub, splitKey(to).sub);
+  const problem = endsProblem(graph, from, to);
+  if (problem) return problem;
   if (from === to || createsLoop(graph, from, to)) {
     return `That would make a loop: “${labelOf(graph, from)}” already depends on “${labelOf(graph, to)}”.`;
   }
   return null;
 }
 
+/** Whether a wire can be added as far as its ends go. Loops are left to hasLoop(), for many wires at once. */
+export const linkEnds = (graph, from, to) => find(graph, from) && find(graph, to) && from !== to && !sharedTask(from, to) && !endsProblem(graph, from, to);
+
+/** Whether anything in a graph has to wait for itself. */
+export function hasLoop(graph) {
+  const { next } = flowOf(graph);
+  const waits = new Map([...next.keys()].map((place) => [place, 0]));
+  next.forEach((list) => list.forEach((place) => waits.set(place, (waits.get(place) || 0) + 1)));
+  const free = [...waits].filter(([, count]) => !count).map(([place]) => place);
+  let passed = 0;
+  while (free.length) {
+    passed += 1;
+    for (const place of next.get(free.pop()) || []) {
+      waits.set(place, waits.get(place) - 1);
+      if (!waits.get(place)) free.push(place);
+    }
+  }
+  return passed < waits.size;
+}
+
 // ---- Edits. Each returns a new graph. ----
 
-export function addWire(graph, from, to, seen) {
+export function addWire(graph, from, to, { seen, id = newId() } = {}) {
   if (wireProblem(graph, from, to)) return graph;
   const shared = sharedTask(from, to);
-  if (shared) return editInside(graph, [shared], (g) => addWire(g, splitKey(from).sub, splitKey(to).sub, seen));
-  return { ...graph, wires: [...graph.wires, { id: newId(), from, to, ...(seen ? { seen } : {}) }] };
+  if (shared) return editInside(graph, [shared], (g) => addWire(g, splitKey(from).sub, splitKey(to).sub, { seen, id }));
+  return { ...graph, wires: [...graph.wires, { id, from, to, ...(seen ? { seen } : {}) }] };
 }
 
 export const removeWire = (graph, id) => ({ ...graph, wires: graph.wires.filter((w) => w.id !== id) });
@@ -602,171 +633,4 @@ export function moveTask(graph, id, step) {
 export function emptyGraph(name = 'New request', id = newId()) {
   const end = { ...makeTask(), id: 'done', kind: 'done', name: 'Done', x: 800 };
   return { id, auto: true, align: null, nodes: [{ ...makeTask(name), id: 'request', kind: 'request' }, end], wires: [] };
-}
-
-// ---- Layout ----
-
-export const GRID = 20;
-export const toGrid = (v) => Math.round(v / GRID) * GRID || 0;
-
-export const alignOf = (graph) => graph.align || (graph.context ? alignOf(graph.context.outer) : 'center');
-
-export const snapAll = (graph) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: toGrid(n.x), y: toGrid(n.y) })) });
-
-/**
- * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
- * and work that can happen at the same time shares a column, one above the other.
- * align says which side of the columns lines up.
- * sizes = { id: { w, h } }
- */
-export function arrange(graph, sizes = {}, snap = false) {
-  const GAP = 44;
-  const BETWEEN = 96;
-  const align = alignOf(graph);
-  // Cards differ in height, so lining up their bottoms and being on the grid don't go together.
-  const onGrid = snap && align !== 'bottom';
-  const width = (n) => sizes[n.id]?.w || 264;
-  const height = (n) => sizes[n.id]?.h || 160;
-  const before = new Map(graph.nodes.map((n) => [n.id, new Set()]));
-  for (const w of graph.wires) {
-    const a = splitKey(w.from).card;
-    const b = splitKey(w.to).card;
-    if (a !== b) before.get(b).add(a);
-  }
-  const depth = new Map();
-  const visiting = new Set();
-  const depthOf = (id) => {
-    if (depth.has(id)) return depth.get(id);
-    if (visiting.has(id)) return 0; // Two nodes can feed each other through their tasks.
-    visiting.add(id);
-    const node = graph.nodes.find((n) => n.id === id);
-    let d = node.kind === 'request' || node.kind === 'merge' ? 0 : 1;
-    for (const p of before.get(id)) d = Math.max(d, depthOf(p) + 1);
-    visiting.delete(id);
-    depth.set(id, d);
-    return d;
-  };
-  graph.nodes.forEach((n) => depthOf(n.id));
-  // A merge node stands right before the first work that needs it.
-  for (const { id } of graph.nodes.filter((n) => n.kind === 'merge')) {
-    const next = graph.nodes.filter((n) => before.get(n.id).has(id) && n.kind !== 'done').map((n) => depth.get(n.id));
-    depth.set(id, next.length ? Math.max(0, Math.min(...next) - 1) : 0);
-  }
-  const last = Math.max(1, ...graph.nodes.filter((n) => !['done', 'notify'].includes(n.kind)).map((n) => depth.get(n.id) + 1));
-  graph.nodes.filter((n) => n.kind === 'done').forEach((n) => depth.set(n.id, last));
-
-  const placed = new Map();
-  let x = 0;
-  for (let d = 0; d <= last; d += 1) {
-    const middle = (n) => {
-      const ys = [...before.get(n.id)].filter((p) => placed.has(p)).map((p) => placed.get(p).mid);
-      return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : n.y;
-    };
-    const column = graph.nodes
-      .filter((n) => depth.get(n.id) === d)
-      .map((n) => ({ n, m: middle(n) }))
-      .sort((a, b) => a.m - b.m || a.n.y - b.n.y);
-    const total = column.reduce((sum, { n }) => sum + height(n) + GAP, -GAP);
-    let y = { top: 0, center: -total / 2, bottom: -total }[align];
-    for (const { n } of column) {
-      y = onGrid ? toGrid(y) : Math.round(y);
-      placed.set(n.id, { x, y, mid: y + height(n) / 2 });
-      y += height(n) + GAP;
-    }
-    if (column.length) x += Math.max(...column.map(({ n }) => width(n))) + BETWEEN;
-  }
-  return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: placed.get(n.id).x, y: placed.get(n.id).y })) };
-}
-
-/**
- * Requests used to have nodes that held tasks. Nodes became tasks, and what they held became sub-tasks.
- * raw is a graph in the old form.
- */
-function fromNodesWithTasks(raw) {
-  const own = (node) => (w) => sharedTask(String(w?.from), String(w?.to)) === String(node.id);
-  const taskFrom = ({ network, ...task }) => ({ ...task, kind: 'work', inside: network ? fromNodesWithTasks(network) : null });
-  return {
-    ...raw,
-    nodes: raw.nodes.map(({ tasks, cut, ...node }) => ({
-      ...node,
-      status: cut ? 'cut' : 'todo',
-      inside: tasks?.length ? {
-        id: node.id,
-        auto: true,
-        nodes: [{ id: 'request', kind: 'request' }, ...tasks.map(taskFrom), { id: 'done', kind: 'done', name: 'Done' }],
-        wires: raw.wires.filter(own(node)).map((w) => ({ from: splitKey(w.from).sub, to: splitKey(w.to).sub })),
-      } : null,
-    })),
-    wires: raw.wires.filter((w) => !raw.nodes.some((n) => own(n)(w))),
-  };
-}
-
-/** Cleans a graph from a file or older save. Throws when it is not a graph at all. */
-export function readGraph(input, place = null) {
-  if (!input || !Array.isArray(input.nodes) || !Array.isArray(input.wires)) throw new Error('Not a request file');
-  const raw = input.nodes.some((n) => Array.isArray(n.tasks)) ? fromNodesWithTasks(input) : input;
-  const text = (v) => (typeof v === 'string' ? v : '');
-  const readId = (v) => (/^[\w-]+$/.test(v) ? String(v) : newId());
-  const graphId = readId(raw.id);
-  const here = place || graphId;
-  const read = (n, id) => ({
-    id,
-    key: ['merge', 'done', 'notify', 'chart'].includes(n.kind) ? null : readKey(n.key) || keyFor(n.kind === 'request' ? here : `${here}/${id}`),
-    kind: ['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? n.kind : 'work',
-    name: text(n.name),
-    description: text(n.description),
-    department: text(n.department) || null,
-    owner: readOwner(n.owner),
-    // Anything else, such as 'awaiting' from an earlier version, has not started.
-    status: ['ready', 'progress', 'blocked', 'done', 'cut'].includes(n.status) ? n.status : 'todo',
-    jira: readIssue(n.jira),
-    x: Number(n.x) || 0,
-    y: Number(n.y) || 0,
-    inside: n.inside && !['request', 'done', 'merge', 'notify', 'chart'].includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
-    // It had a single source before.
-    ...(n.kind === 'merge' ? { sources: unique((Array.isArray(n.sources) ? n.sources : [n.source]).map(readKey).filter(Boolean)) } : {}),
-    ...(n.chart && n.kind !== 'chart' ? {
-      chart: { view: (CHARTS.find((c) => c.id === n.chart.view) || CHARTS[0]).id, scope: ['before', 'wired'].includes(n.chart.scope) ? n.chart.scope : 'inside' },
-    } : {}),
-    ...(n.kind === 'chart' ? {
-      view: (CHARTS.find((c) => c.id === n.view) || CHARTS[0]).id,
-      scope: (SCOPES.find((s) => s.id === n.scope) || SCOPES[0]).id,
-    } : {}),
-    ...(n.kind === 'notify' ? {
-      when: [TRIGGERS.map((t) => t.id).filter((t) => Array.isArray(n.when) && n.when.includes(t))].map((w) => (w.length ? w : ['change']))[0],
-      people: (Array.isArray(n.people) ? n.people : []).map((p) => ({ id: readId(p?.id), ...readRecipient(p) })),
-    } : {}),
-  });
-  const nodes = raw.nodes.map((n) => read(n, readId(n.id)));
-  for (const kind of ['request', 'done']) {
-    if (nodes.filter((n) => n.kind === kind).length !== 1) throw new Error(`Needs exactly one ${kind} node`);
-  }
-  let graph = { id: graphId, auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [] };
-  for (const w of raw.wires) graph = addWire(graph, text(w.from), text(w.to), FLAGS.find((f) => f.id === w.seen)?.id);
-  return graph;
-}
-
-/**
- * Gives new keys to the tasks in a graph whose key is already taken, such as when a request is imported twice.
- * Merge nodes in the graph that pointed at those follow along.
- */
-export function withOwnKeys(graph, others) {
-  const each = (g, fn) => g.nodes.forEach((n) => { fn(n); if (n.inside) each(n.inside, fn); });
-  const taken = new Set();
-  others.forEach((g) => each(g, (n) => taken.add(n.key)));
-  const changed = new Map();
-  each(graph, (n) => { if (n.key && taken.has(n.key) && !changed.has(n.key)) changed.set(n.key, newKey()); });
-  if (!changed.size) return graph;
-  const renewPath = (path) => path.split('/').map((part) => changed.get(part) || part).join('/');
-  const renew = (g) => ({
-    ...g,
-    wires: g.wires.map((w) => ({ ...w, from: renewPath(w.from) })), // A wire can start at one source of a merge node.
-    nodes: g.nodes.map((n) => ({
-      ...n,
-      key: changed.get(n.key) || n.key,
-      ...(n.sources ? { sources: n.sources.map((key) => changed.get(key) || key) } : {}),
-      inside: n.inside && renew(n.inside),
-    })),
-  });
-  return renew(graph);
 }

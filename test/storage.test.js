@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph } from '../src/lib/graph.js';
 import { sampleGraphs } from '../src/lib/sample.js';
-import { fingerprint, load } from '../src/lib/storage.js';
+import { fingerprint, isSameWork, load } from '../src/lib/storage.js';
 
 const withSaved = (doc, where = 'solmu:v2', had = null) => {
   globalThis.localStorage = { getItem: (key) => (doc && key === where ? JSON.stringify(doc) : key === 'solmu:examples' ? had : null) };
@@ -43,4 +43,30 @@ test('the example of every node is added once', () => {
   const alone = withSaved({ graphs: [mine], current: mine.id });
   const source = alone.graphs[1].nodes.find((n) => n.kind === 'merge').sources[0];
   assert.equal(source, alone.graphs[0].nodes[0].key);
+});
+
+test('one request that cannot be read leaves the others alone, and a copy is kept', () => {
+  const mine = emptyGraph('Mine');
+  const saved = {};
+  const text = JSON.stringify({ graphs: [mine, { nodes: [null], wires: [] }], current: mine.id });
+  globalThis.localStorage = { getItem: (key) => (key === 'solmu:v2' ? text : null), setItem: (key, value) => { saved[key] = value; } };
+  const doc = load();
+  assert.ok(doc.graphs.some((g) => g.id === mine.id));
+  assert.equal(doc.unreadable, 1);
+  assert.equal(saved['solmu:backup'], text);
+  assert.equal(withSaved({ graphs: [mine], current: mine.id }).unreadable, 0);
+});
+
+test('every kind of change to an example counts as a change', () => {
+  const example = sampleGraphs()[2];
+  const changed = (kind, patch) => ({ ...example, nodes: example.nodes.map((n) => (n.kind === kind ? { ...n, ...patch } : n)) });
+  for (const other of [changed('notify', { people: [] }), changed('notify', { when: ['done'] }), changed('chart', { view: 'bar' }), changed('merge', { sources: [] })]) {
+    assert.notEqual(fingerprint(other), fingerprint(example));
+  }
+});
+
+test('the same work is recognised after saving and loading', () => {
+  const graphs = sampleGraphs();
+  assert.ok(isSameWork(graphs, JSON.parse(JSON.stringify(graphs))));
+  assert.ok(!isSameWork(graphs, graphs.slice(1)));
 });

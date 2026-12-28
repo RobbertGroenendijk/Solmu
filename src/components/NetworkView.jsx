@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GRID, find, locate, statusOf, toGrid, wireProblem } from '../lib/graph.js';
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { find, locate, statusOf, wireProblem } from '../lib/graph.js';
+import { GRID, toGrid } from '../lib/layout.js';
 import { HEAD, buildScene, wirePath } from '../lib/scene.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
@@ -18,6 +19,34 @@ function curve(a, b) {
   const bend = Math.max(36, Math.min(160, Math.abs(b.x - a.x) * 0.5));
   return `M${a.x} ${a.y}C${a.x + bend} ${a.y} ${b.x - bend} ${b.y} ${b.x} ${b.y}`;
 }
+
+const isSameSize = (a, b) => {
+  if (!a || a.w !== b.w || a.h !== b.h || a.more !== b.more) return false;
+  const ports = Object.keys(b.ports);
+  return ports.length === Object.keys(a.ports).length && ports.every((id) => a.ports[id]?.x === b.ports[id].x && a.ports[id].y === b.ports[id].y);
+};
+
+/** All wires. They only change with the scene and the selection, not while the canvas moves. */
+const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames }) {
+  const isNear = (key) => chosenKey && (key === chosenKey || key.startsWith(`${chosenKey}/`) || (chosenKey.startsWith(`${key}/`) && !frames.has(key)));
+  return (
+    <svg className="wires" aria-hidden="true">
+      {scene.loose.map((line) => <path key={line.id} className="wire-loose" d={between(line)?.d} />)}
+      {scene.wires.map((line) => {
+        const d = between(line)?.d;
+        if (!d) return null;
+        const met = { done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || '';
+        const near = isNear(line.from.key) || isNear(line.to.key) ? ' is-near' : '';
+        return (
+          <g key={line.id} className={`wire${met}${near}${chosen === line ? ' is-selected' : ''}`} data-wire={line.id}>
+            <path className="wire-hit" d={d} />
+            <path className="wire-line" d={d} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+});
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
 export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
@@ -43,7 +72,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   now.current = { view, sizes, scene, wire };
 
   const onMeasure = useCallback((id, size) => {
-    setSizes((all) => (JSON.stringify(all[id]) === JSON.stringify(size) ? all : { ...all, [id]: size }));
+    setSizes((all) => (isSameSize(all[id], size) ? all : { ...all, [id]: size }));
   }, []);
 
   const local = (e) => {
@@ -158,9 +187,9 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
 
   const cards = useMemo(() => new Map(scene.cards.map((c) => [c.key, c])), [scene]);
   const frames = useMemo(() => new Map(scene.frames.map((f) => [f.key, f])), [scene]);
-  const place = (c) => (moving?.key === c.key ? moving : c);
+  const place = useCallback((c) => (moving?.key === c.key ? moving : c), [moving]);
   /** Where a port is. Work that is folded away or inside a closed card shares the port of what holds it. */
-  const portAt = (key, side) => {
+  const portAt = useCallback((key, side) => {
     const f = frames.get(key);
     if (f) return { x: side === 'in' ? f.x : f.x + f.w, y: f.y + HEAD / 2 };
     const ids = key.split('/');
@@ -173,7 +202,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
       || size.ports[`${card.key}|${side}`];
     const { x, y } = place(card);
     return port && { x: x + port.x, y: y + port.y };
-  };
+  }, [cards, frames, sizes, place]);
 
   /** The task under the pointer. The frames a wire starts in are the background there. */
   const overAt = (e, w) => {
@@ -326,12 +355,11 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const end = landing || wire?.at;
   const refused = wire?.target
     && wireProblem(graph, ...(wire.side === 'out' ? [wire.key, wire.target] : [wire.target, wire.key]));
-  const between = (line) => {
+  const between = useCallback((line) => {
     const a = portAt(line.from.key, line.from.side);
     const b = portAt(line.to.key, line.to.side);
     return a && b && { a, b, d: curve(a, b) };
-  };
-  const isNear = (key) => chosenKey && (key === chosenKey || key.startsWith(`${chosenKey}/`) || (chosenKey.startsWith(`${key}/`) && !frames.has(key)));
+  }, [portAt]);
   const chosen = selected?.type === 'wire' && scene.wires.find((w) => w.id === selected.id);
   const middle = chosen && between(chosen);
 
@@ -343,20 +371,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {scene.frames.map((f) => <FrameBack key={f.key} item={f} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
-        <svg className="wires" aria-hidden="true">
-          {scene.loose.map((line) => <path key={line.id} className="wire-loose" d={between(line)?.d} />)}
-          {scene.wires.map((line) => {
-            const d = between(line)?.d;
-            if (!d) return null;
-            const state = `${{ done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || ''}${isNear(line.from.key) || isNear(line.to.key) ? ' is-near' : ''}${chosen === line ? ' is-selected' : ''}`;
-            return (
-              <g key={line.id} className={`wire${state}`} data-wire={line.id}>
-                <path className="wire-hit" d={d} />
-                <path className="wire-line" d={d} />
-              </g>
-            );
-          })}
-        </svg>
+        <Wires scene={scene} between={between} chosen={chosen} chosenKey={chosenKey} frames={frames} />
         {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
         {scene.cards.map((c) => (
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
@@ -378,12 +393,12 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
           </div>
         )}
       </div>
-      {flagMenu && (
+      {flagMenu && find(graph, flagMenu.key) && (
         <PopMenu x={flagMenu.x} y={flagMenu.y} label="Mark task as" className="flag-menu" onClose={() => setFlagMenu(null)}>
           <FlagChoices role="menuitemradio" {...locate(graph, flagMenu.key)} onPick={(flag) => { onFlag(flagMenu.key, flag); setFlagMenu(null); }} />
         </PopMenu>
       )}
-      {departmentMenu && (
+      {departmentMenu && find(graph, departmentMenu.key) && (
         <DepartmentMenu x={departmentMenu.x} y={departmentMenu.y} {...locate(graph, departmentMenu.key)} onClose={() => setDepartmentMenu(null)}
           onPick={(department) => { onDepartment(departmentMenu.key, department); setDepartmentMenu(null); }} />
       )}

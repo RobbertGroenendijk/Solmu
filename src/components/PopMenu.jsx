@@ -9,6 +9,7 @@ export default function PopMenu({ x, y, label, className, onClose, children }) {
     return () => opener?.focus?.({ preventScroll: true });
   }, []);
   const onKeyDown = (e) => {
+    e.stopPropagation(); // An open menu has the keyboard, so Delete does not remove the task behind it.
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const all = [...ref.current.querySelectorAll('button:not(:disabled)')];
@@ -16,7 +17,6 @@ export default function PopMenu({ x, y, label, className, onClose, children }) {
       all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
-      e.stopPropagation();
       onClose();
     }
   };

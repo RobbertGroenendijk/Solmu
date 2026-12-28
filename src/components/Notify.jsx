@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { TRIGGERS } from '../config.js';
-import { newId, placeOf, titleOf } from '../lib/graph.js';
+import { newId, placeOf, trailOf } from '../lib/graph.js';
 import { mailLink, noticeOf, noticeText, toggleTrigger, triggerNames } from '../lib/notices.js';
 import { readEmail, readProfile, recipientName } from '../lib/people.js';
 import { Check, Icon } from './Icons.jsx';
@@ -111,8 +111,6 @@ export function NotifyFields({ graph, id, node, contacts, update, onSend, childr
   );
 }
 
-const trail = (graph) => (graph.context ? `${trail(graph.context.outer)} / ` : '') + titleOf(graph);
-
 function Notice({ graph, id, node, onSent, onMessage }) {
   const notice = noticeText(graph, id);
   const [text, setText] = useState(notice.text);
@@ -124,7 +122,7 @@ function Notice({ graph, id, node, onSent, onMessage }) {
   const byMail = node.people.filter((p) => p.email);
   return (
     <section className="notice">
-      <h3>{node.name || 'Notify'}<small>{trail(graph)}</small></h3>
+      <h3>{node.name || 'Notify'}<small>{trailOf(graph).join(' / ')}</small></h3>
       <textarea ref={field} rows={6} value={text} aria-label="Message" onChange={(e) => setText(e.target.value)} />
       {node.people.length === 0 && <p className="hint">Nobody is on this node yet. Add people in Parameters, or copy the message.</p>}
       <ul className="recipients">

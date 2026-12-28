@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { flagName } from '../config.js';
-import { flagOf, mergedOf, titleOf } from '../lib/graph.js';
+import { flagOf, mergedOf, rootOf, titleOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
 import Port from './Port.jsx';
 
 const SHOWN = 6;
-const requestOf = (s) => titleOf(s.graph.context?.root || s.graph);
+const requestOf = (s) => titleOf(rootOf(s.graph));
 
 /** Where the tasks of a merge node are, in a few words. */
 export function originOf(graph, id) {
@@ -29,7 +29,7 @@ export function MergedList({ graph, id, cardKey, onGo, onRemove }) {
     <ul className="merged">
       {shown.map((s) => {
         const flag = s.missing ? 'todo' : flagOf(s.graph, s.id);
-        const place = s.whole ? 'Whole request' : [requestOf, () => s.trail.slice(1).join(' / ')].map((f) => !s.missing && f(s)).filter(Boolean).join(' / ');
+        const place = s.whole ? 'Whole request' : s.trail.join(' / ');
         return (
           <li key={s.key}>
             <button className="merged-source" disabled={s.missing} title={s.missing ? undefined : `${s.name}: ${flagName(flag).toLowerCase()}. Go there.`} onClick={() => onGo(s)}>

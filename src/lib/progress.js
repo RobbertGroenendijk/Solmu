@@ -1,6 +1,6 @@
 // What a visualiser shows: how the work before it stands.
 import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
-import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, networkOf, mergedOf, nodeOf, pathOf, placeOf, sourcesOf } from './graph.js';
+import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, networkOf, nodeOf, once, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
@@ -33,7 +33,7 @@ export function scopeOf(node) {
  * It looks back along the wires as far as they go, only at what is wired in, or at what the node itself stands for:
  * its sub-tasks, the source of a merge node, or for the request and done nodes all work in their network.
  */
-export function tasksAt(graph, id) {
+export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
   const node = nodeOf(graph, id);
   const scope = scopeOf(node);
   const all = scope === 'before';
@@ -64,7 +64,7 @@ export function tasksAt(graph, id) {
   if (scope !== 'inside') back(graph, id);
   else (isEnd(node) ? leavesIn(graph) : leavesOf(graph, id)).forEach(add);
   return [...found.values()].map((leaf) => ({ ...leaf, name: nodeOf(leaf.graph, leaf.id).name || 'Untitled task', flag: flagOf(leaf.graph, leaf.id) }));
-}
+});
 
 // Done fills up from the left, and what was cut is at the end.
 export const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));

@@ -41,8 +41,6 @@ function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
   );
 }
 
-const trailText = (graph) => (graph.context ? `${trailText(graph.context.outer)} / ` : '') + g.titleOf(graph);
-
 /** The key of a task, to find it with in a merge node. */
 function KeyField({ value, onMessage }) {
   const copy = async () => {
@@ -63,7 +61,7 @@ function MergedInto({ graph, id, onGo }) {
     <div className="field">
       <span>Merged into</span>
       <ul className="ready">
-        {merges.map((m) => <li key={g.placeOf(m.graph, m.id)}><button onClick={() => onGo(m)}>{trailText(m.graph)}</button></li>)}
+        {merges.map((m) => <li key={g.placeOf(m.graph, m.id)}><button onClick={() => onGo(m)}>{g.trailOf(m.graph).join(' / ')}</button></li>)}
       </ul>
     </div>
   );
@@ -224,9 +222,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
         </label>
       )}
       {kind !== 'done' && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
-      <label className="field"><span>Description</span>
-        <textarea rows={3} value={task.description} onChange={(e) => set({ description: e.target.value }, 'description')} />
-      </label>
+      <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && (
         <div className="field"><span>Jira issue</span>
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />

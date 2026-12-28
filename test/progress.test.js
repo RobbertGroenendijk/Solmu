@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
+import * as read from '../src/lib/read.js';
+import * as layout from '../src/lib/layout.js';
 import { noticeOf, settle } from '../src/lib/notices.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { progressOf, tasksAt } from '../src/lib/progress.js';
@@ -28,8 +30,8 @@ test('counts everything before it, or only what is wired in', () => {
 
 test('counts the source of a merge node', () => {
   const [top] = g.linkGraphs([
-    g.readGraph({ ...raw([{ id: 'm', kind: 'merge', source: keyFor('B') }, c()], [['m', 'c']]), id: 'A' }),
-    g.readGraph({ ...raw([t('s', [t('x'), t('y')]), t('z')]), id: 'B' }),
+    read.readGraph({ ...raw([{ id: 'm', kind: 'merge', source: keyFor('B') }, c()], [['m', 'c']]), id: 'A' }),
+    read.readGraph({ ...raw([t('s', [t('x'), t('y')]), t('z')]), id: 'B' }),
   ]);
   assert.deepEqual(names(top), ['x', 'y', 'z']);
 });
@@ -67,11 +69,11 @@ test('it goes into a wire and comes out again', () => {
   const wires = (x) => x.wires.map((w) => `${w.from}>${w.to}`);
   assert.deepEqual(wires(put), ['a>c', 'c>b']);
   assert.deepEqual(wires(g.removeTask(put, 'c')), ['a>b']);
-  const x = Object.fromEntries(g.arrange(put).nodes.map((n) => [n.id, n.x]));
+  const x = Object.fromEntries(layout.arrange(put).nodes.map((n) => [n.id, n.x]));
   assert.ok(x.a < x.c && x.c < x.b && x.b < x.done);
   const loose = buildScene(graph([t('a'), c()], [['a', 'c']])).loose.map((l) => `${l.from.key}>${l.to.key}`);
   assert.deepEqual(loose, ['request>a', 'c>done']);
-  const again = g.readGraph(JSON.parse(JSON.stringify(put)));
+  const again = read.readGraph(JSON.parse(JSON.stringify(put)));
   assert.deepEqual([g.nodeOf(again, 'c').view, g.nodeOf(again, 'c').scope, wires(again).length], ['ring', 'before', 2]);
 });
 
@@ -108,7 +110,7 @@ test('any node can show progress on its card', () => {
   assert.deepEqual(names(top, 'done'), ['b', 'p', 'x', 'y', 'z']);
   assert.deepEqual(names(top, 'request'), names(top, 'done'));
   assert.deepEqual(names(levelOf(top, 'a/x'), 'done'), ['x', 'y']);
-  const again = g.readGraph(JSON.parse(JSON.stringify(top)));
+  const again = read.readGraph(JSON.parse(JSON.stringify(top)));
   assert.deepEqual(g.nodeOf(again, 'e').chart, { view: 'bar', scope: 'before' });
   assert.deepEqual(g.nodeOf(again, 'n').chart, { view: 'ring', scope: 'wired' });
   assert.equal('chart' in g.nodeOf(again, 'p'), false);

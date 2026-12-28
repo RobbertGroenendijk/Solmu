@@ -1,5 +1,6 @@
 // Works out what is on the canvas and where, for one open graph.
-import { GRID, arrange, hasSubTasks, isEnd, networkOf, pathOf, splitKey } from './graph.js';
+import { hasSubTasks, isEnd, networkOf, pathOf, splitKey } from './graph.js';
+import { GRID, arrange } from './layout.js';
 
 // A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
 export const HEAD = 52; // As high as a head with one label.
@@ -39,9 +40,11 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
       } else size[n.id] = { ...CARD, ...sizes[keyOf(n.id)] };
     }
 
+    const byId = new Map(g.nodes.map((n) => [n.id, n]));
     const shown = new Set(nodes.map((n) => n.id));
     const between = g.wires.filter((w) => [w.from, w.to].every((k) => shown.has(splitKey(k).card)));
     const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, snap).nodes : nodes;
+    const spots = new Map(placed.map((n) => [n.id, n]));
     const left = nested ? Math.min(...placed.map((n) => n.x)) : 0;
     const top = nested ? Math.min(...placed.map((n) => n.y)) : 0;
 
@@ -54,7 +57,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
       scene.loose.push(...other.loose);
     };
     for (const n of nodes) {
-      const at = placed.find((p) => p.id === n.id);
+      const at = spots.get(n.id);
       const item = { key: keyOf(n.id), node: n, graph: g, x: at.x - left, y: at.y - top };
       if (inside.has(n.id)) {
         scene.frames.push({ ...item, ...size[n.id], depth });
@@ -72,7 +75,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
     const line = (id, from, to) => ({ id: prefix + id, graph: g, from: end(from, 'out'), to: end(to, 'in') });
     scene.wires.push(...g.wires.map((wire) => ({ ...line(wire.id, wire.from, wire.to), wire })));
     // Tasks nobody wired up still start after the request and lead to the end.
-    const work = g.wires.filter((w) => g.nodes.find((n) => n.id === splitKey(w.to).card).kind !== 'notify');
+    const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');
     const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));
     const [starts, ends] = [linked('to'), linked('from')];
     for (const { id, kind } of g.nodes.filter((n) => isWork(n) || n.kind === 'chart')) {

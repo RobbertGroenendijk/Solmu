@@ -1,0 +1,225 @@
+# Developer guide
+
+- [Overview](#overview)
+- [Files](#files)
+- [Data format](#data-format)
+- [How the rules work](#how-the-rules-work)
+- [From an edit to the screen](#from-an-edit-to-the-screen)
+- [Storage](#storage)
+- [Changing things](#changing-things)
+- [Speed](#speed)
+- [Tests](#tests)
+
+## Overview
+
+Solmu is a React app without a server. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
+
+```mermaid
+flowchart LR
+  storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>requests, undo]
+  document --> app[App.jsx<br/>selection, actions]
+  app --> scene[scene.js<br/>what goes where]
+  scene --> view[NetworkView.jsx<br/>canvas]
+  app --> parameters[Parameters.jsx<br/>side panel]
+  rules[graph.js<br/>rules] --> app
+  rules --> scene
+```
+
+Two ideas explain most of the code:
+
+1. **Everything is a task, and a task can hold a graph of sub-tasks.** The same functions work at every level.
+2. **Graphs are never changed in place.** Every edit returns a new graph. That makes undo simple, and lets answers about a graph be remembered.
+
+## Files
+
+| File | What is in it |
+| --- | --- |
+| `build.mjs` | The build and the development server |
+| `src/config.js` | App name, departments, statuses, triggers and charts |
+| `src/App.jsx` | Selection, shortcuts, and every action on the open request |
+| `src/styles.css` | All styles |
+
+In `src/lib/`, without React unless noted:
+
+| File | What is in it |
+| --- | --- |
+| `graph.js` | The rules: statuses, dependencies, loops, merge nodes, and edits |
+| `layout.js` | The grid and auto layout |
+| `read.js` | Reading and cleaning saved requests and files, also from older versions |
+| `scene.js` | Which cards, frames and wires are on the canvas, and where |
+| `progress.js` | What a visualiser counts |
+| `notices.js` | Notify nodes: what is news, and the message |
+| `notify.js` | Who is directly downstream, and the message for them |
+| `people.js` | Owners, recipients and Slack links |
+| `jira.js` | Reading Jira links |
+| `keys.js` | Making and reading the keys of tasks |
+| `sample.js` | The example requests |
+| `settings.js` | Preferences and their options |
+| `storage.js` | Loading and saving |
+| `useDocument.js` | React hook with all requests and the undo history |
+
+In `src/components/`, the main ones:
+
+| File | What is in it |
+| --- | --- |
+| `NetworkView.jsx` | The canvas: moving, zooming, dragging and wiring |
+| `TaskCard.jsx` | Cards, their sub-tasks, and frames |
+| `Parameters.jsx` | The side panel |
+| `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
+| `Visualiser.jsx` | The charts |
+| `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
+| `PopMenu.jsx` | The menu that the other pop-up menus use |
+| `ErrorScreen.jsx` | What is shown when something breaks |
+
+## Data format
+
+An exported file holds one request, which is a graph:
+
+```js
+graph = {
+  id,
+  auto,    // Whether auto layout is on
+  align,   // 'top', 'center', 'bottom', or null for the same as the graph it is in
+  nodes: [node],
+  wires: [{ id, from, to }],
+}
+
+node = {
+  id,          // Unique in its graph
+  key,         // Six characters, unique everywhere, never changes. Tasks and requests only
+  kind,        // See below
+  name, description, department, owner, jira,
+  status,      // 'todo', 'ready', 'progress', 'blocked', 'done' or 'cut'
+  x, y,
+  inside,      // A graph with sub-tasks, or null
+  chart,       // Optional { view, scope }, to show a visualiser on the card
+}
+```
+
+| Kind | Extra fields | Notes |
+| --- | --- | --- |
+| `work` | | A task |
+| `request`, `done` | | Every graph has exactly one of each |
+| `merge` | `sources: [key]` | Has no status of its own |
+| `chart` | `view`, `scope` | Passes dependencies on |
+| `notify` | `when`, `people` | Nothing comes after it |
+
+**Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node. A wire between two sub-tasks of the same task is stored in that task's own graph.
+
+A wire into a notify node also has `seen`: the status that people were last told about.
+
+The status `ready` is shown as *Awaiting*. The id stayed the same so that older saves keep working.
+
+## How the rules work
+
+**Saved status and shown flag.** `status` is what someone set. `flagOf()` is what is shown: a task that is to do shows as awaiting when everything before it is done. A task with sub-tasks gets its status from them, in `statusOf()`.
+
+**Networks inside tasks.** `networkOf(graph, id)` gives the graph inside a task, with a `context` that says where it is: the graph around it, the path to it, and what it has to wait for. Use it instead of `node.inside`, which knows nothing of its surroundings.
+
+**Several requests.** `linkGraphs(graphs)` gives every request a `world`, so merge nodes can find tasks in the others. `unlink()` takes it off again before saving.
+
+**Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
+
+**Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other requests.
+
+## From an edit to the screen
+
+1. A component calls an action in `App.jsx`, such as `setFlag`.
+2. The action calls a function from `graph.js` that returns a new graph. `editInside()` does this for a graph deeper inside.
+3. `useDocument.change()` stores it, adds the old one to the undo history, and runs `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
+4. `buildScene()` works out the cards, frames and wires, and `NetworkView` draws them.
+5. The document is saved 200 ms later, or right away when the page closes.
+
+Cards measure themselves after they are drawn. Their sizes go back into `buildScene()`, because auto layout needs the heights.
+
+## Storage
+
+Everything is in the browser's `localStorage`:
+
+| Name | What is in it |
+| --- | --- |
+| `solmu:v2` | All requests, and which one is open |
+| `solmu:v1` | The save from before everything was a task. It is only read |
+| `solmu:backup` | The last save that could not be read completely |
+| `solmu:examples` | That the example of every node was added |
+| `solmu:snap`, `solmu:sub-tasks`, `solmu:align`, `solmu:all-networks` | Settings |
+
+A tab saves only when it has a change of its own, and takes over what other tabs save. If two tabs change something within the same 200 ms, the last one to save wins.
+
+### Connecting a backend
+
+`load()`, `save()` and `onOtherTab()` in `storage.js` are the only places that touch the saved requests. To share requests between people, replace those. Three things to plan for:
+
+- `load()` answers right away now, and a server does not. `useDocument` needs a state for loading.
+- All requests are saved as one document. With several people, save per request or per change, or they overwrite each other's work.
+- Sending Slack messages and email needs a secret, so it belongs on the server and never in this code. `noticeText()` and `messageFor()` already make the messages.
+
+## Changing things
+
+### Departments
+
+Add, rename or recolour them in `DEPARTMENTS` in `src/config.js`. Keep the ids, because saved tasks refer to them.
+
+### A chart
+
+1. Add it to `CHARTS` in `src/config.js`.
+2. Draw it in `src/components/Visualiser.jsx`. The numbers come from `progressOf()`.
+
+### A trigger for notify nodes
+
+Triggers with the id of a status work by adding them to `TRIGGERS` in `src/config.js`. Anything else also needs a rule in `isNews()` in `src/lib/notices.js`.
+
+### A setting
+
+Add it to `SETTINGS` in `src/lib/settings.js`. The settings page shows it by itself. Read it in `App.jsx` with `settings['your-id']`.
+
+### A kind of node
+
+1. Add it to `KINDS` in `src/lib/read.js`, and read its fields there.
+2. Decide in `src/lib/graph.js` what it means for the work around it: whether wires can go in and out (`endsProblem`), and whether dependencies pass through it (`sourcesOf`).
+3. Add it to `src/components/AddMenu.jsx`, and make it in `addNode` in `App.jsx`.
+4. Give it a card in `TaskCard.jsx` and fields in `Parameters.jsx`.
+5. Add it to the example in `sample.js`, and to the user guide.
+
+### Changing the data format
+
+Everyone's work is in their own browser, so a new version has to read every older one.
+
+- `readGraph()` in `read.js` is where all saved data and files come in. Give new fields a default there, and convert old ones.
+- Don't trust anything it gets. A file can come from anywhere.
+- Add a test with the old form.
+
+### Changing the examples
+
+People may have changed the examples they got. An example is only replaced when it is untouched, which `fingerprint()` in `storage.js` checks. To replace one, give the new one a new id, and add the old id and its fingerprint to `REPLACED`.
+
+## Speed
+
+Measured with 8 requests of 360 tasks each, which is far more than most projects have:
+
+| | Time |
+| --- | --- |
+| Reading all saved requests | 110 ms |
+| Working everything out after an edit | 20 to 35 ms |
+| Moving or zooming the canvas, 60 cards | 12 to 16 ms per step |
+
+What keeps it fast:
+
+- `once()` for anything asked about the same graph more than once.
+- `Wires`, cards and frames are drawn again only when they change, not while the canvas moves.
+- Moving the canvas only sets CSS variables, and those are not inherited, so cards keep their styles.
+- `readGraph()` checks a request for loops once, and only goes wire by wire if there is something wrong.
+
+## Tests
+
+`npm test` runs the tests in `test/` with Node's own test runner. They cover `src/lib/`; there are no automatic tests for the components.
+
+`test/helpers.js` makes small graphs:
+
+```js
+import { flags, graph, mark, t } from './helpers.js';
+
+const top = graph([t('a'), t('b', [t('x'), t('y')])], [['a', 'b/x']]);
+flags(top, 'a', 'b/x');                    // 'ready todo'
+flags(mark(top, 'a', 'done'), 'b/x');      // 'ready'
+```

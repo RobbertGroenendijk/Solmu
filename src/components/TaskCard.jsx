@@ -127,21 +127,21 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
 const cutClass = (graph, node) => (flagOf(graph, node.id) === 'cut' ? ' is-cut' : '');
 
 /** The network of a task shown in place. The back lies under the wires, the head on top of them. */
-export function FrameBack({ item, selected, onAddSubTask }) {
+export const FrameBack = memo(function FrameBack({ item, selected, onAddSubTask }) {
   return (
     <div className={`frame${selected ? ' is-selected' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
       <button className="add-task" onClick={() => onAddSubTask(item.key)}>Add sub-task</button>
     </div>
   );
-}
-export function FrameHead({ item, ...actions }) {
+});
+export const FrameHead = memo(function FrameHead({ item, ...actions }) {
   return (
     <article className={`node node-work frame-head${cutClass(item.graph, item.node)}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
       style={{ left: item.x, top: item.y, width: item.w }}>
       <Head graph={item.graph} node={item.node} id={item.key} isFrame {...actions} />
     </article>
   );
-}
+});
 
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
 function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {

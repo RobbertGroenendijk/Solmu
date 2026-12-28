@@ -1,6 +1,7 @@
 // Where the work is kept. For now that is this browser only.
 // To share requests between people, replace load() and save() with calls to a backend.
-import { newId, readGraph } from './graph.js';
+import { newId } from './graph.js';
+import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
 
 const KEY = 'solmu:v2';
@@ -10,7 +11,7 @@ const OLD_KEY = 'solmu:v1';
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
   const said = (g) => [
-    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...(n.chart ? [n.chart] : [])]),
+    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...[n.chart, n.when, n.people, n.view, n.scope].filter(Boolean)]),
     g.wires.map((w) => [w.from, w.to]),
   ];
   let code = 0;
@@ -30,7 +31,7 @@ const OLD_EXAMPLES = {
 // These were improved later. The new one takes the place of the earlier one, if you did not change that.
 const REPLACED = [
   { id: 'example-1-attack', print: -1427399672, by: 'example-2-attack' },
-  { id: 'example-1-nodes', print: 23999487, by: NODES_ID },
+  { id: 'example-1-nodes', print: 1205396826, by: NODES_ID },
 ];
 const replaceExamples = (doc) => REPLACED.reduce(({ graphs, current }, { id, print, by }) => {
   const old = graphs.find((g) => g.id === id && fingerprint(g) === print);
@@ -62,16 +63,37 @@ function addNodesExample({ graphs, current }) {
   return { graphs: [...graphs, { ...example, nodes }], current };
 }
 
+// A save that could not be read completely is kept here, because the next save replaces it.
+const BACKUP_KEY = 'solmu:backup';
+
+function keepCopy(text) {
+  try { localStorage.setItem(BACKUP_KEY, text); } catch { /* No room for it. */ }
+}
+
+/** Reads every request that can be read, and counts the others. */
+function readAll(list) {
+  const graphs = list.flatMap((raw) => {
+    try { return [readGraph(raw)]; } catch { return []; }
+  });
+  return { graphs, unreadable: list.length - graphs.length };
+}
+
+/** The saved work: { graphs, current, path, unreadable }, or the examples when there is none. */
 export function load() {
+  let text = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY));
-    const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: raw.graphs.map((g) => readGraph(g)), current: raw.current })));
+    text = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY);
+    const raw = JSON.parse(text);
+    const read = readAll(raw.graphs);
+    if (read.unreadable) keepCopy(text);
+    const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: read.graphs, current: raw.current })));
     const found = graphs.some((g) => g.id === current);
     const path = found && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
-    if (graphs.length) return { graphs, current: found ? current : graphs[0].id, path };
+    if (graphs.length) return { graphs, current: found ? current : graphs[0].id, path, unreadable: read.unreadable };
   } catch { /* Nothing saved yet, or storage is unavailable. */ }
+  if (text) keepCopy(text);
   const graphs = sampleGraphs();
-  return { graphs, current: graphs[0].id, path: [] };
+  return { graphs, current: graphs[0].id, path: [], unreadable: text ? 1 : 0 };
 }
 
 /** Returns false when the browser refused to store the data. */
@@ -83,4 +105,19 @@ export function save(doc) {
   } catch {
     return false;
   }
+}
+
+/** Calls back when another tab saved its work. Returns a function that stops listening. */
+export function onOtherTab(callback) {
+  const listen = (e) => { if (e.key === KEY && e.newValue) callback(); };
+  window.addEventListener('storage', listen);
+  return () => window.removeEventListener('storage', listen);
+}
+
+/** Whether two lists of requests say the same, however they were made. */
+export const isSameWork = (a, b) => JSON.stringify(a.map((g) => readGraph(g))) === JSON.stringify(b.map((g) => readGraph(g)));
+
+/** The saved work as it is stored, for a copy. */
+export function savedText() {
+  try { return localStorage.getItem(KEY); } catch { return null; }
 }

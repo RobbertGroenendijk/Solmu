@@ -1,4 +1,5 @@
-import { arrange, readGraph } from './graph.js';
+import { arrange } from './layout.js';
+import { readGraph } from './read.js';
 import { keyFor } from './keys.js';
 
 const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });

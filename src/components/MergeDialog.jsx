@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
-import { flagOf, titleOf } from '../lib/graph.js';
+import { flagOf, rootOf, titleOf } from '../lib/graph.js';
 import { Check, FlagMark, Icon } from './Icons.jsx';
 
 const SHOWN = 60; // Enough to scroll through. Typing finds the rest.
@@ -27,7 +27,7 @@ export default function MergeDialog({ sources, current = [], onPick, onClose }) 
   });
   const groups = new Map();
   for (const s of found.slice(0, SHOWN)) {
-    const top = s.graph.context?.root || s.graph;
+    const top = rootOf(s.graph);
     groups.set(top, [...(groups.get(top) || []), s]);
   }
 

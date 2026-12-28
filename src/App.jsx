@@ -11,8 +11,10 @@ import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import * as g from './lib/graph.js';
+import { alignOf, snapAll, toGrid } from './lib/layout.js';
 import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
 import { contactsIn, peopleIn } from './lib/people.js';
+import { readGraph, withOwnKeys } from './lib/read.js';
 import { hasNested } from './lib/scene.js';
 import { loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
@@ -25,7 +27,7 @@ const focusSoon = (id) => setTimeout(() => {
 }, 30);
 
 export default function App() {
-  const { doc, graphs, path, change, editAt, undo, redo, open, visit, dive, canUndo, canRedo, saved } = useDocument();
+  const { doc, graphs, path, change, editAt, undo, redo, open, visit, dive, canUndo, canRedo, saved, unreadable } = useDocument();
   const root = graphs[0]; // The request
   const graph = graphs.at(-1); // The open graph: the request itself, or the sub-tasks of a task
   const editGraph = (fn, group) => editAt(path, fn, group);
@@ -43,10 +45,12 @@ export default function App() {
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [sending, setSending] = useState(null); // 'all', or the place of one notify node
   const waiting = useMemo(() => waitingNotices(doc.graphs), [doc.graphs]);
+  const people = useMemo(() => peopleIn(doc.graphs), [doc.graphs]);
+  const contacts = useMemo(() => contactsIn(doc.graphs), [doc.graphs]);
   const updates = waiting.reduce((sum, n) => sum + noticeOf(n.graph, n.id).changes.length, 0);
   const notices = sending ? waiting.filter((n) => sending === 'all' || sending === g.placeOf(n.graph, n.id)) : [];
   useEffect(() => { if (sending && !notices.length) setSending(null); }, [sending, notices.length]);
-  const [message, setMessage] = useState(null); // { text, undo }
+  const [message, setMessage] = useState(() => (unreadable ? { text: 'Part of your saved work could not be read. A copy is kept in this browser.' } : null)); // { text, undo }
   const network = useRef(null);
   const file = useRef(null);
 
@@ -72,12 +76,12 @@ export default function App() {
   /** Opens the sub-tasks of the task at a key in the open graph. */
   const enter = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
-    if (g.nodeOf(place.graph, place.id).kind !== 'work' && g.nodeOf(place.graph, place.id).kind !== 'merge') return;
-    if (g.nodeOf(place.graph, place.id).kind === 'merge') {
+    const { kind } = g.nodeOf(place.graph, place.id);
+    if (kind === 'merge') {
       const source = g.sourceOf(place.graph, place.id);
       if (source) goTo.current(source);
-      return;
     }
+    if (kind !== 'work') return;
     dive((p) => [...p, ...key.split('/')]);
     setSelected(null);
   }, [dive]);
@@ -91,7 +95,9 @@ export default function App() {
   const openTask = (at, id) => {
     const inside = path.every((x, i) => x === at[i]);
     const ids = [...at.slice(path.length), id];
-    if (inside && (expanded || ids.length <= 2)) {
+    // A card lists its sub-tasks, but no other nodes that are inside.
+    const isListed = ids.length === 1 || (ids.length === 2 && g.find(graph, ids.join('/'))?.kind === 'work');
+    if (inside && (expanded || isListed)) {
       setSelected({ type: 'node', key: ids.join('/') });
       network.current.frame([ids.join('/')]);
     } else {
@@ -103,7 +109,7 @@ export default function App() {
   /** Goes to a task in any request. */
   const goTo = useRef(null);
   goTo.current = ({ graph: there, id }) => {
-    const top = there.context?.root || there;
+    const top = g.rootOf(there);
     if (top.id === root.id) { openTask(g.pathOf(there), id); return; }
     visit(top.id, g.pathOf(there));
     setSelected({ type: 'node', key: id });
@@ -129,7 +135,7 @@ export default function App() {
   };
 
   const placeNew = (made, at, wire) => {
-    const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round);
+    const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? toGrid : Math.round);
     const task = { ...made, x: x0, y: y0 };
     // Pulled from a task in a frame, the new one goes in the same frame.
     const from = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
@@ -170,7 +176,7 @@ export default function App() {
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { view }));
   };
   const insertChart = (inside, wireId, at) => {
-    const chart = { ...g.makeChart(), x: snap ? g.toGrid(at.x) : Math.round(at.x), y: snap ? g.toGrid(at.y) : Math.round(at.y) };
+    const chart = { ...g.makeChart(), x: snap ? toGrid(at.x) : Math.round(at.x), y: snap ? toGrid(at.y) : Math.round(at.y) };
     editAt([...path, ...inside], (x) => g.insertOnWire(x, wireId, chart));
     setSelected({ type: 'node', key: [...inside, chart.id].join('/') });
   };
@@ -229,7 +235,7 @@ export default function App() {
 
   const deleteRequest = () => {
     const title = g.titleOf(root);
-    const lost = lostMerges(g.mergesOf(root, root.nodes.find((n) => n.kind === 'request').id).filter((m) => (m.graph.context?.root || m.graph).id !== root.id), root, '');
+    const lost = lostMerges(g.mergesOf(root, root.nodes.find((n) => n.kind === 'request').id).filter((m) => g.rootOf(m.graph).id !== root.id), root, '');
     change((d) => {
       const rest = d.graphs.filter((x) => x.id !== d.current);
       const graphs = rest.length ? rest : [g.emptyGraph()];
@@ -245,7 +251,7 @@ export default function App() {
     setSetting('all-networks', expanded ? 'off' : 'on');
   };
   const setAlign = (align) => {
-    editGraph((x) => ((x.auto || expanded) && g.alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
+    editGraph((x) => ((x.auto || expanded) && alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
     setTimeout(() => network.current.frame(), 0);
   };
 
@@ -276,14 +282,15 @@ export default function App() {
     e.target.value = '';
     if (!picked) return;
     try {
-      const next = { ...g.readGraph(JSON.parse(await picked.text())), id: g.newId() };
-      change((d) => ({ graphs: [...d.graphs, g.withOwnKeys(next, d.graphs)], current: next.id }));
+      const next = { ...readGraph(JSON.parse(await picked.text())), id: g.newId() };
+      change((d) => ({ graphs: [...d.graphs, withOwnKeys(next, d.graphs)], current: next.id }));
       setSelected(null);
     } catch {
       say(`“${picked.name}” is not a request exported from ${APP_NAME}.`);
     }
   };
 
+  const toNotify = notifying && g.graphsAlong(root, notifying.path)[notifying.path.length];
   const chosenKey = selected?.type === 'node' && g.find(graph, selected.key) ? selected.key : null;
 
   const keys = useRef(null);
@@ -367,8 +374,8 @@ export default function App() {
 
       <div className="tools">
         <button className="button is-main" title="Add node (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add node</button>
-        <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={g.alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
-          onSnapAll={() => editGraph(g.snapAll)} />
+        <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
+          onSnapAll={() => editGraph(snapAll)} />
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
             aria-pressed={icon === 'panel' ? pane : undefined} onClick={run}><Icon name={icon} /></button>
@@ -392,7 +399,7 @@ export default function App() {
       <ProgressBar key={`progress-${[root.id, ...path].join(' ')}`} graph={graph} />
 
       {pane && (
-        <Parameters graph={graph} people={peopleIn(doc.graphs)} contacts={contactsIn(doc.graphs)} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
+        <Parameters graph={graph} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
@@ -401,7 +408,7 @@ export default function App() {
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
       {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
-      {notifying && <NotifyDialog graph={g.graphsAlong(root, notifying.path).at(-1)} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
+      {toNotify && g.nodeOf(toNotify, notifying.id) && <NotifyDialog graph={toNotify} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>
   );
 }

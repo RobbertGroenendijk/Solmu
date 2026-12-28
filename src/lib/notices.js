@@ -4,7 +4,7 @@
 // be sent when the flag is different now and the node listens for that. So a flag that goes back again before
 // anything was sent, by hand or with undo, leaves nothing behind.
 import { TRIGGERS, departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, flagOf, linkGraphs, networksOf, nodeOf, placeOf, sourcesOf, titleOf } from './graph.js';
+import { cutReason, departmentIdOf, flagOf, linkGraphs, networksOf, nodeOf, placeOf, rootOf, sourcesOf, titleOf } from './graph.js';
 
 const listeners = (graphs) => linkGraphs(graphs).flatMap(networksOf)
   .flatMap((graph) => graph.nodes.filter((n) => n.kind === 'notify').map(({ id }) => ({ graph, id })));
@@ -71,7 +71,7 @@ export function noticeText(graph, id) {
   const notice = noticeOf(graph, id);
   if (!notice) return null;
   const { changes, complete } = notice;
-  const request = titleOf(graph.context?.root || graph);
+  const request = titleOf(rootOf(graph));
   const news = complete ? 'everything is done' : changes.length === 1 ? `${changes[0].name} ${said(changes[0].flag)}` : `${changes.length} updates`;
   const lines = (complete ? inputsOf(graph, id) : changes).map((s) => {
     const department = departmentIdOf(s.graph, s.key);

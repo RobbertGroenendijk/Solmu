@@ -1,5 +1,5 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, placeOf, seenFrom, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, placeOf, rootOf, seenFrom, splitKey, titleOf } from './graph.js';
 
 /** The wires behind a visualiser, as if they started where a wire into it does: [[graph, wire]]. */
 const passedOn = (graph, { from, to }) => seenFrom(graph, to).flatMap(([g, key]) => {
@@ -83,16 +83,16 @@ function lineFor(graph, wire) {
 /** The text for everyone directly downstream of a task, as things stand now. */
 export function messageFor(graph, id) {
   const node = nodeOf(graph, id);
-  const request = titleOf(graph.context?.root || graph);
+  const request = titleOf(rootOf(graph));
   const heading = node.kind === 'request' && !graph.context ? `New request: ${request}` : `${request}: update from ${withDepartment(graph, node)}`;
   const parts = downstreamOf(graph, id).map((d) => {
-    const other = titleOf(d.graph.context?.root || d.graph);
+    const other = titleOf(rootOf(d.graph));
     // Work that is finished on both ends is old news, unless there is nothing else to say.
     const open = d.wires.filter((w) => flagFrom(d.graph, w) !== 'done' || flagOf(d.graph, w.to) !== 'done');
     const wires = open.length ? open : d.wires;
     const owners = ownersOf({ graph: d.graph, wires }).filter((o) => o.name);
     return [
-      `${withDepartment(d.graph, d.node)}${(d.graph.context?.root || d.graph).id === (graph.context?.root || graph).id ? '' : `, in ${other}`}`,
+      `${withDepartment(d.graph, d.node)}${rootOf(d.graph).id === rootOf(graph).id ? '' : `, in ${other}`}`,
       ...(owners.length ? [`For ${list(owners.map((o) => o.name))}`] : []),
       ...wires.map((w) => lineFor(d.graph, w)),
     ].join('\n');

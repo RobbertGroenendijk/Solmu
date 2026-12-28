@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
+import * as read from '../src/lib/read.js';
+import * as layout from '../src/lib/layout.js';
 import { keyFor, newKey, readKey } from '../src/lib/keys.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { sampleGraphs } from '../src/lib/sample.js';
 import { buildScene } from '../src/lib/scene.js';
 import { flags, levelOf, mark, raw, t } from './helpers.js';
 
-const request = (id, tasks, wires) => g.readGraph({ ...raw(tasks, wires), id });
+const request = (id, tasks, wires) => read.readGraph({ ...raw(tasks, wires), id });
 const m = (id, source) => ({ id, kind: 'merge', source });
 /** Request A has a/x and b. Request B has a task c that waits for a merge node. */
 const pair = (source = 'A/a/x') => [
@@ -26,7 +28,7 @@ test('every task has a key that stays the same', () => {
   const keys = g.mergeSources(B(pair())).map((s) => s.key);
   assert.equal(new Set(keys).size, keys.length);
   assert.ok(keys.every((k) => readKey(k) === k));
-  assert.equal(g.readGraph(JSON.parse(JSON.stringify(a))).nodes[1].key, a.nodes[1].key);
+  assert.equal(read.readGraph(JSON.parse(JSON.stringify(a))).nodes[1].key, a.nodes[1].key);
   const key = newKey();
   assert.equal(readKey(` ${key.toLowerCase()} `), key);
   assert.equal(readKey('ABC'), null);
@@ -128,21 +130,21 @@ test('people in other requests are told', () => {
 
 test('importing a request twice gives the copy its own keys', () => {
   const file = request('A', [t('a', [t('x'), t('y')]), t('b', [m('m', keyFor('A/a/x')), t('p')], [['m', 'p']])]);
-  const copy = { ...g.withOwnKeys(file, [file]), id: 'copy' };
+  const copy = { ...read.withOwnKeys(file, [file]), id: 'copy' };
   const [, top] = g.linkGraphs([file, copy]);
   const source = g.sourceOf(levelOf(top, 'b/m'), 'm');
   assert.equal(source.name, 'x');
   assert.equal(source.graph.context.root.id, 'copy');
-  assert.equal(g.withOwnKeys(file, []), file);
+  assert.equal(read.withOwnKeys(file, []), file);
 });
 
 test('a merge node is laid out right before the work that needs it', () => {
   const top = g.linkGraphs(sampleGraphs())[1];
   assert.equal(g.labelOf(top, 'character'), 'Character model');
-  const x = Object.fromEntries(g.arrange(top).nodes.map((n) => [n.id, n.x]));
+  const x = Object.fromEntries(layout.arrange(top).nodes.map((n) => [n.id, n.x]));
   assert.ok(x.character < x.qa && x.character >= x.code);
   // It takes no column of its own when there already is one.
-  const early = g.arrange(B([pair()[0], request('B', [m('m', keyFor('A/b')), t('c')], [['request', 'c'], ['m', 'c']])])).nodes;
+  const early = layout.arrange(B([pair()[0], request('B', [m('m', keyFor('A/b')), t('c')], [['request', 'c'], ['m', 'c']])])).nodes;
   assert.equal(early.find((n) => n.id === 'm').x, early.find((n) => n.id === 'request').x);
 });
 
@@ -185,7 +187,7 @@ test('each source of a merge node is told apart in messages and loops', () => {
   assert.match(messageFor(a, 'b'), /- b is awaiting\. c still needs x and b\./);
   assert.deepEqual(g.mergesOf(a, 'b')[0].via, [keyFor('A/b')]);
   assert.ok(!g.mergeSources(a, { before: 'b' }).some((s) => s.name === 'c'));
-  const copy = g.withOwnKeys(many('A/b', 'B/c')[1], [many()[1]]);
+  const copy = read.withOwnKeys(many('A/b', 'B/c')[1], [many()[1]]);
   assert.equal(copy.nodes.find((n) => n.kind === 'merge').sources[0], keyFor('A/b'));
   assert.notEqual(copy.nodes.find((n) => n.kind === 'merge').sources[1], keyFor('B/c'));
 });
@@ -206,7 +208,7 @@ test('a wire can start at one task of a merge node', () => {
   const [a] = g.linkGraphs(start());
   assert.deepEqual(downstreamOf(a, 'b').map((d) => d.node.name), ['d', 'e']);
   // Saved and read, and taken out of the merge node again.
-  assert.equal(g.readGraph(JSON.parse(JSON.stringify(start()[1]))).wires.length, 3);
+  assert.equal(read.readGraph(JSON.parse(JSON.stringify(start()[1]))).wires.length, 3);
   assert.deepEqual(g.setSources(B(start()), 'm', [b]).wires.map((w) => w.to), ['d', 'e']);
   assert.equal(g.removeTask(B(start()), 'm').wires.length, 0);
   // A source that is gone keeps its wire, in case its request comes back.
@@ -229,7 +231,7 @@ test('loops through one task of a merge node are refused, also from inside a tas
 
 test('a copy with new keys keeps the wires from single tasks', () => {
   const own = request('A', [t('a', [t('x')]), t('b', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x'), keyFor('Z')] }, t('p')], [[`m/${keyFor('A/a/x')}`, 'p']])]);
-  const copy = { ...g.withOwnKeys(own, [own]), id: 'copy' };
+  const copy = { ...read.withOwnKeys(own, [own]), id: 'copy' };
   const [, top] = g.linkGraphs([own, copy]);
   const inner = levelOf(top, 'b/m');
   assert.equal(inner.wires.length, 1);

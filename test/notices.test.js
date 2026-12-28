@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
+import * as read from '../src/lib/read.js';
+import * as layout from '../src/lib/layout.js';
 import { mailLink, markSent, noticeOf, noticeText, settle, toggleTrigger, waitingNotices } from '../src/lib/notices.js';
 import { downstreamOf } from '../src/lib/notify.js';
 import { contactsIn, readEmail } from '../src/lib/people.js';
@@ -9,7 +11,7 @@ import { keyFor } from '../src/lib/keys.js';
 import { mark, raw, t } from './helpers.js';
 
 const n = (id, ...when) => ({ id, kind: 'notify', when, people: [{ name: 'Ann', email: 'ann@studio.com' }] });
-const start = (tasks, wires, id = 'A') => g.readGraph({ ...raw(tasks, wires), id });
+const start = (tasks, wires, id = 'A') => read.readGraph({ ...raw(tasks, wires), id });
 /** Marks tasks one after another, as edits do. */
 const run = (graphs, ...steps) => steps.reduce((list, [path, flag, i = 0]) => settle(
   g.linkGraphs(list).map((top, j) => g.unlink(i === j ? mark(top, path, flag) : top)),
@@ -77,7 +79,7 @@ test('a notify node is not work', () => {
   assert.match(g.wireProblem(top, 'n', 'a'), /only listens/);
   assert.match(g.wireProblem(top, 'request', 'n'), /no status/);
   assert.deepEqual(downstreamOf(top, 'a'), []);
-  const x = Object.fromEntries(g.arrange(top).nodes.map((node) => [node.id, node.x]));
+  const x = Object.fromEntries(layout.arrange(top).nodes.map((node) => [node.id, node.x]));
   assert.ok(x.n > x.a && x.n === x.done);
   assert.ok(buildScene(top).loose.some((l) => l.from.key === 'a' && l.to.key === 'done'));
   assert.equal(g.flagOf(mark(mark(top, 'a', 'done'), 'b', 'done'), 'done'), 'done');
@@ -85,7 +87,7 @@ test('a notify node is not work', () => {
 
 test('saving and reading keeps what was seen and who to tell', () => {
   const list = run(two('done', 'cut'), ['a', 'done']);
-  const again = [g.readGraph(JSON.parse(JSON.stringify(list[0])))];
+  const again = [read.readGraph(JSON.parse(JSON.stringify(list[0])))];
   assert.deepEqual(said(again), ['a ready>done']);
   const node = g.nodeOf(again[0], 'n');
   assert.deepEqual(node.when, ['done', 'cut']);

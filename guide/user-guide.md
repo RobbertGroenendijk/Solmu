@@ -1,0 +1,169 @@
+# User guide
+
+- [Your first request](#your-first-request)
+- [Tasks and sub-tasks](#tasks-and-sub-tasks)
+- [Statuses](#statuses)
+- [Wires](#wires)
+- [Kinds of nodes](#kinds-of-nodes)
+- [Telling people](#telling-people)
+- [Progress](#progress)
+- [Layout](#layout)
+- [Shortcuts](#shortcuts)
+- [Your data](#your-data)
+- [Problems](#problems)
+
+## Your first request
+
+1. Press **New request** and give the request node a name.
+2. Pull a wire from its port onto empty canvas and choose **Task node**. Or press **Add node**.
+3. Name the task, and pick a department by clicking the label on the card.
+4. Keep pulling wires to add what comes next. Wire the last task to **Done**.
+5. Click the coloured square on a card to change its status.
+
+The request *How every node works* shows each kind of node with an explanation on the card.
+
+![Every kind of node in one request](images/nodes.png)
+
+## Tasks and sub-tasks
+
+Everything is a task. A task has a name, department, owner, description, Jira link and status, and can be broken up into sub-tasks, as many levels deep as you need.
+
+- A card lists its direct sub-tasks. Click one to read its description.
+- **Double-click a card** to open it. Its sub-tasks are then cards with wires of their own, between a request and a done node. The bar at the top left takes you back.
+- A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
+- Press `E` to see all networks at once, each in a frame.
+
+![All networks of a request in one view](images/networks.png)
+
+**Owners** can have a link to their Slack profile. The initials on a card open it.
+
+**Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
+
+**Keys**: every task and request has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| To do | Not started. Something before it is not done yet. |
+| Awaiting | Not started, and everything before it is done. It can start. |
+| In progress | Someone is working on it. |
+| Blocked | It can't go on. |
+| Done | Finished. |
+| Cut | No longer part of the request. |
+
+**Awaiting** comes by itself. You can also set it by hand, to let work start before everything in front of it is done.
+
+**A task with sub-tasks follows them.** It is blocked if any of them is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do.
+
+**Cutting** a task blocks everything after it that is not done, however far along the wires. Bring the task back or remove the wire to undo that. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
+
+## Wires
+
+A wire means that the task on the right waits for the one on the left. You can wire tasks and sub-tasks in any combination.
+
+| Colour | Meaning |
+| --- | --- |
+| Grey | Still waiting |
+| Green | Done, so nothing to wait for |
+| Purple | Comes from something that was cut |
+
+Faint lines show where tasks without wires fit in. Solmu refuses a wire that would make work wait for itself, and says why.
+
+## Kinds of nodes
+
+### Task node
+
+A piece of work, as described above.
+
+### Merge node
+
+Waits for tasks in other networks, in the same request or a different one, like an Object Merge in Houdini. It can also wait for a whole request.
+
+- Search for tasks by name, or paste a key. You can pick several.
+- With several, it lists them and is done when all of them are. Each has a port of its own, for work that only waits for that one.
+- Click a task in the list to go there. Parameters of that task shows where it is merged into.
+
+Merge nodes only find requests that are in the same browser.
+
+### Visualiser node
+
+Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.
+
+Other nodes can show the same charts on their own card. Turn on **Show visualiser** in Parameters.
+
+### Notify node
+
+Tells people about the tasks wired into it. See below.
+
+## Telling people
+
+A **notify node** listens for the changes you choose:
+
+| Option | When |
+| --- | --- |
+| On change | Any change of status |
+| On awaiting | A task can start |
+| On start | A task is in progress |
+| On block | A task is blocked |
+| On complete | A task is done |
+| On all complete | Everything wired in is done |
+| On cut | A task is cut |
+
+It collects updates until you send them, so ten changes make one message. A status that changes back before you send leaves nothing behind. The node and the bell at the top show what is waiting.
+
+**Notify downstream**, in Parameters of a task, writes one message for everyone who depends directly on it.
+
+Solmu does not send anything by itself. For email it opens your mail app with the message filled in. For Slack it copies the message and opens the person's profile, and you paste it there.
+
+## Progress
+
+The bar at the bottom shows the open network. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
+
+## Layout
+
+The **Layout** menu decides where cards go.
+
+- **Auto layout** arranges cards while you work: what follows goes to the right, and what can happen at the same time is stacked. Moving a card by hand turns it off.
+- **Align top, center or bottom** says which side of the cards lines up.
+- **Snap to grid** keeps cards you move by hand on the grid. Hold `Alt` to move one freely.
+
+## Shortcuts
+
+| Action | Mouse and keyboard | Touch |
+| --- | --- | --- |
+| Add a node | `Tab`, or double-click the canvas | Add node |
+| Connect | Drag between ports, or click one and then the other | The same |
+| Add a connected node | Pull a wire onto empty canvas | The same |
+| Move around | Drag the canvas, scroll to zoom | Drag, pinch |
+| Remove a task or wire | Select it, then `Delete` | Select a wire, or use Parameters for a task |
+| Show everything / the selected task | `H` / `F` | Toolbar |
+| Open the sub-tasks of a task | Double-click it, or select it and press `I` | Its network icon, or Parameters |
+| Up one level | `U` | The bar at the top left |
+| Show all networks, or only cards | `E` | Layout menu |
+| Auto layout on or off | `L` | Layout menu |
+| Snap to grid on or off | `G` | Layout menu |
+| Show or hide parameters | `P` | Toolbar |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
+
+## Your data
+
+Requests are saved in the browser you use, after every change. That means:
+
+- Nobody else can see them, and you won't find them in another browser or on another device.
+- Clearing the browser's data for the site removes them.
+- Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
+
+Use **Export request** in the `...` menu to save a request as a file, and **Import request** to open one. A file holds one request, so export the others too if a merge node follows them.
+
+**Settings** in the same menu holds your preferences, such as whether new sub-tasks are in parallel or one after another. They only apply to this browser.
+
+## Problems
+
+**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Export your request before you close the page.
+
+**"Part of your saved work could not be read."** Requests that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
+
+**"Solmu ran into a problem."** Your work is saved up to the last change. Reload to go on. If it comes back, use **Download a copy** first, and [open an issue](https://github.com/RobbertGroenendijk/Solmu/issues).
+
+**A merge node says "Not in this browser".** The task it follows was deleted, or is in a request that you have not imported.

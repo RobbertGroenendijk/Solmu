@@ -1,4 +1,5 @@
 import * as g from '../src/lib/graph.js';
+import * as read from '../src/lib/read.js';
 
 const pairs = (wires) => wires.map(([from, to]) => ({ from, to }));
 /** t('a') is a task, t('a', 'done') has a status, t('a', [t('x'), t('y')], [['x', 'y']]) has sub-tasks and wires inside. */
@@ -6,7 +7,7 @@ export const t = (id, content = 'todo', wires = []) => (typeof content === 'stri
   ? { id, name: id, status: content }
   : { id, name: id, inside: raw(content, wires) });
 export const raw = (tasks, wires = []) => ({ id: 'g', auto: true, nodes: [{ id: 'request', kind: 'request', name: 'R' }, ...tasks, { id: 'done', kind: 'done', name: 'Done' }], wires: pairs(wires) });
-export const graph = (tasks, wires) => g.readGraph(raw(tasks, wires));
+export const graph = (tasks, wires) => read.readGraph(raw(tasks, wires));
 
 /** Marks the task at a path like 'a/b/c', however deep. */
 export const mark = (top, path, flag) => {
