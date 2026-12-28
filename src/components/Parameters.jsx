@@ -1,4 +1,4 @@
-import { DEPARTMENTS, departmentOf } from '../config.js';
+import { DEPARTMENTS, departmentOf, flagName } from '../config.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { FlagChoices } from './FlagPicker.jsx';
@@ -27,6 +27,62 @@ function DependsOn({ graph, id, editAt }) {
         })}
       </ul>
     </div>
+  );
+}
+
+const trailText = (graph) => (graph.context ? `${trailText(graph.context.outer)} / ` : '') + g.titleOf(graph);
+
+/** The key of a task, to find it with in a merge node. */
+function KeyField({ value, onMessage }) {
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); onMessage('Key copied.'); } catch { onMessage(`The key is ${value}.`); }
+  };
+  return (
+    <div className="field"><span>Key</span>
+      <p className="key"><code>{value}</code><button className="icon-button" title="Copy key" aria-label="Copy key" onClick={copy}><Icon name="copy" /></button></p>
+    </div>
+  );
+}
+
+/** The networks a task is merged into. */
+function MergedInto({ graph, id, onGo }) {
+  const merges = g.mergesOf(graph, id, false);
+  if (!merges.length) return null;
+  return (
+    <div className="field">
+      <span>Merged into</span>
+      <ul className="ready">
+        {merges.map((m) => <li key={g.placeOf(m.graph, m.id)}><button onClick={() => onGo(m)}>{trailText(m.graph)}</button></li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** A merge node has nothing of its own but its source. */
+function MergeFields({ graph, id, path, onGo, onChangeSource, onRemove }) {
+  const source = g.sourceOf(graph, id);
+  const flag = g.flagOf(graph, id);
+  const reason = g.cutReason(graph, id);
+  return (
+    <>
+      <div className="field"><span>Source</span>
+        {source ? (
+          <div className="ready"><button onClick={() => onGo(source)}>{source.name}<small>{source.whole ? 'Whole request' : source.trail.join(' / ')}</small></button></div>
+        ) : <p className="stopped cut-reason">No task here has the key {g.nodeOf(graph, id).source || 'it needs'}. It was deleted, or it is in a request that is not in this browser.</p>}
+      </div>
+      {source && (
+        <>
+          <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>
+          {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
+          {source.node.description && <div className="field"><span>Description</span><p>{source.node.description}</p></div>}
+          <p className="hint">A merge node follows its source. Change the task there.</p>
+        </>
+      )}
+      <div className="pane-actions">
+        <button className="button is-quiet" onClick={() => onChangeSource(graph, id)}>Change source</button>
+        <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
+      </div>
+    </>
   );
 }
 
@@ -85,7 +141,7 @@ function Overview({ graph, path, onOpen }) {
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify }) {
+function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onGo, onMessage }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -126,7 +182,9 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
         </div>
       )}
+      {(kind === 'work' || (kind === 'request' && !graph.context)) && <KeyField value={task.key} onMessage={onMessage} />}
       <DependsOn graph={graph} id={id} editAt={editAt} />
+      {(kind === 'work' || (kind === 'request' && !graph.context)) && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind !== 'done' && (
         <button className="button notify-button" disabled={!next} title={next ? undefined : 'Nobody depends on this yet'} onClick={() => onNotify(path, id)}>
           <Icon name="send" />Notify downstream
@@ -156,7 +214,7 @@ export default function Parameters({ graph, selected, onClose, ...rest }) {
       </div>
       <datalist id="people">{rest.people.map((p) => <option key={p.name} value={p.name} />)}</datalist>
       <div className="pane-body" key={place ? [...path, place.id].join(' ') : 'overview'}>
-        {place
+        {place && g.nodeOf(place.graph, place.id).kind === 'merge' ? <MergeFields graph={place.graph} id={place.id} path={path} {...rest} /> : place
           ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={selected.key.includes('/')} {...rest} />
           : <Overview graph={graph} path={path} onOpen={rest.onOpen} />}
       </div>

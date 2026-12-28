@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
+import { MERGE } from './components/AddMenu.jsx';
+import MergeDialog from './components/MergeDialog.jsx';
 import NetworkView from './components/NetworkView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
@@ -22,7 +24,7 @@ const focusSoon = (id) => setTimeout(() => {
 }, 30);
 
 export default function App() {
-  const { doc, graphs, path, change, editAt, undo, redo, open, dive, canUndo, canRedo, saved } = useDocument();
+  const { doc, graphs, path, change, editAt, undo, redo, open, visit, dive, canUndo, canRedo, saved } = useDocument();
   const root = graphs[0]; // The request
   const graph = graphs.at(-1); // The open graph: the request itself, or the sub-tasks of a task
   const editGraph = (fn, group) => editAt(path, fn, group);
@@ -36,6 +38,7 @@ export default function App() {
   const inSequence = settings['sub-tasks'] === 'sequence';
   // Whether networks are shown in place. Normally a card lists its sub-tasks, at every level.
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
+  const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [message, setMessage] = useState(null); // { text, undo }
   const network = useRef(null);
@@ -58,8 +61,19 @@ export default function App() {
   // `enter` and `addSubTask` go to every card, so they stay the same while you work.
   const here = useRef(path);
   here.current = path;
+  const openGraph = useRef(graph);
+  openGraph.current = graph;
   /** Opens the sub-tasks of the task at a key in the open graph. */
-  const enter = useCallback((key) => { dive((p) => [...p, ...key.split('/')]); setSelected(null); }, [dive]);
+  const enter = useCallback((key) => {
+    const place = g.locate(openGraph.current, key);
+    if (g.nodeOf(place.graph, place.id).kind === 'merge') {
+      const source = g.sourceOf(place.graph, place.id);
+      if (source) goTo.current(source);
+      return;
+    }
+    dive((p) => [...p, ...key.split('/')]);
+    setSelected(null);
+  }, [dive]);
   /** Leaves for an outer graph, with the task you were in selected. */
   const goUp = (level) => {
     if (level < 0 || level >= path.length) return;
@@ -79,8 +93,35 @@ export default function App() {
     }
   };
 
+  /** Goes to a task in any request. */
+  const goTo = useRef(null);
+  goTo.current = ({ graph: there, id }) => {
+    const top = there.context?.root || there;
+    if (top.id === root.id) { openTask(g.pathOf(there), id); return; }
+    visit(top.id, g.pathOf(there));
+    setSelected({ type: 'node', key: id });
+  };
+
   const addTask = (department, at, wire) => {
-    const task = g.makeTask(department.name, department.id, ...[wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round));
+    if (department === MERGE) {
+      const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
+      setMerging({ graph: place.graph, before: place.id, at, wire });
+      return;
+    }
+    placeNew(g.makeTask(department.name, department.id), at, wire);
+    if (pane && window.innerWidth > 760) focusSoon('node-name');
+  };
+
+  const pickSource = (key) => {
+    const { graph: level, id, at, wire } = merging;
+    setMerging(null);
+    if (id) editAt(g.pathOf(level), (x) => g.updateNode(x, id, { source: key }));
+    else placeNew(g.makeMerge(key), at, wire);
+  };
+
+  const placeNew = (made, at, wire) => {
+    const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? g.toGrid : Math.round);
+    const task = { ...made, x: x0, y: y0 };
     // Pulled from a task in a frame, the new one goes in the same frame.
     const ids = wire ? wire.key.split('/') : [];
     const into = expanded ? ids.slice(0, -1) : [];
@@ -88,11 +129,10 @@ export default function App() {
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while networks are shown in place.
       const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
-      if (!wire) return path.length && inSequence ? g.afterPrevious(next, task.id) : next;
+      if (!wire) return path.length && inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
       return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
     setSelected({ type: 'node', key: [...into, task.id].join('/') });
-    if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
   /** Adds a task inside the one at the end of a path, and puts the cursor in its name. */
@@ -118,10 +158,19 @@ export default function App() {
     if (shared && !expanded) say(`“${g.labelOf(graph, to)}” now depends on “${g.labelOf(graph, from)}”. Open “${g.labelOf(graph, shared)}” to see the wire.`, true);
   };
 
+  /** Tells which merge nodes lose their source, other than those that go along with it. */
+  const lostMerges = (merges, level, id) => {
+    const gone = g.placeOf(level, id);
+    const count = merges.filter((m) => !`${g.placeOf(m.graph, m.id)}/`.startsWith(`${gone}/`)).length;
+    return count ? ` ${count} merge ${count === 1 ? 'node has' : 'nodes have'} no source now.` : '';
+  };
+
   const removeTask = (at, id) => {
     const level = g.graphsAlong(root, at).at(-1);
     const task = g.nodeOf(level, id);
-    if (task?.kind !== 'work') { say('The request and done nodes always stay.'); return; }
+    if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : `“${task.name || 'Untitled task'}”`;
+    const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
     const ids = [...at.slice(path.length), id];
@@ -129,7 +178,7 @@ export default function App() {
     if (selected?.key === key || selected?.key?.startsWith(`${key}/`)) {
       setSelected(ids.length > 1 ? { type: 'node', key: ids.slice(0, -1).join('/') } : null);
     }
-    say(`Deleted “${task.name || 'Untitled task'}”${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.`, true);
+    say(`Deleted ${name}${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.${lost}`, true);
   };
 
   const removeWire = (inside, id) => { editAt([...path, ...inside], (x) => g.removeWire(x, id)); setSelected(null); };
@@ -144,13 +193,14 @@ export default function App() {
 
   const deleteRequest = () => {
     const title = g.titleOf(root);
+    const lost = lostMerges(g.mergesOf(root, root.nodes.find((n) => n.kind === 'request').id).filter((m) => (m.graph.context?.root || m.graph).id !== root.id), root, '');
     change((d) => {
       const rest = d.graphs.filter((x) => x.id !== d.current);
       const graphs = rest.length ? rest : [g.emptyGraph()];
       return { graphs, current: graphs[0].id };
     });
     setSelected(null);
-    say(`Deleted “${title}”.`, true);
+    say(`Deleted “${title}”.${lost}`, true);
   };
 
   const toggleSnap = () => setSetting('snap', snap ? 'off' : 'on');
@@ -179,7 +229,7 @@ export default function App() {
 
   const exportFile = () => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(root, null, 2)], { type: 'application/json' }));
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(g.unlink(root), null, 2)], { type: 'application/json' }));
     link.download = `${g.titleOf(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'request'}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -191,7 +241,7 @@ export default function App() {
     if (!picked) return;
     try {
       const next = { ...g.readGraph(JSON.parse(await picked.text())), id: g.newId() };
-      change((d) => ({ graphs: [...d.graphs, next], current: next.id }));
+      change((d) => ({ graphs: [...d.graphs, g.withOwnKeys(next, d.graphs)], current: next.id }));
       setSelected(null);
     } catch {
       say(`“${picked.name}” is not a request exported from ${APP_NAME}.`);
@@ -231,7 +281,7 @@ export default function App() {
     if (key === 'f') network.current.frame(chosenKey ? [chosenKey] : null);
     if (key === 'l') toggleAuto();
     if (key === 'g') toggleSnap();
-    if (key === 'i' && chosenKey && g.find(graph, chosenKey).kind === 'work') enter(chosenKey);
+    if (key === 'i' && chosenKey && !g.isEnd(g.find(graph, chosenKey))) enter(chosenKey);
     if (key === 'e') toggleSpread();
     if (key === 'u') goUp(path.length - 1);
     if (key === 'p') setPane((v) => !v);
@@ -304,10 +354,12 @@ export default function App() {
 
       {pane && (
         <Parameters graph={graph} people={peopleIn(doc.graphs)} selected={selected} editAt={editAt}
+          onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
+      {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).source} onPick={pickSource} onClose={() => setMerging(null)} />}
       {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
       {notifying && <NotifyDialog graph={g.graphsAlong(root, notifying.path).at(-1)} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>

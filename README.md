@@ -11,6 +11,8 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
   - A task with sub-tasks follows them: blocked if any is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do. Work inside waits for whatever the task itself depends on.
   - Cut means it is no longer part of the request. Everything downstream that is not done becomes blocked, however far along the wires, until you bring it back or remove the dependency. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
 - **Wires** connect tasks and sub-tasks in any combination, however deep. Wires that would make a loop are refused, also when the loop runs through other levels. A grey wire is still waiting, a green one is met and a purple one comes from something cut. A faint line shows where a task without wires fits in.
+- **Merge nodes** bring in a task from another network, in the same request or a different one, like an Object Merge in Houdini. Add one from the add menu, or by pulling a wire back from a task. It has the name and flag of its source, so work wired to it waits for that task. It can also wait for a whole request. Double-click it to go to its source.
+- **Keys**: every task and request has a key of six characters that never changes, also when it is renamed. Merge nodes use it to find their source. Parameters shows it, and which networks a task is merged into.
 - **The progress bar** shows how the work in the open network stands. A task with sub-tasks is counted as those.
 - **Auto layout** keeps tasks arranged while you work: work that follows other work goes to the right of it, and work that can happen at the same time is stacked. Cards line up at the top, center or bottom, which you choose in the Layout menu. Moving a card by hand turns auto layout off.
 - **Snap to grid** keeps cards you move by hand on the grid. Hold `Alt` to move one freely.
@@ -38,7 +40,7 @@ A node-based dependency tracker for game development, inspired by Houdini's netw
 
 **Settings** in the `...` menu holds your preferences, such as whether new sub-tasks are in parallel (the default) or one after another.
 
-Requests are saved in the browser you use, so other people can't see them yet. Use Export and Import in the `...` menu to pass a request on as a file. To share requests between people, connect a backend in `src/lib/storage.js`.
+Requests are saved in the browser you use, so other people can't see them yet. Use Export and Import in the `...` menu to pass a request on as a file. Merge nodes only find requests that are in the same browser. To share requests between people, connect a backend in `src/lib/storage.js`.
 
 Requests from before everything was a task are converted when they are opened. The browser keeps the old version under `solmu:v1`.
 
@@ -55,6 +57,7 @@ npm run build   # production build into docs/
 | --- | --- |
 | `src/config.js` | App name, departments and their colours |
 | `src/lib/graph.js` | Rules: flags, dependencies, loops, auto layout |
+| `src/lib/keys.js` | Making and reading keys |
 | `src/lib/scene.js` | What is on the canvas and where |
 | `src/lib/people.js` | Owners and Slack profile links |
 | `src/lib/jira.js` | Reading Jira links |

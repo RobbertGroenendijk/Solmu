@@ -1,4 +1,5 @@
 import { arrange, readGraph } from './graph.js';
+import { keyFor } from './keys.js';
 
 const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });
 const ends = (doneText) => [{ id: 'request', kind: 'request' }, { id: 'done', kind: 'done', name: 'Done', description: doneText }];
@@ -65,13 +66,13 @@ const characterModel = () => request('example-1-character', 'Make a character mo
 
 // Starts out untidy with auto layout off, to show what the button does.
 const UNTIDY = {
-  request: [330, 520], design: [0, 60], anim: [700, 330], code: [360, -60], vfx: [20, 700], audio: [1060, 40], qa: [690, 700], done: [1080, 560],
+  request: [330, 520], design: [0, 60], anim: [700, 330], code: [360, -60], vfx: [20, 700], audio: [1060, 40], qa: [690, 700], character: [300, 960], done: [1080, 560],
 };
 const untidy = (graph) => ({
   ...graph, auto: false, nodes: graph.nodes.map((n) => ({ ...n, x: UNTIDY[n.id][0], y: UNTIDY[n.id][1] })),
 });
 
-const attack = () => untidy(request('example-1-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks.', 'The attack is in the game.', [
+const attack = () => untidy(request('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks.', 'The attack is in the game.', [
   task('design', 'design', 'Attack design', 'How the attack works and feels.', 'todo', holds([
     sub('rules', 'Damage and range', 'done', 'Numbers to start testing with.'),
     sub('timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'),
@@ -92,11 +93,13 @@ const attack = () => untidy(request('example-1-attack', 'Make an attack', 'A bas
     sub('swing', 'Swing', 'todo', 'A few variations, so it does not repeat.'),
     sub('impact', 'Impact', 'todo', 'Different for hits and misses.'),
   ])),
-  task('qa', 'qa', 'Test the attack', 'Check it against every enemy type.', 'todo'),
+  task('qa', 'qa', 'Test the attack', 'Check it with the final character model.', 'todo'),
+  // From the other example, to show how work in one request can wait for work in another.
+  { id: 'character', kind: 'merge', source: keyFor('example-1-character/model') },
 ], [
   ['request', 'design'], ['design/timing', 'anim'], ['design/rules', 'code/damage'], ['anim/pose', 'code/input'],
   ['anim/final', 'vfx/trail'], ['code/input', 'vfx/impact'], ['anim/final', 'audio/swing'], ['code/input', 'audio/impact'],
-  ['code', 'qa'], ['vfx', 'qa'], ['audio', 'qa'], ['qa', 'done'],
+  ['code', 'qa'], ['vfx', 'qa'], ['audio', 'qa'], ['character', 'qa'], ['qa', 'done'],
 ]));
 
 /** Examples shown on the first visit. */

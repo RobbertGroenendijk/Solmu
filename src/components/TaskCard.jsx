@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, flagOf, hasSubTasks, needs, nodeOf, ownerOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { cutReason, departmentIdOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, subKey, subTasks, networkOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { FlagMark, Icon } from './Icons.jsx';
@@ -82,23 +82,27 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
 /** The coloured top of a card or frame. */
 function Head({ graph, node, id, onOpenFlag, onEnter }) {
   const isTask = node.kind === 'work';
-  const departmentId = isTask && departmentIdOf(graph, node.id);
+  const isMerge = node.kind === 'merge';
+  const source = isMerge ? sourceOf(graph, node.id) : null;
+  const departmentId = (isTask || isMerge) && departmentIdOf(graph, node.id);
   const department = departmentId ? departmentOf(departmentId) : null;
   const flag = flagOf(graph, node.id);
-  const name = node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const name = isMerge ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const from = source && (source.whole ? 'Whole request' : `From ${source.trail.at(-1)}`);
   return (
     <header className="node-head" data-key={id} style={{ '--department': department?.color }}>
-      {node.kind !== 'request' && <Port id={id} side="in" label={name} />}
+      {['work', 'done'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <button className="node-title" title={name}>
         <strong>{name}</strong>
-        {department && department.name !== name && <span>{department.name}</span>}
+        {isMerge ? <span>{from || 'Its key is not in this browser'}</span> : department && department.name !== name && <span>{department.name}</span>}
       </button>
+      {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
-      <OwnerMark owner={node.owner} />
-      {isTask && <JiraLink task={node} />}
+      <OwnerMark owner={source ? source.node.owner : node.owner} />
+      {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-      {node.kind === 'done' && (
-        <span className={`flag flag-${flag}`} role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      {(node.kind === 'done' || isMerge) && (
+        <span className={`flag flag-${flag}`} role="img" title={isMerge ? `${flagName(flag)}, like its source` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {node.kind !== 'done' && <Port id={id} side="out" label={name} />}
     </header>
@@ -163,7 +167,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onAd
 
   return (
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
-      style={{ left: x, top: y }} aria-label={node.name || 'Untitled'}>
+      style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onEnter={onEnter} />
       {node.description && <p className="node-text">{node.description}</p>}
       <Reasons graph={graph} id={node.id} className="node-text" />

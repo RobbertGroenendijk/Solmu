@@ -1,5 +1,5 @@
 // Works out what is on the canvas and where, for one open graph.
-import { GRID, arrange, hasSubTasks, networkOf, pathOf, splitKey } from './graph.js';
+import { GRID, arrange, hasSubTasks, isEnd, networkOf, pathOf, splitKey } from './graph.js';
 
 // A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
 export const HEAD = 44;
@@ -28,7 +28,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
   const level = (g, prefix, depth) => {
     const nested = depth > 0;
     const keyOf = (key) => prefix + key;
-    const nodes = nested ? g.nodes.filter(isWork) : g.nodes;
+    const nodes = nested ? g.nodes.filter((n) => !isEnd(n)) : g.nodes;
     const inside = new Map();
     const size = {};
     for (const n of nodes) {

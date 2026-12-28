@@ -79,6 +79,7 @@ textarea { resize: vertical; display: block; }
 .menu input { margin-bottom: 4px; }
 .menu p { padding: 7px 9px; color: var(--muted); }
 .menu .flag-mark { width: 15px; height: 15px; }
+.menu .is-merge { position: sticky; bottom: -5px; background: var(--pane); box-shadow: 0 -1px var(--raised); }
 .flag-menu { width: 160px; }
 .menu .is-current { font-weight: 600; }
 @media (hover: hover) { .flag-menu button:not(:disabled, .is-current):hover { background: var(--raised); } }
@@ -131,6 +132,7 @@ textarea { resize: vertical; display: block; }
 .node { position: absolute; width: 264px; background: var(--node); border-radius: 5px; box-shadow: 0 0 0 1px #1e1e1e, 0 3px 10px #0004; }
 .node.is-selected { box-shadow: 0 0 0 2.5px var(--select), 0 3px 10px #0004; z-index: 2; }
 .node-head { position: relative; display: flex; align-items: stretch; min-height: 44px; background: var(--department, #d8d8d8); color: var(--ink); border-radius: 5px 5px 0 0; }
+.node-merge, .node-merge .node-head { border-radius: 22px 5px 5px 22px; }
 .node-title { flex: 1; min-width: 0; padding: 5px 10px 5px 14px; text-align: left; line-height: 1.2; cursor: grab; }
 .node-title strong, .node-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-title strong { font-size: 16px; }
@@ -275,6 +277,23 @@ button.is-derived:disabled { opacity: 1; }
 /* Notify */
 .notify-button { width: 100%; }
 .dialog { width: min(500px, calc(100% - 24px)); max-height: calc(100% - 24px); margin: auto; padding: 0; border: 1px solid #1f1f1f; border-radius: 5px; background: var(--pane); color: var(--text); box-shadow: 0 10px 40px #0009; }
+.dialog > form { padding: 10px 16px 16px; }
+.dialog:focus { outline: none; }
+.merge-dialog[open] { display: flex; }
+.merge-dialog > form { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.merge-dialog input { margin: 6px 0 4px; flex: none; }
+.merge-list { height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.merge-list h3 { margin: 12px 0 4px; }
+.merge-list button { width: 100%; min-height: 40px; padding: 4px 8px; display: flex; align-items: center; gap: 10px; text-align: left; border-radius: 3px; }
+.merge-list button:hover, .merge-list [aria-current] { background: var(--raised); }
+.merge-list button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.merge-list small { display: block; }
+.merge-list .dot { flex: none; }
+.merge-list .hint { padding: 12px 0; }
+code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.merge-list code { color: var(--muted); font-size: 14px; }
+.key, .merge-status { display: flex; align-items: center; gap: 8px; }
+.menu .is-merge .icon { width: 14px; height: 14px; margin: 0 -1px; }
 .dialog::backdrop { background: #0008; }
 .dialog > div { padding: 10px 16px 16px; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }

@@ -98,7 +98,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
 
   const openMenu = (p, pending = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
-    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 400)), world: toWorld(p), wire: pending });
+    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - (window.innerWidth > 760 ? 450 : 550))), world: toWorld(p), wire: pending });
   };
 
   useImperativeHandle(ref, () => ({
@@ -295,7 +295,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     if (e.target.closest('.menu, .scrim, .flag, a, .task-inside, [data-port], .add-task, .fold')) return;
     const card = e.target.closest('.node, .frame');
     if (card) {
-      if (card.matches('.node-work, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
+      if (card.matches('.node-work, .node-merge, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
     } else if (!e.target.closest('[data-wire], .wire-remove')) openMenu(local(e));
   };
 
@@ -363,7 +363,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         <FlagMenu x={flagMenu.x} y={flagMenu.y} {...locate(graph, flagMenu.key)} onClose={() => setFlagMenu(null)}
           onPick={(flag) => { onFlag(flagMenu.key, flag); setFlagMenu(null); }} />
       )}
-      {menu && <AddMenu x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
+      {menu && <AddMenu canMerge={menu.wire?.side !== 'out'} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>
   );
 }

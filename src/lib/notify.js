@@ -1,10 +1,10 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, labelOf, needs, nodeOf, ownerOf, seenFrom, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, labelOf, mergesOf, needs, nodeOf, ownerOf, placeOf, seenFrom, splitKey, titleOf } from './graph.js';
 
 /**
  * The tasks that depend directly on a task or on one of its sub-tasks, with the wires that lead there.
  * The last work inside a task also counts for whatever comes after that task.
- * Each result has the graph it is in, since that can be a level up.
+ * Merge nodes carry this into other networks. Each result has the graph it is in, since that can be another one.
  */
 export function downstreamOf(graph, id) {
   const found = new Map();
@@ -14,17 +14,24 @@ export function downstreamOf(graph, id) {
       if (!isFrom(wire.from) || splitKey(wire.from).card === target) continue;
       const node = nodeOf(g, target);
       if (node.kind === 'done') continue; // Nobody works on the done node.
-      if (!found.has(target)) found.set(target, { graph: g, node, wires: [] });
-      found.get(target).wires.push(wire);
+      const place = placeOf(g, target);
+      if (!found.has(place)) found.set(place, { graph: g, node, wires: [] });
+      found.get(place).wires.push(wire);
     }
   };
   for (const [g, key] of seenFrom(graph, id)) collect(g, (from) => from === key || from.startsWith(`${key}/`));
+  const across = (merges) => merges.forEach((m) => seenFrom(m.graph, m.id).forEach(([g, key]) => collect(g, (from) => from === key)));
+  across(mergesOf(graph, id));
   const { context } = graph;
-  if (!context) return [...found.values()];
   const next = graph.wires.filter((w) => splitKey(w.from).card === id);
   const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((w) => nodeOf(graph, splitKey(w.to).card).kind === 'done'));
+  if (!context) {
+    // The last work also counts for whatever waits for the whole request.
+    if (isLast) across(mergesOf(graph, graph.nodes.find((n) => n.kind === 'request').id, false));
+    return [...found.values()];
+  }
   const beyond = isLast ? downstreamOf(context.outer, context.id) : [];
-  return [...found.values(), ...beyond.filter((d) => !found.has(d.node.id))];
+  return [...found.values(), ...beyond.filter((d) => !found.has(placeOf(d.graph, d.node.id)))];
 }
 
 /** The owners of what a task's wires lead to, once each. */
@@ -62,12 +69,13 @@ export function messageFor(graph, id) {
   const request = titleOf(graph.context?.root || graph);
   const heading = node.kind === 'request' && !graph.context ? `New request: ${request}` : `${request}: update from ${withDepartment(graph, node)}`;
   const parts = downstreamOf(graph, id).map((d) => {
+    const other = titleOf(d.graph.context?.root || d.graph);
     // Work that is finished on both ends is old news, unless there is nothing else to say.
     const open = d.wires.filter((w) => flagOf(d.graph, w.from) !== 'done' || flagOf(d.graph, w.to) !== 'done');
     const wires = open.length ? open : d.wires;
     const owners = ownersOf({ graph: d.graph, wires }).filter((o) => o.name);
     return [
-      withDepartment(d.graph, d.node),
+      `${withDepartment(d.graph, d.node)}${(d.graph.context?.root || d.graph).id === (graph.context?.root || graph).id ? '' : `, in ${other}`}`,
       ...(owners.length ? [`For ${list(owners.map((o) => o.name))}`] : []),
       ...wires.map((w) => lineFor(d.graph, w)),
     ].join('\n');

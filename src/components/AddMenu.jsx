@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEPARTMENTS } from '../config.js';
+import { Icon } from './Icons.jsx';
+
+/** Picked like a department, but adds a merge node. */
+export const MERGE = { id: 'merge-node', name: 'Merge node' };
 
 /** The Tab menu: type to filter, Enter to place. */
-export default function AddMenu({ x, y, onPick, onClose }) {
+export default function AddMenu({ x, y, canMerge, onPick, onClose }) {
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
   const input = useRef(null);
-  const items = DEPARTMENTS.filter((d) => d.name.toLowerCase().includes(text.trim().toLowerCase()));
+  const items = [...DEPARTMENTS, ...(canMerge ? [MERGE] : [])].filter((d) => d.name.toLowerCase().includes(text.trim().toLowerCase()));
 
   useEffect(() => {
     // On a phone, focusing would cover the list with the keyboard.
@@ -31,15 +35,15 @@ export default function AddMenu({ x, y, onPick, onClose }) {
   return (
     <>
       <div className="scrim" onPointerDown={onClose} />
-      <div className="menu add-menu" style={{ left: x, top: y }} onKeyDown={onKeyDown}>
-        <input ref={input} value={text} placeholder="Find a department" aria-label="Find a department"
+      <div className="menu add-menu" style={{ left: x, top: y, maxHeight: `calc(100% - ${y + 8}px)` }} onKeyDown={onKeyDown}>
+        <input ref={input} value={text} placeholder="Find" aria-label="Find a department or node"
           onChange={(e) => { setText(e.target.value); setActive(0); }} />
         {items.map((d, i) => (
-          <button key={d.id} className={i === active ? 'is-active' : ''} onPointerEnter={() => setActive(i)} onClick={() => onPick(d)}>
-            <i style={{ background: d.color }} />{d.name}
+          <button key={d.id} className={`${i === active ? 'is-active' : ''}${d === MERGE ? ' is-merge' : ''}`} title={d === MERGE ? 'Follow a task in another network' : undefined} onPointerEnter={() => setActive(i)} onClick={() => onPick(d)}>
+            {d === MERGE ? <Icon name="merge" /> : <i style={{ background: d.color }} />}{d.name}
           </button>
         ))}
-        {!items.length && <p>No department with that name.</p>}
+        {!items.length && <p>Nothing with that name.</p>}
       </div>
     </>
   );
