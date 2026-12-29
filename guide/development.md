@@ -69,6 +69,7 @@ In `src/components/`, the main ones:
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
+| `RequestTree.jsx` | The menu at the top, with all requests and tasks |
 | `ListLimit.jsx` | How long a list on a card gets before it folds |
 | `PopMenu.jsx` | The menu that the other pop-up menus use |
 | `ErrorScreen.jsx` | What is shown when something breaks |

@@ -78,7 +78,6 @@ export function useDocument() {
     ? { ...s, doc: s.future[0], past: [...s.past, s.doc], future: s.future.slice(1), group: null } : s)), []);
 
   // Moving around is not an edit, so it is left out of the history.
-  const open = useCallback((id) => setState((s) => ({ ...s, doc: { ...s.doc, current: id, path: [] }, group: null })), []);
   const visit = useCallback((id, path) => setState((s) => ({ ...s, doc: { ...s.doc, current: id, path }, group: null })), []);
   const dive = useCallback((next) => setState((s) => ({ ...s, doc: { ...s.doc, path: next(pathOf(s.doc)) }, group: null })), []);
 
@@ -86,7 +85,7 @@ export function useDocument() {
   const graphs = graphsAlong(rootOf(doc), path);
 
   return {
-    doc, change, editAt, undo, redo, open, visit, dive, saved, path, graphs, unreadable: state.unreadable,
+    doc, change, editAt, undo, redo, visit, dive, saved, path, graphs, unreadable: state.unreadable,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
   };

@@ -8,6 +8,7 @@ import { NoticeDialog } from './components/Notify.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
 import { ListLimit } from './components/ListLimit.jsx';
+import RequestTree from './components/RequestTree.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -28,7 +29,7 @@ const focusSoon = (id) => setTimeout(() => {
 }, 30);
 
 export default function App() {
-  const { doc, graphs, path, change, editAt, undo, redo, open, visit, dive, canUndo, canRedo, saved, unreadable } = useDocument();
+  const { doc, graphs, path, change, editAt, undo, redo, visit, dive, canUndo, canRedo, saved, unreadable } = useDocument();
   const root = graphs[0]; // The request
   const graph = graphs.at(-1); // The open graph: the request itself, or the sub-tasks of a task
   const editGraph = (fn, group) => editAt(path, fn, group);
@@ -70,7 +71,8 @@ export default function App() {
   useEffect(() => { messageDoc.current = doc; }, [message]);
   useEffect(() => { if (messageDoc.current !== doc) setMessage((m) => (m?.undo ? null : m)); }, [doc]);
 
-  const show = (id) => { open(id); setSelected(null); };
+  /** Opens a network: that of a request, or of a task inside it. */
+  const show = (id, at) => { visit(id, at); setSelected(null); };
 
   // `enter` and `addSubTask` go to every card, so they stay the same while you work.
   const here = useRef(path);
@@ -357,9 +359,7 @@ export default function App() {
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
         <h1>{APP_NAME}</h1>
-        <select className="request-select" aria-label="Request" value={root.id} onChange={(e) => show(e.target.value)}>
-          {doc.graphs.map((x) => <option key={x.id} value={x.id}>{g.titleOf(x)}</option>)}
-        </select>
+        <RequestTree graphs={doc.graphs} current={root.id} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace} />
         <button className="button" onClick={newRequest}><span>New<span className="wide-only"> request</span></span></button>
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
