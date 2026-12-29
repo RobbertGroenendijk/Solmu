@@ -277,6 +277,58 @@ export const sourcesOf = (graph, id) => once(graph, `sources ${id}`, () => {
   return seenFrom(graph, id).flatMap(([g, key]) => read(g, key));
 });
 
+/**
+ * The wires from around a network that lead into it or out of it: { in: [link], out: [link] }. A link is one task (or
+ * other node) on the outside:
+ * { pin, graph, key, self, name, parent, flag, whole, wires: [{ wire, near }] }
+ * graph and key are where it is, and self is the key that this network's own task has there. near is the task inside
+ * that a wire leads to or from. Whole means there is also a wire to or from the network as a whole. Wires stay in the
+ * graph they are in, so both sides always show the same.
+ */
+export const linksOf = (graph) => once(graph, 'links', () => {
+  const links = { in: new Map(), out: new Map() };
+  if (graph.context) {
+    for (const [g, self] of seenFrom(graph.context.outer, graph.context.id)) {
+      const isInside = (key) => key === self || key.startsWith(`${self}/`);
+      for (const wire of g.wires) {
+        const side = isInside(wire.to) ? 'in' : 'out';
+        const [here, key] = side === 'in' ? [wire.to, wire.from] : [wire.from, wire.to];
+        const far = find(g, key);
+        if (!isInside(here) || isInside(key) || isEnd(far)) continue;
+        const pin = `${LINK}${pathOf(g).length}:${key}`;
+        if (!links[side].has(pin)) {
+          links[side].set(pin, {
+            pin, graph: g, key, self, whole: false, wires: [],
+            name: labelOf(g, key),
+            parent: key.includes('/') ? labelOf(g, key.slice(0, key.lastIndexOf('/'))) : null,
+            flag: far.kind === 'notify' ? null : flagOf(g, key),
+          });
+        }
+        const link = links[side].get(pin);
+        if (here === self) link.whole = true;
+        else link.wires.push({ wire, near: here.slice(self.length + 1) });
+      }
+    }
+  }
+  return { in: [...links.in.values()], out: [...links.out.values()] };
+});
+const LINK = 'link:';
+/** The link that has a pin, if it is the pin of one. */
+export const linkAt = (graph, pin) => (pin?.startsWith(LINK) ? [...linksOf(graph).in, ...linksOf(graph).out].find((l) => l.pin === pin) : undefined);
+
+/**
+ * Where a wire between two ends belongs: { graph, from, to }. An end is { key, pin }. With the pin of a link, the wire
+ * goes in the graph around this one. Null when a link is not wired to a task in the network.
+ */
+export function wireFor(graph, from, to) {
+  const [a, b] = [linkAt(graph, from.pin), linkAt(graph, to.pin)];
+  if (!a && !b) return { graph, from: from.key, to: to.key };
+  const near = a ? to.key : from.key;
+  if ((a && b) || isEnd(nodeOf(graph, splitKey(near).card))) return null;
+  const { graph: outer, key, self } = a || b;
+  return a ? { graph: outer, from: key, to: subKey(self, near) } : { graph: outer, from: subKey(self, near), to: key };
+}
+
 function combine(statuses) {
   if (statuses.includes('blocked')) return 'blocked';
   if (statuses.every((s) => s === 'todo' || s === 'ready')) return 'todo';

@@ -457,6 +457,13 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .combined .is-free { color: #a8a8a8; font-size: 14px; }
 .combined .is-free > span:last-child { padding: 0 6px; }
 .combined .is-free .port::after { background: var(--node); border-color: #a5a5a5; }
+.links { padding-bottom: 8px; }
+.links h4 { margin: 0; padding: 8px 14px 0; font-size: 14px; font-weight: 400; color: #a8a8a8; }
+.links .merged { padding-top: 2px; }
+.node .links-in li { padding: 0 16px 0 8px; }
+.node-request .links h4 { padding-left: 22px; }
+.node-request .links-in li { padding-left: 16px; }
+.links .merged-source { min-height: 40px; }
 .dialog::backdrop { background: #0008; }
 .dialog > div { padding: 10px 16px 16px; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }

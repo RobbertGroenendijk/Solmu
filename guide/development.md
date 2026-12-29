@@ -67,6 +67,7 @@ In `src/components/`, the main ones:
 | `TaskCard.jsx` | Cards, their sub-tasks, and frames |
 | `Parameters.jsx` | The side panel |
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
+| `LinkList.jsx` | What comes in from outside and goes out, on the request and done nodes |
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
@@ -126,6 +127,8 @@ The status `ready` is shown as *Awaiting*. The id stayed the same so that older 
 **The main board.** It is the only graph without a `context`. `isBoard()` and `isRequest()` tell which level a graph is, `requestOf()` gives the request it is part of, and `rootOf()` the board. Merge nodes find tasks anywhere on it.
 
 The tests also use a graph without a context that is not the board. That works like a request on its own.
+
+**Links to the outside.** A wire is stored in the innermost graph that holds both of its ends. `linksOf()` finds the wires around a network that lead into it or out of it, to show them on its request and done nodes. Nothing extra is stored for that. `wireFor()` says in which graph a wire pulled from such a pin belongs.
 
 **Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
 

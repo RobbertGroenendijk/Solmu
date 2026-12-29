@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
 import { messageFor } from '../src/lib/notify.js';
 import { sampleGraphs } from '../src/lib/sample.js';
-import { HEAD, buildScene, hasNested, wirePath } from '../src/lib/scene.js';
+import { HEAD, buildScene, hasNested } from '../src/lib/scene.js';
 import { flags, graph, levelOf, mark, t } from './helpers.js';
 
 const deep = () => graph([
@@ -25,7 +25,7 @@ test('with networks in place, every task with sub-tasks is a frame around them',
   const line = (from, to) => s.wires.some((w) => `${w.from.key}|${w.from.side}` === from && `${w.to.key}|${w.to.side}` === to);
   assert.ok(line('a/x|in', 'a/x/p|in') && line('a/x/q|out', 'a/x|out') && line('a/x|out', 'a/y|in') && line('a/x/q|out', 'b|in'));
   const inner = s.wires.find((w) => w.from.key === 'a/x/p');
-  assert.deepEqual(wirePath(deep(), inner), ['a', 'x']);
+  assert.deepEqual(g.pathOf(inner.graph), ['a', 'x']);
 });
 
 test('nothing overlaps and everything stays in its frame', () => {

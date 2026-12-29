@@ -1,5 +1,5 @@
 // Works out what is on the canvas and where, for one open graph.
-import { hasSubTasks, isBoard, isEnd, networkOf, passesOn, pathOf, splitKey } from './graph.js';
+import { hasSubTasks, isBoard, isEnd, linksOf, networkOf, passesOn, splitKey } from './graph.js';
 import { GRID, arrange, arrangeBoard } from './layout.js';
 
 // A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
@@ -20,6 +20,7 @@ export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubT
  * frames = [{ key, node, graph, x, y, w, h, depth }], outer frames before the ones inside them
  *          Cards of combine nodes also have pins: the ids of the wires into them, from top to bottom
  * wires  = [{ id, wire, graph, from: end, to: end }], where an end is { key, side }, and `to` has pin: the wire's id
+ *          Those that come from outside start or end at a pin on the request or done node, and are in an outer graph
  * loose  = the same without a wire: how work without wires fits in
  *
  * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The request
@@ -87,6 +88,21 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');
     const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));
     const [starts, ends] = [linked('to'), linked('from')];
+    if (!nested && !main) {
+      const links = linksOf(g);
+      for (const { pin, graph: outer, wires } of links.in) {
+        for (const { wire, near } of wires) {
+          scene.wires.push({ id: `in ${wire.id}`, wire, graph: outer, from: { key: request, side: 'out', pin }, to: { key: near, side: 'in', pin: wire.id } });
+          starts.add(splitKey(near).card);
+        }
+      }
+      for (const { pin, graph: outer, wires } of links.out) {
+        for (const { wire, near } of wires) {
+          scene.wires.push({ id: `out ${wire.id}`, wire, graph: outer, from: { key: near, side: 'out' }, to: { key: done, side: 'in', pin } });
+          ends.add(splitKey(near).card);
+        }
+      }
+    }
     // Requests don't have a common start or end.
     for (const node of main ? [] : g.nodes.filter((n) => isWork(n) || passesOn(n))) {
       const { id } = node;
@@ -105,6 +121,3 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
   scene.frames.sort((a, b) => a.depth - b.depth);
   return scene;
 }
-
-/** The path, from the open graph, of the graph a scene's wire is in. */
-export const wirePath = (open, line) => pathOf(line.graph).slice(pathOf(open).length);

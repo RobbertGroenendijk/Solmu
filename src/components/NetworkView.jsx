@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { find, isBoard, locate, statusOf, wireProblem } from '../lib/graph.js';
+import { find, isBoard, linkAt, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
-import { HEAD, buildScene, wirePath } from '../lib/scene.js';
+import { HEAD, buildScene } from '../lib/scene.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
 import { DepartmentMenu } from './Department.jsx';
@@ -152,7 +152,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     isHovered: () => Boolean(mouse.current),
     removeSelectedWire: () => {
       const line = scene.wires.find((w) => w.id === selected?.id);
-      if (line) onRemoveWire(wirePath(graph, line), line.wire.id);
+      if (line) onRemoveWire(pathOf(line.graph), line.wire.id);
     },
     cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); setDepartmentMenu(null); setTriggerMenu(null); setChartMenu(null); },
   }));
@@ -207,7 +207,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     if (!size) return null;
     const within = ids.slice(card.key.split('/').length);
     const port = size.ports[`${card.key}|${side}|${pin}`]
-      || (pin && card.node.kind === 'combine' && size.more && { x: 0, y: size.more })
+      || (pin && (card.node.kind === 'combine' || linkAt(card.graph, pin)) && size.more && { x: side === 'in' ? 0 : size.w, y: size.more })
       || size.ports[`${within.length ? `${card.key}/${within[0]}` : card.key}|${side}`]
       || (within.length && size.more && { x: side === 'in' ? 0 : size.w, y: size.more })
       || size.ports[`${card.key}|${side}`];
@@ -222,7 +222,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     return key && key !== w.key && !w.key.startsWith(`${key}/`) ? key : null;
   };
 
-  /** What a pulled wire would land on: the closest port, or else the task under the pointer. */
+  /** What a pulled wire would land on, as { key, pin }: the closest port, or else the task under the pointer. */
   const targetAt = (e, w) => {
     const side = w.side === 'out' ? 'in' : 'out';
     const p = toWorld(local(e));
@@ -234,19 +234,25 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
       if (s !== side || key === w.key) continue;
       const at = portAt(key, side, pin);
       const d = Math.hypot(at.x - p.x, at.y - p.y);
-      if (d < distance) { best = key; distance = d; }
+      if (d < distance) { best = { key, pin: linkAt(graph, pin) && pin }; distance = d; }
     }
-    return best || overAt(e, w);
+    const over = !best && overAt(e, w);
+    return best || (over ? { key: over } : null);
+  };
+
+  /** The wire that a pulled one would make, and why it can't be made, if so. */
+  const madeBy = (w, target) => {
+    const made = wireFor(graph, ...(w.side === 'out' ? [w, target] : [target, w]));
+    return { made, problem: made ? wireProblem(made.graph, made.from, made.to) : 'This can only be wired to a task in this network.' };
   };
 
   const finishWire = (e, w) => {
     const target = targetAt(e, w);
     setWire(null);
     if (target) {
-      const [from, to] = w.side === 'out' ? [w.key, target] : [target, w.key];
-      const problem = wireProblem(graph, from, to);
+      const { made, problem } = madeBy(w, target);
       if (problem) onMessage(problem);
-      else onConnect(from, to);
+      else onConnect(made);
     } else if (!document.elementFromPoint(e.clientX, e.clientY)?.closest('.node')) {
       openMenu(local(e), w);
     }
@@ -362,12 +368,11 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
   };
 
   const start = wire && portAt(wire.key, wire.side, wire.pin);
-  const landing = wire?.target && portAt(wire.target, wire.side === 'out' ? 'in' : 'out');
+  const landing = wire?.target && portAt(wire.target.key, wire.side === 'out' ? 'in' : 'out', wire.target.pin);
   const end = landing || wire?.at;
-  const refused = wire?.target
-    && wireProblem(graph, ...(wire.side === 'out' ? [wire.key, wire.target] : [wire.target, wire.key]));
+  const refused = wire?.target && madeBy(wire, wire.target).problem;
   const between = useCallback((line) => {
-    const a = portAt(line.from.key, line.from.side);
+    const a = portAt(line.from.key, line.from.side, line.from.pin);
     const b = portAt(line.to.key, line.to.side, line.to.pin);
     return a && b && { a, b, d: drawWire(a, b, settings.wires) };
   }, [portAt, settings.wires]);
@@ -397,10 +402,10 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
         )}
         {middle && (
           <div className="wire-actions" style={{ left: (middle.a.x + middle.b.x) / 2, top: (middle.a.y + middle.b.y) / 2, '--unzoom': 1 / view.z }}>
-            {find(chosen.graph, chosen.wire.to).kind !== 'notify' && (
-              <button onClick={() => onInsertChart(wirePath(graph, chosen), chosen.wire.id, { x: (middle.a.x + middle.b.x) / 2 - 132, y: (middle.a.y + middle.b.y) / 2 - 26 })}>Insert visualiser</button>
+            {find(chosen.graph, chosen.wire.to).kind !== 'notify' && pathOf(chosen.graph).length >= pathOf(graph).length && (
+              <button onClick={() => onInsertChart(pathOf(chosen.graph), chosen.wire.id, { x: (middle.a.x + middle.b.x) / 2 - 132, y: (middle.a.y + middle.b.y) / 2 - 26 })}>Insert visualiser</button>
             )}
-            <button onClick={() => onRemoveWire(wirePath(graph, chosen), chosen.wire.id)}>Remove wire</button>
+            <button onClick={() => onRemoveWire(pathOf(chosen.graph), chosen.wire.id)}>Remove wire</button>
           </div>
         )}
       </div>

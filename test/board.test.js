@@ -87,3 +87,34 @@ test('a new request has a board of its own', () => {
   const renamed = g.editInside(top, [made.id], (x) => g.updateNode(x, 'request', { name: 'Level 1' }));
   assert.equal(g.nodeOf(renamed, made.id).name, 'Level 1');
 });
+
+test('a network shows what comes in from outside and what goes out, at the task it is about', () => {
+  let top = g.addWire(g.addWire(g.addWire(board(), 'A/x', 'B/z'), 'A/y', 'B'), 'B/z', 'C');
+  const inside = g.networkOf(top, 'B');
+  const said = (links) => links.map((l) => [l.name, l.parent, l.flag, l.whole, l.wires.map((w) => w.near)]);
+  assert.deepEqual(said(g.linksOf(inside).in), [['x', 'Request A', 'ready', false, ['z']], ['y', 'Request A', 'todo', true, []]]);
+  assert.deepEqual(said(g.linksOf(inside).out), [['Request C', null, 'todo', false, ['z']]]);
+  const scene = buildScene(inside);
+  assert.deepEqual(scene.wires.map((w) => [w.from.key, Boolean(w.from.pin), w.to.key]), [['request', true, 'z'], ['z', false, 'done']]);
+  assert.equal(scene.loose.length, 0);
+  assert.deepEqual(g.linksOf(top), { in: [], out: [] });
+  // The same between tasks inside one request, and further in.
+  top = boardOf([readGraph({ ...raw([t('a', [t('p')]), t('b', [t('q', [t('r')])])], [['a/p', 'b/q/r'], ['a', 'done']]), id: 'A' })]);
+  const q = g.graphsAlong(top, ['A', 'b', 'q']).at(-1);
+  assert.deepEqual(said(g.linksOf(q).in), [['p', 'a', 'ready', false, ['r']]]);
+  assert.deepEqual(g.linksOf(g.graphsAlong(top, ['A', 'a'])[2]).out.map((l) => l.name), ['r']); // The end is no news.
+});
+
+test('wires pulled from outside links go in the network around it', () => {
+  const top = g.addWire(board(), 'A', 'B');
+  const inside = g.networkOf(top, 'B');
+  const { pin } = g.linksOf(inside).in[0];
+  const made = g.wireFor(inside, { key: 'request', pin }, { key: 'z' });
+  assert.deepEqual([made.graph.id, made.from, made.to], ['board', 'A', 'B/z']);
+  assert.equal(g.wireProblem(made.graph, made.from, made.to), null);
+  assert.equal(g.wireFor(inside, { key: 'request', pin }, { key: 'done' }), null);
+  assert.deepEqual(g.wireFor(inside, { key: 'request' }, { key: 'z' }).graph, inside);
+  const back = g.networkOf(top, 'A');
+  const out = g.linksOf(back).out[0].pin;
+  assert.deepEqual(['from', 'to'].map((k) => g.wireFor(back, { key: 'x' }, { key: 'done', pin: out })[k]), ['A/x', 'B']);
+});

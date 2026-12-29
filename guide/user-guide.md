@@ -83,6 +83,12 @@ A wire means that the task on the right waits for the one on the left. You can w
 | Green | Done, so nothing to wait for |
 | Purple | Comes from something that was cut |
 
+**Wires from outside.** When a task waits for something outside the network you are in, the first node lists it under *Comes in*, with a wire to the task that needs it. The Done node lists what waits for work in here, under *Goes out to*. This is the same wire that you see one level up, so removing it in one place removes it in both.
+
+- Pull a wire from a pin in either list to connect more tasks to it.
+- *Before everything here* means that the whole network waits for it. *After everything here* means that it waits for the whole network.
+- Click a name to go there.
+
 Faint lines show where tasks without wires fit in. Solmu refuses a wire that would make work wait for itself, and says why.
 
 ## Kinds of nodes

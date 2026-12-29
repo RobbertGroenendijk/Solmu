@@ -151,6 +151,17 @@ export default function App() {
     const task = { ...made, x: x0, y: y0 };
     // A sub-task already has the department of the task it is in.
     if (task.kind === 'work' && path.length + into.length === 1 && settings.department !== 'none') task.department = settings.department;
+    const link = g.linkAt(graph, wire?.pin);
+    if (link) {
+      // The wire to what is outside goes in the network around this one.
+      editAt(g.pathOf(link.graph), (outer) => {
+        const next = g.editInside(outer, link.self.split('/'), (x) => (expanded ? g.addBelow(x, task) : g.addTask(x, task)));
+        const near = g.subKey(link.self, task.id);
+        return wire.side === 'out' ? g.addWire(next, link.key, near) : g.addWire(next, near, link.key);
+      });
+      setSelected({ type: 'node', key: task.id });
+      return;
+    }
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while networks are shown in place.
       const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
@@ -185,10 +196,10 @@ export default function App() {
     const place = g.locate(graph, key);
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { view }));
   };
-  const insertChart = (inside, wireId, at) => {
+  const insertChart = (level, wireId, at) => {
     const chart = { ...g.makeChart(settings.chart), x: land(at.x), y: land(at.y) };
-    editAt([...path, ...inside], (x) => g.insertOnWire(x, wireId, chart));
-    setSelected({ type: 'node', key: [...inside, chart.id].join('/') });
+    editAt(level, (x) => g.insertOnWire(x, wireId, chart));
+    setSelected({ type: 'node', key: [...level.slice(path.length), chart.id].join('/') });
   };
   const sendNotice = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
@@ -204,9 +215,9 @@ export default function App() {
     editAt(g.pathOf(place.graph), (x) => g.setFlag(x, place.id, flag));
   };
 
-  const connect = (from, to) => {
-    editGraph((x) => g.addWire(x, from, to));
-    const shared = g.sharedTask(from, to);
+  const connect = ({ graph: level, from, to }) => {
+    editAt(g.pathOf(level), (x) => g.addWire(x, from, to));
+    const shared = level === graph && g.sharedTask(from, to);
     if (shared && !expanded) say(`“${g.labelOf(graph, to)}” now depends on “${g.labelOf(graph, from)}”. Open “${g.labelOf(graph, shared)}” to see the wire.`, true);
   };
 
@@ -235,7 +246,7 @@ export default function App() {
     say(`Deleted ${name}${g.hasSubTasks(task) ? ` and its ${at.length ? 'sub-tasks' : 'tasks'}` : ''}.${lost}`, true);
   };
 
-  const removeWire = (inside, id) => { editAt([...path, ...inside], (x) => g.removeWire(x, id)); setSelected(null); };
+  const removeWire = (at, id) => { editAt(at, (x) => g.removeWire(x, id)); setSelected(null); };
 
   const startRequest = () => {
     const request = newRequest(requestSettings);
