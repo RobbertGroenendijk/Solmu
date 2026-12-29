@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { isBoard, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, networkOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
@@ -133,7 +133,7 @@ const cutClass = (graph, node) => (flagOf(graph, node.id) === 'cut' ? ' is-cut' 
 export const FrameBack = memo(function FrameBack({ item, selected, onAddSubTask }) {
   return (
     <div className={`frame${selected ? ' is-selected' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
-      <button className="add-task" onClick={() => onAddSubTask(item.key)}>Add sub-task</button>
+      <button className="add-task" onClick={() => onAddSubTask(item.key)}>{isBoard(item.graph) ? 'Add task' : 'Add sub-task'}</button>
     </div>
   );
 });
@@ -205,7 +205,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
         </ul>
       )}
       {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}
-      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>}
+      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>{isBoard(graph) ? 'Add task' : 'Add sub-task'}</button>}
     </article>
   );
 }

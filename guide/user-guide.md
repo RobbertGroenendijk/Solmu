@@ -1,6 +1,7 @@
 # User guide
 
 - [Your first request](#your-first-request)
+- [The main board](#the-main-board)
 - [Tasks and sub-tasks](#tasks-and-sub-tasks)
 - [Statuses](#statuses)
 - [Wires](#wires)
@@ -25,13 +26,25 @@ The request *How every node works* shows each kind of node with an explanation o
 
 ![Every kind of node in one request](images/nodes.png)
 
+## The main board
+
+The main board holds all requests. Each one is a card that lists its tasks, because a request is a task too.
+
+![The main board with a card for every request](images/board.png)
+
+- **Double-click a request** to open it. Press `U`, or **Main board** at the top left, to go back.
+- **Wire requests together** when one has to wait for another. You can also wire a single task in one request to a task in another.
+- **Any kind of node works here**, such as a visualiser that shows how several requests are going.
+- Requests without wires fill rows. Those that are wired together are laid out from left to right above them.
+- Press `E` to see the networks of all requests on one sheet.
+
 ## Tasks and sub-tasks
 
 Everything is a task. A task has a name, department, owner, description, Jira link and status, and can be broken up into sub-tasks, as many levels deep as you need.
 
 - A card lists its direct sub-tasks. Click one to read its description.
 - **Double-click a card** to open it. Its sub-tasks are then cards with wires of their own, between a request and a done node. The bar at the top left takes you back.
-- **The menu at the top** has every request, with its tasks and their sub-tasks to fold out, and the status of each. Click a request or a task with sub-tasks to open it. Any other task shows in the network it is in. The bin on a row, or `Delete`, removes that request or task with everything in it. **Undo** brings it back.
+- **The menu at the top** has the main board and every request, with its tasks and their sub-tasks to fold out, and the status of each. Click a request or a task with sub-tasks to open it. Any other task shows in the network it is in. The bin on a row, or `Delete`, removes that request or task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
 - Press `E` to see all networks at once, each in a frame.
 
@@ -80,7 +93,7 @@ A piece of work, as described above.
 
 ### Merge node
 
-Waits for tasks in other networks, in the same request or a different one, like an Object Merge in Houdini. It can also wait for a whole request.
+Waits for tasks in other networks, in the same request or a different one, like an Object Merge in Houdini. It can also wait for a whole request. Use it where a wire on the main board would not be clear enough, or to follow work deep inside another request.
 
 - Search for tasks by name, or paste a key. You can pick several.
 - With several, it lists them and is done when all of them are. Each has a port of its own, for work that only waits for that one.
@@ -189,11 +202,11 @@ Requests are saved in the browser you use, after every change. That means:
 - Clearing the browser's data for the site removes them.
 - Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
 
-Use **Export request** in the `...` menu to save a request as a file, and **Import request** to open one. A file holds one request, so export the others too if a merge node follows them.
+In the `...` menu, **Export everything** saves the main board with all requests as a file. That is the best backup. **Export request** saves only the request you are in, without its wires on the main board. **Import a file** opens either one and adds it to what you have.
 
 ## Problems
 
-**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Export your request before you close the page.
+**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export everything** before you close the page.
 
 **"Part of your saved work could not be read."** Requests that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
 

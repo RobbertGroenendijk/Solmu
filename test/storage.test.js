@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { asRequest, boardOf } from '../src/lib/board.js';
 import { emptyGraph } from '../src/lib/graph.js';
 import { sampleGraphs } from '../src/lib/sample.js';
 import { fingerprint, isSameWork, load } from '../src/lib/storage.js';
@@ -10,20 +11,23 @@ const withSaved = (doc, where = 'solmu:v2', had = null) => {
   return load();
 };
 
+const requestsOf = ({ board }) => board.nodes.filter((n) => n.kind === 'work');
+const ids = (doc) => requestsOf(doc).map((n) => n.id);
+
 test('starts with the examples', () => {
-  assert.deepEqual(withSaved(null).graphs.map((g) => g.id), sampleGraphs().map((g) => g.id));
+  assert.deepEqual(ids(withSaved(null)), sampleGraphs().map((g) => g.id));
 });
 
 test('changed old examples and own requests survive an update of the examples', () => {
   const mine = emptyGraph('Mine');
   const changed = { ...emptyGraph('Changed'), id: 'example-model' };
   const doc = withSaved({ graphs: [changed, mine], current: mine.id }, 'solmu:v1');
-  const names = doc.graphs.map((g) => g.nodes[0].name);
+  const names = requestsOf(doc).map((n) => n.name);
   assert.deepEqual(names.slice(-2), ['Changed', 'Mine']);
-  assert.equal(doc.graphs.length, 5);
-  assert.equal(doc.current, mine.id);
-  assert.notEqual(doc.graphs[3].id, 'example-model');
-  assert.deepEqual(withSaved(doc).graphs.map((g) => g.id), doc.graphs.map((g) => g.id)); // Only once.
+  assert.equal(ids(doc).length, 5);
+  assert.deepEqual(doc.path, [mine.id]);
+  assert.notEqual(ids(doc)[3], 'example-model');
+  assert.deepEqual(ids(withSaved(doc, 'solmu:v3')), ids(doc)); // Only once.
 });
 
 test('a new layout does not count as a change', () => {
@@ -34,16 +38,15 @@ test('a new layout does not count as a change', () => {
 
 test('the example of every node is added once', () => {
   const [character, attack] = sampleGraphs();
-  const ids = (doc) => doc.graphs.map((g) => g.id);
   const before = { graphs: [character, attack], current: attack.id };
   assert.deepEqual(ids(withSaved(before)), [character.id, attack.id, 'example-3-nodes']);
-  assert.equal(withSaved(before).current, attack.id);
+  assert.deepEqual(withSaved(before).path, [attack.id]);
   assert.deepEqual(ids(withSaved(before, 'solmu:v2', 'nodes')), [character.id, attack.id]); // Deleted since.
   // Without the other example, its merge node follows a request that is there.
   const mine = emptyGraph('Mine');
   const alone = withSaved({ graphs: [mine], current: mine.id });
-  const source = alone.graphs[1].nodes.find((n) => n.kind === 'merge').sources[0];
-  assert.equal(source, alone.graphs[0].nodes[0].key);
+  const source = requestsOf(alone)[1].inside.nodes.find((n) => n.kind === 'merge').sources[0];
+  assert.equal(source, requestsOf(alone)[0].key);
 });
 
 test('one request that cannot be read leaves the others alone, and a copy is kept', () => {
@@ -52,7 +55,7 @@ test('one request that cannot be read leaves the others alone, and a copy is kep
   const text = JSON.stringify({ graphs: [mine, { nodes: [null], wires: [] }], current: mine.id });
   globalThis.localStorage = { getItem: (key) => (key === 'solmu:v2' ? text : null), setItem: (key, value) => { saved[key] = value; } };
   const doc = load();
-  assert.ok(doc.graphs.some((g) => g.id === mine.id));
+  assert.ok(ids(doc).includes(mine.id));
   assert.equal(doc.unreadable, 1);
   assert.equal(saved['solmu:backup'], text);
   assert.equal(withSaved({ graphs: [mine], current: mine.id }).unreadable, 0);
@@ -67,15 +70,34 @@ test('every kind of change to an example counts as a change', () => {
 });
 
 test('the same work is recognised after saving and loading', () => {
-  const graphs = sampleGraphs();
-  assert.ok(isSameWork(graphs, JSON.parse(JSON.stringify(graphs))));
-  assert.ok(!isSameWork(graphs, graphs.slice(1)));
+  const board = boardOf(sampleGraphs());
+  assert.ok(isSameWork(board, JSON.parse(JSON.stringify(board))));
+  assert.ok(!isSameWork(board, boardOf(sampleGraphs().slice(1))));
 });
 
 test('an untouched example of every node makes way for the new one', () => {
   const [character] = sampleGraphs();
   const old = JSON.parse(readFileSync(new URL('./example-2-nodes.json', import.meta.url)));
-  assert.deepEqual(withSaved({ graphs: [character, old], current: old.id }, 'solmu:v2', 'nodes').graphs.map((g) => g.id), [character.id, 'example-3-nodes']);
+  assert.deepEqual(ids(withSaved({ graphs: [character, old], current: old.id }, 'solmu:v2', 'nodes')), [character.id, 'example-3-nodes']);
   const mine = { ...old, nodes: old.nodes.map((n) => ({ ...n, name: `${n.name}!` })) };
-  assert.deepEqual(withSaved({ graphs: [character, mine], current: mine.id }, 'solmu:v2', 'nodes').graphs.map((g) => g.id), [character.id, old.id]);
+  assert.deepEqual(ids(withSaved({ graphs: [character, mine], current: mine.id }, 'solmu:v2', 'nodes')), [character.id, old.id]);
+});
+
+test('requests from before the main board keep their work, keys and place', () => {
+  const graphs = sampleGraphs();
+  const doc = withSaved({ graphs, current: graphs[0].id, path: ['concept', 'sheet'] }, 'solmu:v2', 'nodes');
+  assert.deepEqual(doc.path, [graphs[0].id, 'concept', 'sheet']);
+  graphs.forEach((graph) => assert.deepEqual(asRequest(doc.board, graph.id), graph));
+  // Saved and loaded in the new form.
+  assert.deepEqual(withSaved({ board: doc.board, path: doc.path }, 'solmu:v3'), doc);
+});
+
+test('a request on the board that cannot be read leaves the others alone', () => {
+  const [a, b] = [emptyGraph('A'), emptyGraph('B')];
+  const board = boardOf([a, b]);
+  const damaged = { ...board, nodes: board.nodes.map((n) => (n.id === a.id ? { ...n, inside: { nodes: [null], wires: [] } } : n)) };
+  const saved = {};
+  globalThis.localStorage = { getItem: (key) => (key === 'solmu:v3' ? JSON.stringify({ board: damaged, path: [] }) : null), setItem: (key, value) => { saved[key] = value; } };
+  const doc = load();
+  assert.deepEqual([ids(doc), doc.unreadable, 'solmu:backup' in saved], [[b.id], 1, true]);
 });

@@ -1,12 +1,14 @@
 // Where the work is kept. For now that is this browser only.
 // To share requests between people, replace load() and save() with calls to a backend.
+import { boardOf, readBoard } from './board.js';
 import { newId } from './graph.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
 
-const KEY = 'solmu:v2';
-// From when nodes held tasks. It is read once and never changed, so it stays behind as a copy.
-const OLD_KEY = 'solmu:v1';
+const KEY = 'solmu:v3';
+// From when requests were apart from each other, and from when nodes held tasks. They are read once and never
+// changed, so they stay behind as a copy.
+const OLD_KEYS = ['solmu:v2', 'solmu:v1'];
 
 /** A short code for what a request says, whatever its layout. */
 export function fingerprint(graph) {
@@ -79,22 +81,32 @@ function readAll(list) {
   return { graphs, unreadable: list.length - graphs.length };
 }
 
-/** The saved work: { graphs, current, path, unreadable }, or the examples when there is none. */
+/** The main board from a save with separate requests, brought up to date: { board, path, unreadable }. */
+function fromRequests(raw) {
+  const read = readAll(raw.graphs);
+  const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: read.graphs, current: raw.current })));
+  if (!graphs.length) throw new Error('Nothing in it');
+  const isThere = graphs.some((g) => g.id === current);
+  const inside = isThere && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
+  return { board: boardOf(graphs), path: isThere ? [current, ...inside] : [], unreadable: read.unreadable };
+}
+
+/** The saved work: { board, path, unreadable }, or the examples when there is none. */
 export function load() {
   let text = null;
   try {
-    text = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY);
-    const raw = JSON.parse(text);
-    const read = readAll(raw.graphs);
-    if (read.unreadable) keepCopy(text);
-    const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: read.graphs, current: raw.current })));
-    const found = graphs.some((g) => g.id === current);
-    const path = found && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
-    if (graphs.length) return { graphs, current: found ? current : graphs[0].id, path, unreadable: read.unreadable };
-  } catch { /* Nothing saved yet, or storage is unavailable. */ }
+    text = localStorage.getItem(KEY);
+    const isOld = !text;
+    if (isOld) text = OLD_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) || null;
+    if (text) {
+      const raw = JSON.parse(text);
+      const doc = isOld ? fromRequests(raw) : { ...readBoard(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
+      if (doc.unreadable) keepCopy(text);
+      return doc;
+    }
+  } catch { /* Not readable at all, or storage is unavailable. */ }
   if (text) keepCopy(text);
-  const graphs = sampleGraphs();
-  return { graphs, current: graphs[0].id, path: [], unreadable: text ? 1 : 0 };
+  return { board: boardOf(sampleGraphs()), path: [], unreadable: text ? 1 : 0 };
 }
 
 /** Returns false when the browser refused to store the data. */
@@ -115,8 +127,8 @@ export function onOtherTab(callback) {
   return () => window.removeEventListener('storage', listen);
 }
 
-/** Whether two lists of requests say the same, however they were made. */
-export const isSameWork = (a, b) => JSON.stringify(a.map((g) => readGraph(g))) === JSON.stringify(b.map((g) => readGraph(g)));
+/** Whether two main boards say the same, however they were made. */
+export const isSameWork = (a, b) => JSON.stringify(readGraph(a)) === JSON.stringify(readGraph(b));
 
 /** The saved work as it is stored, for a copy. */
 export function savedText() {

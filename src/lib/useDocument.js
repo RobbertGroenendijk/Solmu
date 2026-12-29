@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { editInside, graphsAlong, linkGraphs, unlink } from './graph.js';
+import { editInside, graphsAlong } from './graph.js';
 import { settle } from './notices.js';
 import { isSameWork, load, onOtherTab, save } from './storage.js';
 
 const LIMIT = 100;
 
-const rootOf = (doc) => {
-  const graphs = linkGraphs(doc.graphs);
-  return graphs.find((g) => g.id === doc.current) || graphs[0];
-};
-
 /** The path of the open network, without the part that no longer exists. */
-const pathOf = (doc) => (doc.path || []).slice(0, graphsAlong(rootOf(doc), doc.path || []).length - 1);
+const pathOf = ({ board, path }) => path.slice(0, graphsAlong(board, path).length - 1);
 
 /**
- * All requests plus undo history. The document is saved after every change, and follows what other tabs save.
- * doc = { graphs, current, path }, where path leads from the current request into its tasks.
+ * The main board plus undo history. The document is saved after every change, and follows what other tabs save.
+ * doc = { board, path }, where path leads from the main board to the open network.
  */
 export function useDocument() {
   const [state, setState] = useState(() => {
@@ -45,10 +40,9 @@ export function useDocument() {
   useEffect(() => onOtherTab(() => {
     const mine = latest.current;
     if (stored.current !== mine) return; // A newer change in this tab is about to be saved.
-    const { graphs, current } = load();
-    if (isSameWork(graphs, mine.graphs)) return;
-    const isOpen = graphs.some((g) => g.id === mine.current);
-    const next = { graphs, current: isOpen ? mine.current : current, path: isOpen ? mine.path : [] };
+    const { board } = load();
+    if (isSameWork(board, mine.board)) return;
+    const next = { board, path: mine.path };
     stored.current = next;
     // Undo would take the work of the other tab away again.
     setState((s) => ({ ...s, doc: next, past: [], future: [], group: null }));
@@ -59,18 +53,16 @@ export function useDocument() {
     setState((s) => {
       let next = fn(s.doc);
       if (next === s.doc) return s;
-      if (next.graphs !== s.doc.graphs) next = { ...next, graphs: settle(next.graphs) };
+      if (next.board !== s.doc.board) next = { ...next, board: settle(next.board) };
       const past = group && group === s.group ? s.past : [...s.past, s.doc].slice(-LIMIT);
       return { ...s, doc: next, past, future: [], group };
     });
   }, []);
 
-  // Edits the graph at a path of task ids in the current request.
-  /** Edits the network at a path, in the open request or in the one with id `request`. */
-  const editAt = useCallback((path, fn, group, request) => change((d) => {
-    const graph = rootOf(request ? { ...d, current: request } : d);
-    const next = editInside(graph, path, fn);
-    return next === graph ? d : { ...d, graphs: d.graphs.map((g) => (g.id === graph.id ? unlink(next) : g)) };
+  /** Edits the network at a path of task ids from the main board. */
+  const editAt = useCallback((path, fn, group) => change((d) => {
+    const board = editInside(d.board, path, fn);
+    return board === d.board ? d : { ...d, board };
   }, group), [change]);
 
   const undo = useCallback(() => setState((s) => (s.past.length
@@ -79,14 +71,13 @@ export function useDocument() {
     ? { ...s, doc: s.future[0], past: [...s.past, s.doc], future: s.future.slice(1), group: null } : s)), []);
 
   // Moving around is not an edit, so it is left out of the history.
-  const visit = useCallback((id, path) => setState((s) => ({ ...s, doc: { ...s.doc, current: id, path }, group: null })), []);
   const dive = useCallback((next) => setState((s) => ({ ...s, doc: { ...s.doc, path: next(pathOf(s.doc)) }, group: null })), []);
 
   const path = pathOf(doc);
-  const graphs = graphsAlong(rootOf(doc), path);
+  const graphs = graphsAlong(doc.board, path);
 
   return {
-    doc, change, editAt, undo, redo, visit, dive, saved, path, graphs, unreadable: state.unreadable,
+    doc, change, editAt, undo, redo, dive, saved, path, graphs, unreadable: state.unreadable,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
   };

@@ -1,10 +1,10 @@
 import { flagName } from '../config.js';
-import { flagOf, mergedOf, rootOf, titleOf } from '../lib/graph.js';
+import { flagOf, mergedOf, requestOf, titleOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
 import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
 
-const requestOf = (s) => titleOf(rootOf(s.graph));
+const requestName = (s) => (s.whole ? s.name : titleOf(requestOf(s.graph)));
 
 /** Where the tasks of a merge node are, in a few words. */
 export function originOf(graph, id) {
@@ -12,7 +12,7 @@ export function originOf(graph, id) {
   const there = merged.filter((s) => !s.missing);
   if (!there.length) return 'Not in this browser';
   if (merged.length === 1) return there[0].whole ? 'Whole request' : `From ${there[0].trail.at(-1)}`;
-  const requests = new Set(there.map(requestOf));
+  const requests = new Set(there.map(requestName));
   return requests.size > 1 ? `From ${requests.size} requests` : `From ${[...requests][0]}`;
 }
 

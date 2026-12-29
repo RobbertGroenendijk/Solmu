@@ -40,7 +40,7 @@ export function readGraph(input, place = null) {
   if (!input || !Array.isArray(input.nodes) || !Array.isArray(input.wires)) throw new Error('Not a request file');
   const raw = input.nodes.some((n) => Array.isArray(n.tasks)) ? fromNodesWithTasks(input) : input;
   const text = (v) => (typeof v === 'string' ? v : '');
-  const readId = (v) => (/^[\w-]+$/.test(v) ? String(v) : newId());
+  const readId = (v) => (/^[\w-]+$/.test(v ?? '') ? String(v) : newId());
   const graphId = readId(raw.id);
   const here = place || graphId;
   const read = (n, id) => ({

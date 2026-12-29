@@ -16,7 +16,7 @@ Solmu is a React app without a server. esbuild bundles `src/` into `docs/`, whic
 
 ```mermaid
 flowchart LR
-  storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>requests, undo]
+  storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>main board, undo]
   document --> app[App.jsx<br/>selection, actions]
   app --> scene[scene.js<br/>what goes where]
   scene --> view[NetworkView.jsx<br/>canvas]
@@ -36,7 +36,7 @@ Two ideas explain most of the code:
 | --- | --- |
 | `build.mjs` | The build and the development server |
 | `src/config.js` | App name, departments, statuses, triggers and charts |
-| `src/App.jsx` | Selection, shortcuts, and every action on the open request |
+| `src/App.jsx` | Selection, shortcuts, and every action on the open network |
 | `src/styles.css` | All styles |
 
 In `src/lib/`, without React unless noted:
@@ -44,6 +44,7 @@ In `src/lib/`, without React unless noted:
 | File | What is in it |
 | --- | --- |
 | `graph.js` | The rules: statuses, dependencies, loops, merge nodes, and edits |
+| `board.js` | The main board: requests as tasks on it, and importing files into it |
 | `layout.js` | The grid and auto layout |
 | `read.js` | Reading and cleaning saved requests and files, also from older versions |
 | `scene.js` | Which cards, frames and wires are on the canvas, and where |
@@ -56,7 +57,7 @@ In `src/lib/`, without React unless noted:
 | `sample.js` | The example requests |
 | `settings.js` | Preferences and their options |
 | `storage.js` | Loading and saving |
-| `useDocument.js` | React hook with all requests and the undo history |
+| `useDocument.js` | React hook with the main board and the undo history |
 
 In `src/components/`, the main ones:
 
@@ -76,7 +77,9 @@ In `src/components/`, the main ones:
 
 ## Data format
 
-An exported file holds one request, which is a graph:
+Everything is one graph: the main board. Its tasks are the requests, and the graph `inside` a request holds the tasks of that request.
+
+A file with everything is `{ board: graph }`. A file with one request is the graph of that request, with its name and the rest on the request node.
 
 ```js
 graph = {
@@ -102,7 +105,7 @@ node = {
 | Kind | Extra fields | Notes |
 | --- | --- | --- |
 | `work` | | A task |
-| `request`, `done` | | Every graph has exactly one of each |
+| `request`, `done` | | Every graph has exactly one of each. Those of the main board never show |
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
 | `combine` | | Passes dependencies on, and nothing else |
@@ -120,7 +123,9 @@ The status `ready` is shown as *Awaiting*. The id stayed the same so that older 
 
 **Networks inside tasks.** `networkOf(graph, id)` gives the graph inside a task, with a `context` that says where it is: the graph around it, the path to it, and what it has to wait for. Use it instead of `node.inside`, which knows nothing of its surroundings.
 
-**Several requests.** `linkGraphs(graphs)` gives every request a `world`, so merge nodes can find tasks in the others. `unlink()` takes it off again before saving.
+**The main board.** It is the only graph without a `context`. `isBoard()` and `isRequest()` tell which level a graph is, `requestOf()` gives the request it is part of, and `rootOf()` the board. Merge nodes find tasks anywhere on it.
+
+The tests also use a graph without a context that is not the board. That works like a request on its own.
 
 **Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
 
@@ -142,8 +147,8 @@ Everything is in the browser's `localStorage`:
 
 | Name | What is in it |
 | --- | --- |
-| `solmu:v2` | All requests, and which one is open |
-| `solmu:v1` | The save from before everything was a task. It is only read |
+| `solmu:v3` | `{ board, path }`: the main board, and which network is open |
+| `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:examples` | That the example of every node was added |
 | `solmu:snap`, `solmu:grid-size` and so on | Settings, one for each id in `settings.js` |
@@ -155,7 +160,7 @@ A tab saves only when it has a change of its own, and takes over what other tabs
 `load()`, `save()` and `onOtherTab()` in `storage.js` are the only places that touch the saved requests. To share requests between people, replace those. Three things to plan for:
 
 - `load()` answers right away now, and a server does not. `useDocument` needs a state for loading.
-- All requests are saved as one document. With several people, save per request or per change, or they overwrite each other's work.
+- Everything is saved as one document. With several people, save per request or per change, or they overwrite each other's work.
 - Sending Slack messages and email needs a secret, so it belongs on the server and never in this code. `noticeText()` and `messageFor()` already make the messages.
 
 ## Changing things
@@ -203,7 +208,7 @@ Measured with 8 requests of 360 tasks each, which is far more than most projects
 
 | | Time |
 | --- | --- |
-| Reading all saved requests | 110 ms |
+| Reading everything that is saved | 130 ms |
 | Working everything out after an edit | 20 to 35 ms |
 | Moving or zooming the canvas, 60 cards | 12 to 16 ms per step |
 

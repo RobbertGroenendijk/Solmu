@@ -4,9 +4,9 @@
 // be sent when the flag is different now and the node listens for that. So a flag that goes back again before
 // anything was sent, by hand or with undo, leaves nothing behind.
 import { TRIGGERS, departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, flagOf, linkGraphs, networksOf, nodeOf, placeOf, rootOf, sourcesOf, titleOf } from './graph.js';
+import { cutReason, departmentIdOf, flagOf, networksOf, nodeOf, placeOf, requestOf, sourcesOf, titleOf } from './graph.js';
 
-const listeners = (graphs) => linkGraphs(graphs).flatMap(networksOf)
+const listeners = (board) => networksOf(board)
   .flatMap((graph) => graph.nodes.filter((n) => n.kind === 'notify').map(({ id }) => ({ graph, id })));
 
 /** What a notify node listens to: [{ graph, key, wire, name, parent, flag }]. */
@@ -27,14 +27,14 @@ export function noticeOf(graph, id) {
   return changes.length ? { changes, complete: complete && when.includes('all') } : null;
 }
 
-/** Every notify node with something to send, in all requests: [{ graph, id }]. */
-export const waitingNotices = (graphs) => listeners(graphs).filter(({ graph, id }) => noticeOf(graph, id));
+/** Every notify node with something to send, on the main board and inside it: [{ graph, id }]. */
+export const waitingNotices = (board) => listeners(board).filter(({ graph, id }) => noticeOf(graph, id));
 
 const nameOf = (wireGraph, wire) => `${placeOf(wireGraph, '')}${wire.id}`;
 
 /** Sets `seen` on wires. marks = Map from nameOf(wire) to a flag. */
-function withSeen(graphs, marks) {
-  if (!marks.size) return graphs;
+function withSeen(board, marks) {
+  if (!marks.size) return board;
   const mark = (graph, place) => {
     const wires = graph.wires.map((w) => (marks.has(`${place}/${w.id}`) ? { ...w, seen: marks.get(`${place}/${w.id}`) } : w));
     const nodes = graph.nodes.map((n) => {
@@ -44,25 +44,25 @@ function withSeen(graphs, marks) {
     const same = wires.every((w, i) => w === graph.wires[i]) && nodes.every((n, i) => n === graph.nodes[i]);
     return same ? graph : { ...graph, wires, nodes };
   };
-  return graphs.map((g) => mark(g, g.id));
+  return mark(board, board.id);
 }
 
 /** After every edit: new wires start from how things are now, and changes nobody listens for are let go. */
-export function settle(graphs) {
+export function settle(board) {
   const marks = new Map();
-  for (const { graph, id } of listeners(graphs)) {
+  for (const { graph, id } of listeners(board)) {
     const inputs = inputsOf(graph, id);
     const complete = isComplete(inputs);
     for (const s of inputs) {
       if (s.flag !== s.wire.seen && !isNews(nodeOf(graph, id).when, s, complete)) marks.set(nameOf(s.graph, s.wire), s.flag);
     }
   }
-  return withSeen(graphs, marks);
+  return withSeen(board, marks);
 }
 
-/** The requests after what a notify node was waiting to send has been sent. */
-export const markSent = (graphs, graph, id) =>
-  withSeen(graphs, new Map(noticeOf(graph, id)?.changes.map((s) => [nameOf(s.graph, s.wire), s.flag])));
+/** The main board after what a notify node was waiting to send has been sent. */
+export const markSent = (board, graph, id) =>
+  withSeen(board, new Map(noticeOf(graph, id)?.changes.map((s) => [nameOf(s.graph, s.wire), s.flag])));
 
 const said = (flag) => (flag === 'ready' ? 'can start' : `is ${flagName(flag).toLowerCase()}`);
 
@@ -71,7 +71,7 @@ export function noticeText(graph, id) {
   const notice = noticeOf(graph, id);
   if (!notice) return null;
   const { changes, complete } = notice;
-  const request = titleOf(rootOf(graph));
+  const request = titleOf(requestOf(graph));
   const news = complete ? 'everything is done' : changes.length === 1 ? `${changes[0].name} ${said(changes[0].flag)}` : `${changes.length} updates`;
   const lines = (complete ? inputsOf(graph, id) : changes).map((s) => {
     const department = departmentIdOf(s.graph, s.key);

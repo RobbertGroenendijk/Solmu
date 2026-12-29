@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { asRequest, boardOf } from '../src/lib/board.js';
 import * as g from '../src/lib/graph.js';
 import * as read from '../src/lib/read.js';
 import * as layout from '../src/lib/layout.js';
@@ -8,7 +9,7 @@ import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { progressOf, tasksAt } from '../src/lib/progress.js';
 import { buildScene } from '../src/lib/scene.js';
 import { keyFor } from '../src/lib/keys.js';
-import { flags, graph, levelOf, mark, raw, t } from './helpers.js';
+import { flags, graph, levelOf, mark, raw, t, offBoard, onBoard } from './helpers.js';
 
 const c = (id = 'c', scope = 'before') => ({ id, kind: 'chart', view: 'bar', scope });
 const names = (top, id = 'c') => tasksAt(top, id).map((x) => x.name).sort();
@@ -29,7 +30,7 @@ test('counts everything before it, or only what is wired in', () => {
 });
 
 test('counts the source of a merge node', () => {
-  const [top] = g.linkGraphs([
+  const [top] = onBoard([
     read.readGraph({ ...raw([{ id: 'm', kind: 'merge', source: keyFor('B') }, c()], [['m', 'c']]), id: 'A' }),
     read.readGraph({ ...raw([t('s', [t('x'), t('y')]), t('z')]), id: 'B' }),
   ]);
@@ -78,17 +79,17 @@ test('it goes into a wire and comes out again', () => {
 });
 
 test('a notify node can listen to a visualiser', () => {
-  const start = settle([graph([t('a'), t('b'), c(), { id: 'n', kind: 'notify', when: ['done'] }], [['a', 'c'], ['b', 'c'], ['c', 'n']])]);
-  const step = (list, id) => settle([g.unlink(mark(g.linkGraphs(list)[0], id, 'done'))]);
+  const settled = (list) => { const board = settle(boardOf(list)); return list.map((x) => asRequest(board, x.id)); };
+  const start = settled([graph([t('a'), t('b'), c(), { id: 'n', kind: 'notify', when: ['done'] }], [['a', 'c'], ['b', 'c'], ['c', 'n']])]);
+  const step = (list, id) => settled([offBoard(mark(onBoard(list)[0], id, 'done'))]);
   const one = step(start, 'a');
-  assert.equal(noticeOf(g.linkGraphs(one)[0], 'n'), null);
-  assert.equal(noticeOf(g.linkGraphs(step(one, 'b'))[0], 'n').changes.length, 1);
+  assert.equal(noticeOf(onBoard(one)[0], 'n'), null);
+  assert.equal(noticeOf(onBoard(step(one, 'b'))[0], 'n').changes.length, 1);
 });
 
 test('the example shows every kind of node, and each has something to show', async () => {
   const { sampleGraphs } = await import('../src/lib/sample.js');
-  const list = settle(sampleGraphs());
-  const top = g.linkGraphs(list)[2];
+  const top = g.networkOf(settle(boardOf(sampleGraphs())), 'example-3-nodes');
   assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'combine', 'done', 'merge', 'notify', 'request', 'work']);
   assert.ok(top.nodes.every((n) => n.description));
   assert.equal(noticeOf(top, 'tell').changes.length, 1);

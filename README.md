@@ -10,7 +10,8 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 
 - **Shows what waits for what.** Wire tasks and sub-tasks together. A task turns to *awaiting* by itself once everything before it is done.
 - **Breaks work up as far as you like.** Every task can hold a network of sub-tasks, and those can too.
-- **Connects separate requests.** A merge node waits for tasks in other networks.
+- **Shows all requests on one main board**, where they can wait for each other too.
+- **Connects separate networks.** A merge node waits for tasks anywhere else.
 - **Shows progress** at any point, in rings, bars, tiles or numbers.
 - **Collects updates for people** and prepares one Slack or email message, instead of one for every change.
 - **Arranges itself**, with parallel work stacked and sequential work side by side.
@@ -27,7 +28,7 @@ The request *How every node works* in the app shows each kind of node in use.
 
 ## Good to know
 
-- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export request** in the `...` menu for a copy or to pass a request on.
+- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export everything** in the `...` menu for a copy, or **Export request** to pass one on.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.
 

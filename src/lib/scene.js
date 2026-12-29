@@ -1,6 +1,6 @@
 // Works out what is on the canvas and where, for one open graph.
-import { hasSubTasks, isEnd, networkOf, passesOn, pathOf, splitKey } from './graph.js';
-import { GRID, arrange } from './layout.js';
+import { hasSubTasks, isBoard, isEnd, networkOf, passesOn, pathOf, splitKey } from './graph.js';
+import { GRID, arrange, arrangeBoard } from './layout.js';
 
 // A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
 export const HEAD = 52; // As high as a head with one label.
@@ -30,7 +30,8 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
   const level = (g, prefix, depth) => {
     const nested = depth > 0;
     const keyOf = (key) => prefix + key;
-    const nodes = nested ? g.nodes.filter((n) => !isEnd(n)) : g.nodes;
+    const main = isBoard(g);
+    const nodes = nested || main ? g.nodes.filter((n) => !isEnd(n)) : g.nodes;
     const inside = new Map();
     const size = {};
     for (const n of nodes) {
@@ -44,7 +45,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     const byId = new Map(g.nodes.map((n) => [n.id, n]));
     const shown = new Set(nodes.map((n) => n.id));
     const between = g.wires.filter((w) => [w.from, w.to].every((k) => shown.has(splitKey(k).card)));
-    const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, step, space).nodes : nodes;
+    const placed = expanded || g.auto ? (main ? arrangeBoard : arrange)({ ...g, nodes, wires: between }, size, step, space).nodes : nodes;
     const spots = new Map(placed.map((n) => [n.id, n]));
     const left = nested ? Math.min(...placed.map((n) => n.x)) : 0;
     const top = nested ? Math.min(...placed.map((n) => n.y)) : 0;
@@ -86,7 +87,8 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');
     const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));
     const [starts, ends] = [linked('to'), linked('from')];
-    for (const node of g.nodes.filter((n) => isWork(n) || passesOn(n))) {
+    // Requests don't have a common start or end.
+    for (const node of main ? [] : g.nodes.filter((n) => isWork(n) || passesOn(n))) {
       const { id } = node;
       if (passesOn(node) && !starts.has(id)) continue; // It has nothing to pass on yet.
       if (!starts.has(id)) scene.loose.push(line(`${id} in`, request, id));
@@ -94,7 +96,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     }
     return {
       ...scene,
-      placed,
+      placed: main ? [...g.nodes.filter(isEnd), ...placed] : placed,
       w: Math.max(0, ...placed.map((n) => n.x - left + size[n.id].w)),
       h: Math.max(0, ...placed.map((n) => n.y - top + size[n.id].h)),
     };

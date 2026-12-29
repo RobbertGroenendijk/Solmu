@@ -513,3 +513,6 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .error-screen p { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .error-screen .button { color: inherit; text-decoration: none; }
 .error-screen .button.is-main { color: var(--ink); }
+
+.empty-board { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--muted); pointer-events: none; }
+.empty-board strong { color: var(--text); }

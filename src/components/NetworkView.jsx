@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { find, locate, statusOf, wireProblem } from '../lib/graph.js';
+import { find, isBoard, locate, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene, wirePath } from '../lib/scene.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
@@ -419,7 +419,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
       {chartMenu && find(graph, chartMenu.key) && (
         <ChartMenu x={chartMenu.x} y={chartMenu.y} view={find(graph, chartMenu.key).view} onClose={() => setChartMenu(null)} onPick={(view) => { onChart(chartMenu.key, view); setChartMenu(null); }} />
       )}
-      {menu && <AddMenu side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
+      {menu && <AddMenu onBoard={isBoard(graph) && !(expanded && menu.wire?.key.includes('/'))} side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>
   );
 }

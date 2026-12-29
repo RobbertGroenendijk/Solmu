@@ -161,14 +161,14 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
   );
 }
 
-function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
+function SubTasks({ graph, id, isRequest, path, editAt, onAdd, onOpen, onRemove }) {
   const inside = g.networkOf(graph, id);
   const here = [...path, id];
   const tasks = g.subTasks(g.nodeOf(graph, id));
   const edit = (fn, group) => editAt(here, fn, group);
   return (
     <>
-      <h3>Sub-tasks</h3>
+      <h3>{isRequest ? 'Tasks' : 'Sub-tasks'}</h3>
       <ul className="sub-list">
         {tasks.map((t, i) => {
           const flag = g.flagOf(inside, t.id);
@@ -187,7 +187,7 @@ function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
           );
         })}
       </ul>
-      <button className="button" onClick={() => onAdd(here)}><Icon name="plus" />Add sub-task</button>
+      <button className="button" onClick={() => onAdd(here)}><Icon name="plus" />{isRequest ? 'Add task' : 'Add sub-task'}</button>
     </>
   );
 }
@@ -195,6 +195,7 @@ function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
 function Overview({ graph, path, onOpen }) {
   const tasks = g.awaitingTasks(graph);
   if (graph.nodes.length === 2) {
+    if (g.isBoard(graph)) return <p className="hint">Every request gets a card here. Pull wires between them to show which one waits for another.</p>;
     return <p className="hint">Add a task for each part of the work. Then pull wires between the round ports to show what depends on what.</p>;
   }
   return (
@@ -229,7 +230,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
     <>
       {isSub && <button className="part-of" onClick={() => onOpen(path.slice(0, -1), path.at(-1))}><Icon name="up" />{g.titleOf(graph)}</button>}
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder={kind === 'work' ? 'Untitled task' : undefined} value={task.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <input id="node-name" placeholder={kind === 'work' ? (g.isBoard(graph) ? 'Untitled request' : 'Untitled task') : undefined} value={task.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </label>
       {kind === 'work' && (
         <div className="field"><span>Status</span>
@@ -255,10 +256,10 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
         </div>
       )}
-      {(kind === 'work' || (kind === 'request' && !graph.context)) && <KeyField value={task.key} onMessage={onMessage} />}
+      {(kind === 'work' || (kind === 'request' && g.isRequest(graph))) && <KeyField value={task.key} onMessage={onMessage} />}
       <ChartSwitch node={task} onChange={(chart) => set({ chart })} />
       <DependsOn graph={graph} id={id} editAt={editAt} />
-      {(kind === 'work' || (kind === 'request' && !graph.context)) && <MergedInto graph={graph} id={id} onGo={onGo} />}
+      {(kind === 'work' || (kind === 'request' && g.isRequest(graph))) && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind !== 'done' && (
         <button className="button notify-button" disabled={!next} title={next ? undefined : 'Nobody depends on this yet'} onClick={() => onNotify(path, id)}>
           <Icon name="send" />Notify downstream
@@ -266,10 +267,10 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
       )}
       {kind === 'work' && (
         <>
-          <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />
+          <SubTasks graph={graph} id={id} isRequest={g.isBoard(graph)} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />
           <div className="pane-actions">
-            <button className="button is-quiet" onClick={() => onEnter([...path, id])}><Icon name="network" />Open as network</button>
-            <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete task</button>
+            <button className="button is-quiet" onClick={() => onEnter([...path, id])}><Icon name="network" />{g.isBoard(graph) ? 'Open request' : 'Open as network'}</button>
+            <button className="button is-quiet" onClick={() => onRemove(path, id)}>{g.isBoard(graph) ? 'Delete request' : 'Delete task'}</button>
           </div>
         </>
       )}

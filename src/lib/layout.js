@@ -77,3 +77,31 @@ export function arrange(graph, sizes = {}, step = 0, space = 'normal') {
   }
   return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: placed.get(n.id).x, y: placed.get(n.id).y })) };
 }
+
+/**
+ * Places the requests on the main board. Those that are wired together are laid out like any other network. The
+ * others can all happen at the same time, but one long column would be hard to read, so they fill rows below.
+ */
+export function arrangeBoard(graph, sizes = {}, step = 0, space = 'normal') {
+  const [GAP, BETWEEN] = SPACE[space];
+  const width = (n) => sizes[n.id]?.w || 264;
+  const height = (n) => sizes[n.id]?.h || 160;
+  const onGrid = (v) => (step ? Math.ceil(v / step) * step : Math.round(v)) || 0;
+  const wired = new Set(graph.wires.flatMap((w) => [splitKey(w.from).card, splitKey(w.to).card]));
+  const flow = arrange({ ...graph, nodes: graph.nodes.filter((n) => wired.has(n.id)) }, sizes, step, space).nodes;
+  const rest = graph.nodes.filter((n) => !wired.has(n.id));
+
+  const area = rest.reduce((sum, n) => sum + (width(n) + BETWEEN) * (height(n) + GAP), 0);
+  const wide = Math.max(Math.sqrt(area * 1.8), ...flow.map((n) => n.x + width(n)), ...rest.map(width)); // About the shape of a screen.
+  const spots = new Map(flow.map((n) => [n.id, n]));
+  let x = 0;
+  let y = flow.length ? onGrid(Math.max(...flow.map((n) => n.y + height(n))) + 2 * GAP) : 0;
+  let low = y;
+  for (const n of rest) {
+    if (x && x + width(n) > wide) { x = 0; y = onGrid(low + GAP); }
+    spots.set(n.id, { x, y });
+    low = Math.max(low, y + height(n));
+    x = onGrid(x + width(n) + BETWEEN);
+  }
+  return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: spots.get(n.id).x, y: spots.get(n.id).y })) };
+}

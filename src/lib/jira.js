@@ -20,7 +20,7 @@ export function readIssue(text, site = null) {
   return KEY.test(key) ? `${url.origin}${direct ? direct[1] : ''}/browse/${key}` : null;
 }
 
-/** The Jira site this request already links to, so that a key alone is enough for the next task. */
+/** The Jira site that tasks here or around here already link to, so that a key alone is enough for the next task. */
 export function siteOf(graph) {
   const linked = (nodes) => nodes.map((n) => n.jira || (n.inside && linked(n.inside.nodes))).find(Boolean);
   const issue = linked(graph.nodes);

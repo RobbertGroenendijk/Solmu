@@ -10,10 +10,12 @@ const TYPES = [
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
 ];
 
-export default function AddMenu({ side, onPick, ...place }) {
+const REQUEST = { name: 'Request node', hint: 'Work with a board of its own' }; // What a task is on the main board.
+
+export default function AddMenu({ side, onBoard, onPick, ...place }) {
   return (
     <PopMenu {...place} label="Add a node" className="add-menu">
-      {TYPES.map(({ id, name, hint, off: reasons }) => {
+      {TYPES.map((type) => (onBoard && type.id === 'task' ? { ...type, ...REQUEST } : type)).map(({ id, name, hint, off: reasons }) => {
         const off = reasons?.[side];
         return (
           <button key={id} role="menuitem" disabled={Boolean(off)} onClick={() => onPick(id)}>

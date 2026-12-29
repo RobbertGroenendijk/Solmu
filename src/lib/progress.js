@@ -6,7 +6,7 @@ import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf
 function leavesOf(graph, id) {
   const node = nodeOf(graph, id);
   if (node.kind === 'merge') {
-    return mergedOf(graph, id).filter((s) => !s.missing).flatMap((s) => (s.whole ? leavesIn(s.graph) : leavesOf(s.graph, s.id)));
+    return mergedOf(graph, id).filter((s) => !s.missing).flatMap((s) => leavesOf(s.graph, s.id));
   }
   if (node.kind !== 'work') return [];
   return hasSubTasks(node) ? leavesIn(networkOf(graph, id)) : [{ graph, id }];

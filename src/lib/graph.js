@@ -11,6 +11,8 @@ import { GRID, toGrid } from './layout.js';
 // kind  = 'work' for a task, or 'request' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
+// The outermost graph is the main board (see board.js). The tasks on it are the requests.
+//
 // A node of kind 'merge' brings in tasks from other networks: { id, kind, name, sources, x, y }, where sources are
 // the keys of those tasks (see keys.js), or of requests to wait for all of them. It has no work of its own: its flag
 // and the rest follow from its sources. A wire can also start at one of the sources: "merge/KEY". That end acts as
@@ -54,6 +56,11 @@ export const subTasks = (node) => node.inside?.nodes.filter((n) => n.kind === 'w
 export const hasSubTasks = (node) => subTasks(node).length > 0;
 /** The request and done nodes, which every graph has and which always stay. */
 export const isEnd = (node) => node.kind === 'request' || node.kind === 'done';
+/** The main board holds the requests. It has ends like any other graph, but those never show. */
+export const BOARD = 'board';
+export const isBoard = (graph) => !graph.context && graph.id === BOARD;
+/** Whether a graph is that of a whole request, not of a task inside one. */
+export const isRequest = (graph) => (graph.context ? isBoard(graph.context.outer) : !isBoard(graph));
 /** Whether what comes after a node waits for what is wired into it, as if the node was not there. */
 export const passesOn = (node) => node.kind === 'chart' || node.kind === 'combine';
 const work = (graph) => graph.nodes.filter((n) => n.kind === 'work');
@@ -93,7 +100,7 @@ const unique = (list) => [...new Set(list)];
 //
 // The graph inside a task is saved without knowing where it sits. networkOf() gives it to the rest of the
 // app with its surroundings filled in: the request node takes the name, description, owner and department
-// of the task, and `context` tells what happens outside. A graph without context is a request itself.
+// of the task, and `context` tells what happens outside. Only the main board has no context.
 
 export const networkOf = (graph, id) => once(graph, `inside ${id}`, () => {
   const task = nodeOf(graph, id);
@@ -119,7 +126,7 @@ export const networkOf = (graph, id) => once(graph, `inside ${id}`, () => {
   };
 });
 
-/** The task ids that lead from the request to this graph. */
+/** The task ids that lead from the main board to this graph. */
 export const pathOf = (graph) => graph.context?.path || [];
 
 /** The graph a key's task is in, and its id there. This makes a sub-task the same as any other task. */
@@ -176,6 +183,7 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
  */
 export const departmentIdsOf = (graph, key) => at(graph, key, (g, id) => once(g, `departments ${id}`, () => {
   const node = nodeOf(g, id);
+  // Those of a whole request would be nearly all of them.
   if (node.kind === 'merge') return unique(follow(node, 'departments', g, (s) => (s.whole ? [] : departmentIdsOf(s.graph, s.id)), []).flat());
   const inside = hasSubTasks(node) ? networkOf(g, id) : null;
   const theirs = inside ? work(inside).filter((n) => statusOf(inside, n.id) !== 'cut').flatMap((n) => departmentIdsOf(inside, n.id)) : [];
@@ -183,45 +191,24 @@ export const departmentIdsOf = (graph, key) => at(graph, key, (g, id) => once(g,
 }));
 
 // ---- Between requests ----
-//
-// linkGraphs() lets requests see each other, for merge nodes. Each gets a `world` with all of them.
-// It is taken off again by unlink() before a graph is saved.
 
-const linked = new WeakMap();
-export function linkGraphs(graphs) {
-  if (!linked.has(graphs)) {
-    const world = { graphs: [] };
-    world.graphs = graphs.map((g) => ({ ...g, world }));
-    linked.set(graphs, world.graphs);
-  }
-  return linked.get(graphs);
-}
-export const unlink = ({ world, ...graph }) => graph;
-
-/** The request a graph is part of. */
+/** The outermost graph a graph is part of: the main board. */
 export const rootOf = (graph) => graph.context?.root || graph;
-const allGraphs = (graph) => rootOf(graph).world?.graphs || [rootOf(graph)];
+/** The graph of the request a graph is part of, or the main board itself. */
+export const requestOf = (graph) => (isBoard(graph) || isRequest(graph) ? graph : requestOf(graph.context.outer));
 /** A name for a place that no other task in any request has. */
 export const placeOf = (graph, id) => [rootOf(graph).id, ...pathOf(graph), id].join('/');
 
 /** A graph and every network inside it. */
 export const networksOf = (graph) => [graph, ...work(graph).filter((n) => n.inside).flatMap((n) => networksOf(networkOf(graph, n.id)))];
-/** Everything a merge node can point at. The done node stands for the whole request, since it follows all of it. */
-const places = (graph) => {
-  const root = rootOf(graph);
-  const owner = root.world || root;
-  return once(owner, 'places', () => new Map(allGraphs(graph).flatMap((top) => {
-    const [request, done] = ['request', 'done'].map((kind) => top.nodes.find((n) => n.kind === kind));
-    return [
-      [request.key, { key: request.key, graph: top, id: done.id, node: request, name: titleOf(top), trail: [], whole: true }],
-      ...networksOf(top).flatMap((g) => work(g).map((node) => [
-        node.key, { key: node.key, graph: g, id: node.id, node, name: node.name || 'Untitled task', trail: trailOf(g), whole: false },
-      ])),
-    ];
-  })));
-};
+/** Everything a merge node can point at, by key. A task on the main board is a whole request. */
+const places = (graph) => once(rootOf(graph), 'places', () => new Map(networksOf(rootOf(graph)).flatMap((g) => {
+  const whole = isBoard(g);
+  const trail = whole ? [] : trailOf(g);
+  return work(g).map((node) => [node.key, { key: node.key, graph: g, id: node.id, node, name: node.name || (whole ? 'Untitled request' : 'Untitled task'), trail, whole }]);
+})));
 /** The names from the request to the task a graph is in. */
-export const trailOf = (graph) => [...(graph.context ? trailOf(graph.context.outer) : []), titleOf(graph)];
+export const trailOf = (graph) => (isBoard(graph) || isRequest(graph) ? [titleOf(graph)] : [...trailOf(graph.context.outer), titleOf(graph)]);
 
 /**
  * What a merge node points at: [{ key, graph, id, node, name, trail, whole }]. One that is gone has only its key
@@ -249,7 +236,7 @@ const follow = (node, question, graph, ask, otherwise) => mergedOf(graph, node.i
 const shared = (answers) => (new Set(answers).size === 1 ? answers[0] : null);
 
 /** Every merge node in every request: [{ graph, id, sources }]. */
-const allMerges = (graph) => once(rootOf(graph).world || rootOf(graph), 'merges', () => allGraphs(graph).flatMap(networksOf)
+const allMerges = (graph) => once(rootOf(graph), 'merges', () => networksOf(rootOf(graph))
   .flatMap((g) => g.nodes.filter((n) => n.kind === 'merge').map(({ id, sources }) => ({ graph: g, id, sources }))));
 
 /**
@@ -259,7 +246,7 @@ const allMerges = (graph) => once(rootOf(graph).world || rootOf(graph), 'merges'
 export function mergesOf(graph, id, withInside = true) {
   const node = nodeOf(graph, id);
   const keys = new Set([node.key]);
-  const inside = node.kind === 'work' && node.inside ? networkOf(graph, id) : node.kind === 'request' && !graph.context ? graph : null;
+  const inside = node.kind === 'work' && node.inside ? networkOf(graph, id) : null;
   if (withInside && inside) networksOf(inside).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
   return allMerges(graph).map((m) => ({ graph: m.graph, id: m.id, via: m.sources.filter((k) => keys.has(k)) })).filter((m) => m.via.length);
 }
@@ -459,13 +446,7 @@ const flowOf = (graph) => once(graph, 'flow', () => {
     }
     for (const w of current.wires) link(`${prefix}/${w.from}:out`, `${prefix}/${w.to}:in`);
   };
-  for (const top of allGraphs(graph)) {
-    const current = top.id === rootOf(graph).id ? rootOf(graph) : top;
-    walk(current, current.id);
-    const done = `${current.id}/${current.nodes.find((n) => n.kind === 'done').id}:out`;
-    outputs.set(current.nodes.find((n) => n.kind === 'request').key, done);
-    for (const n of work(current)) link(`${current.id}/${n.id}:out`, done);
-  }
+  walk(rootOf(graph), rootOf(graph).id);
   for (const [source, input] of merges) if (outputs.has(source)) link(outputs.get(source), input);
   return { next, outputs };
 });
@@ -495,12 +476,10 @@ export function mergeSources(graph, { id, before } = {}) {
   const later = id || before ? reach(next, id ? `${placeOf(graph, id)}:out` : `${placeOf(graph, before)}:in`) : new Set();
   const here = placeOf(graph, '');
   const all = [...places(graph).values()].filter((s) => {
-    const its = placeOf(s.graph, '');
-    if (its === here && !s.whole) return false;
-    if (here.startsWith(s.whole ? its : `${placeOf(s.graph, s.id)}/`)) return false;
+    if (placeOf(s.graph, '') === here || here.startsWith(`${placeOf(s.graph, s.id)}/`)) return false;
     return !later.has(outputs.get(s.key));
   });
-  const isOwn = (s) => rootOf(s.graph).id === rootOf(graph).id;
+  const isOwn = (s) => !s.whole && placeOf(requestOf(s.graph), '') === placeOf(requestOf(graph), '');
   return [...all.filter((s) => !isOwn(s)), ...all.filter(isOwn)];
 }
 
@@ -648,6 +627,6 @@ export function moveTask(graph, id, step) {
 }
 
 export function emptyGraph(name = 'New request', id = newId()) {
-  const end = { ...makeTask(), id: 'done', kind: 'done', name: 'Done', x: 800 };
+  const end = { ...makeTask(), key: null, id: 'done', kind: 'done', name: 'Done', x: 800 };
   return { id, auto: true, align: null, nodes: [{ ...makeTask(name), id: 'request', kind: 'request' }, end], wires: [] };
 }
