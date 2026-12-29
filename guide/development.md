@@ -66,6 +66,7 @@ In `src/components/`, the main ones:
 | `TaskCard.jsx` | Cards, their sub-tasks, and frames |
 | `Parameters.jsx` | The side panel |
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
+| `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
 | `PopMenu.jsx` | The menu that the other pop-up menus use |

@@ -18,7 +18,8 @@ export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubT
 /**
  * cards  = [{ key, node, graph, x, y }]
  * frames = [{ key, node, graph, x, y, w, h, depth }], outer frames before the ones inside them
- * wires  = [{ id, wire, graph, from: end, to: end }], where an end is { key, side }
+ *          Cards of combine nodes also have pins: the ids of the wires into them, from top to bottom
+ * wires  = [{ id, wire, graph, from: end, to: end }], where an end is { key, side }, and `to` has pin: the wire's id
  * loose  = the same without a wire: how work without wires fits in
  *
  * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The request
@@ -56,13 +57,19 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
       scene.wires.push(...other.wires);
       scene.loose.push(...other.loose);
     };
+    // In the order of where the wires come from, so they cross less.
+    const pinsOf = (id) => g.wires.filter((w) => w.to === id).map((w) => {
+      const { card, sub } = splitKey(w.from);
+      const list = byId.get(card).sources || byId.get(card).inside?.nodes.map((n) => n.id) || [];
+      return { id: w.id, y: spots.get(card)?.y ?? 0, row: sub ? list.indexOf(splitKey(sub).card) : -1 };
+    }).sort((a, b) => a.y - b.y || a.row - b.row).map((p) => p.id).join(' ');
     for (const n of nodes) {
       const at = spots.get(n.id);
       const item = { key: keyOf(n.id), node: n, graph: g, x: at.x - left, y: at.y - top };
       if (inside.has(n.id)) {
         scene.frames.push({ ...item, ...size[n.id], depth });
         add(item.x + SIDE, item.y + HEAD + TOP, inside.get(n.id));
-      } else scene.cards.push(item);
+      } else scene.cards.push(n.kind === 'combine' ? { ...item, pins: pinsOf(n.id) } : item);
     }
 
     const [request, done] = ['request', 'done'].map((kind) => g.nodes.find((n) => n.kind === kind).id);
@@ -72,8 +79,9 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
       if (nested && key === done) return { key: frame, side: 'out' };
       return { key: keyOf(key), side };
     };
+    const withPin = (l, pin) => ({ ...l, to: { ...l.to, pin } });
     const line = (id, from, to) => ({ id: prefix + id, graph: g, from: end(from, 'out'), to: end(to, 'in') });
-    scene.wires.push(...g.wires.map((wire) => ({ ...line(wire.id, wire.from, wire.to), wire })));
+    scene.wires.push(...g.wires.map((wire) => ({ ...withPin(line(wire.id, wire.from, wire.to), wire.id), wire })));
     // Tasks nobody wired up still start after the request and lead to the end.
     const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');
     const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));

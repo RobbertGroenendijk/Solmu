@@ -88,7 +88,9 @@ Merge nodes only find requests that are in the same browser.
 
 ### Combine node
 
-Turns many wires into one. Wire any number of tasks into it, and what comes after it waits for all of them. The card shows how many are done.
+Turns many wires into one. Every task you wire in gets a pin of its own, with its name and status, and there is always an empty pin for the next one. A single pin comes out, and what comes after it waits for all of them. The card also shows how many are done.
+
+Pins are listed in the order of the cards they come from, so wires cross as little as possible. Click a name to go to that task.
 
 When a task already has several wires coming in, select it and press **Combine into one wire** in Parameters. Deleting a combine node connects its neighbours again.
 

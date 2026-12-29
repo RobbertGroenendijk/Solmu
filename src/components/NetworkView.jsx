@@ -189,7 +189,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const frames = useMemo(() => new Map(scene.frames.map((f) => [f.key, f])), [scene]);
   const place = useCallback((c) => (moving?.key === c.key ? moving : c), [moving]);
   /** Where a port is. Work that is folded away or inside a closed card shares the port of what holds it. */
-  const portAt = useCallback((key, side) => {
+  const portAt = useCallback((key, side, pin) => {
     const f = frames.get(key);
     if (f) return { x: side === 'in' ? f.x : f.x + f.w, y: f.y + HEAD / 2 };
     const ids = key.split('/');
@@ -197,8 +197,10 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     const size = card && sizes[card.key];
     if (!size) return null;
     const within = ids.slice(card.key.split('/').length);
-    const port = size.ports[`${within.length ? `${card.key}/${within[0]}` : card.key}|${side}`]
-      || (size.more && { x: side === 'in' ? 0 : size.w, y: size.more })
+    const port = size.ports[`${card.key}|${side}|${pin}`]
+      || (pin && card.node.kind === 'combine' && size.more && { x: 0, y: size.more })
+      || size.ports[`${within.length ? `${card.key}/${within[0]}` : card.key}|${side}`]
+      || (within.length && size.more && { x: side === 'in' ? 0 : size.w, y: size.more })
       || size.ports[`${card.key}|${side}`];
     const { x, y } = place(card);
     return port && { x: x + port.x, y: y + port.y };
@@ -219,9 +221,9 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     let distance = 22 / view.z;
     const ports = scene.cards.flatMap((c) => Object.keys(sizes[c.key]?.ports || {}));
     for (const id of [...ports, ...scene.frames.map((f) => `${f.key}|${side}`)]) {
-      const [key, s] = id.split('|');
+      const [key, s, pin] = id.split('|');
       if (s !== side || key === w.key) continue;
-      const at = portAt(key, side);
+      const at = portAt(key, side, pin);
       const d = Math.hypot(at.x - p.x, at.y - p.y);
       if (d < distance) { best = key; distance = d; }
     }
@@ -255,9 +257,9 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     if (pointers.current.size > 2 || (e.button !== 0 && e.button !== 1)) return;
     const port = e.button === 0 && e.target.closest('[data-port]');
     if (port && !wire) {
-      const [key, side] = port.dataset.port.split('|');
+      const [key, side, pin] = port.dataset.port.split('|');
       e.preventDefault();
-      setWire({ key, side, at: toWorld(p), target: null });
+      setWire({ key, side, pin, at: toWorld(p), target: null });
       press.current = { type: 'wire', start: p };
       return;
     }
@@ -350,14 +352,14 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     setMenu(null);
   };
 
-  const start = wire && portAt(wire.key, wire.side);
+  const start = wire && portAt(wire.key, wire.side, wire.pin);
   const landing = wire?.target && portAt(wire.target, wire.side === 'out' ? 'in' : 'out');
   const end = landing || wire?.at;
   const refused = wire?.target
     && wireProblem(graph, ...(wire.side === 'out' ? [wire.key, wire.target] : [wire.target, wire.key]));
   const between = useCallback((line) => {
     const a = portAt(line.from.key, line.from.side);
-    const b = portAt(line.to.key, line.to.side);
+    const b = portAt(line.to.key, line.to.side, line.to.pin);
     return a && b && { a, b, d: curve(a, b) };
   }, [portAt]);
   const chosen = selected?.type === 'wire' && scene.wires.find((w) => w.id === selected.id);
@@ -374,7 +376,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         <Wires scene={scene} between={between} chosen={chosen} chosenKey={chosenKey} frames={frames} />
         {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
         {scene.cards.map((c) => (
-          <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y}
+          <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y} pins={c.pins}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
             onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onGo={onGo} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}

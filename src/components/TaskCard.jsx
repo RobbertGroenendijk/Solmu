@@ -5,6 +5,7 @@ import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
+import CombinedList from './Combined.jsx';
 import Port from './Port.jsx';
 import { MergedList, originOf } from './Merged.jsx';
 import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
@@ -99,7 +100,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
   const name = isMerge || isNotify || isChart || isCombine ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart', 'combine'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong>{name}</strong></button>
         {isTask && (
@@ -147,7 +148,7 @@ export const FrameHead = memo(function FrameHead({ item, ...actions }) {
 });
 
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
+function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
   const ref = useRef(null);
   const [all, setAll] = useState(false);
 
@@ -192,6 +193,7 @@ function TaskCard({ graph, node, id, x, y, selected, onMeasure, onOpenFlag, onOp
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
+      {node.kind === 'combine' && <CombinedList graph={graph} id={node.id} cardKey={id} pins={pins} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">

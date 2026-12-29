@@ -418,6 +418,12 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .merged-source small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .merged-source .dot { flex: none; }
 .merged-source:not(:disabled):hover { background: var(--raised); }
+.node .combined li { min-height: 34px; padding: 0 8px 0 12px; }
+.combined .merged-source { min-height: 34px; }
+.combined .merged-source span { flex: 1; }
+.combined .is-free { color: #a8a8a8; font-size: 14px; }
+.combined .is-free > span:last-child { padding: 0 6px; }
+.combined .is-free .port::after { background: var(--node); border-color: #a5a5a5; }
 .dialog::backdrop { background: #0008; }
 .dialog > div { padding: 10px 16px 16px; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
