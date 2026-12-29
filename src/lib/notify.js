@@ -1,15 +1,15 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, placeOf, rootOf, seenFrom, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, passesOn, placeOf, rootOf, seenFrom, splitKey, titleOf } from './graph.js';
 
-/** The wires behind a visualiser, as if they started where a wire into it does: [[graph, wire]]. */
+/** The wires behind a node that passes them on, as if they started where a wire into it does: [[graph, wire]]. */
 const passedOn = (graph, { from, to }) => seenFrom(graph, to).flatMap(([g, key]) => {
   const start = `${key.slice(0, key.length - to.length)}${from}`;
   return g.wires.filter((w) => w.from === key).map((w) => [g, { ...w, from: start }]);
 });
 
-/** The nodes right after a node in its own graph, looking past visualisers and notify nodes. */
+/** The nodes right after a node in its own graph, looking past nodes nobody works on. */
 const nextTo = (graph, id) => graph.wires.filter((w) => splitKey(w.from).card === id).map((w) => nodeOf(graph, splitKey(w.to).card))
-  .flatMap((n) => (n.kind === 'chart' ? nextTo(graph, n.id) : n.kind === 'notify' ? [] : [n]));
+  .flatMap((n) => (passesOn(n) ? nextTo(graph, n.id) : n.kind === 'notify' ? [] : [n]));
 
 /**
  * The tasks that depend directly on a task or on one of its sub-tasks, with the wires that lead there.
@@ -22,8 +22,7 @@ export function downstreamOf(graph, id) {
     const target = splitKey(wire.to).card;
     if (splitKey(wire.from).card === target) return;
     const node = nodeOf(g, target);
-    // A visualiser passes on what is wired into it.
-    if (node.kind === 'chart') { passedOn(g, wire).forEach(([h, w]) => reach(h, w)); return; }
+    if (passesOn(node)) { passedOn(g, wire).forEach(([h, w]) => reach(h, w)); return; }
     if (node.kind === 'done' || node.kind === 'notify') return; // Nobody works on these.
     const place = placeOf(g, target);
     if (!found.has(place)) found.set(place, { graph: g, node, wires: [] });

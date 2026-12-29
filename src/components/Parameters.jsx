@@ -20,6 +20,9 @@ function DescriptionField({ node, onChange }) {
 function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
   const sources = g.sourcesOf(graph, id);
   if (!sources.length) return null;
+  const { kind } = g.nodeOf(graph, id);
+  // A notify node needs to know which task changed, so its wires stay apart.
+  const canCombine = (kind === 'work' || kind === 'done') && graph.wires.filter((w) => w.to === id).length > 1;
   return (
     <div className="field">
       <span>{label}</span>
@@ -37,6 +40,7 @@ function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
           );
         })}
       </ul>
+      {canCombine && <button className="button" title="Lead these through a combine node" onClick={() => editAt(g.pathOf(graph), (x) => g.combineWires(x, id))}><Icon name="combine" />Combine into one wire</button>}
     </div>
   );
 }
@@ -130,6 +134,29 @@ function VisualiserPanel({ graph, id, path, editAt, onRemove, onGo }) {
       <DescriptionField node={node} onChange={(description) => set({ description }, `${path.join('/')}/${id}:description`)} />
       <VisualiserFields graph={graph} node={node} set={set} onGo={onGo} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete visualiser</button></div>
+    </>
+  );
+}
+
+/** A combine node: only what is wired in. */
+function CombinePanel({ graph, id, path, editAt, onRemove }) {
+  const node = g.nodeOf(graph, id);
+  const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
+  const flag = g.flagOf(graph, id);
+  const reason = g.cutReason(graph, id);
+  const isUsed = g.sourcesOf(graph, id).length > 0;
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Combine" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+      </label>
+      {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
+      {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
+      <DependsOn graph={graph} id={id} editAt={editAt} label="Combines" />
+      <p className="hint">{isUsed ? 'What comes after this node waits for all of these.' : 'Pull wires from tasks into this node. What comes after it waits for all of them.'}</p>
+      <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
+      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete combine node</button></div>
     </>
   );
 }
@@ -253,7 +280,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
-  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel }[place && g.nodeOf(place.graph, place.id).kind];
+  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">

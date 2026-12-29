@@ -86,6 +86,14 @@ Waits for tasks in other networks, in the same request or a different one, like 
 
 Merge nodes only find requests that are in the same browser.
 
+### Combine node
+
+Turns many wires into one. Wire any number of tasks into it, and what comes after it waits for all of them. The card shows how many are done.
+
+When a task already has several wires coming in, select it and press **Combine into one wire** in Parameters. Deleting a combine node connects its neighbours again.
+
+A combine node works with wires in the network you are in. To wait for tasks in other networks, use a merge node.
+
 ### Visualiser node
 
 Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.

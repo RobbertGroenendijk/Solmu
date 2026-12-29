@@ -123,7 +123,7 @@ export default function App() {
       setMerging({ graph: place.graph, before: place.id, at, wire });
       return;
     }
-    placeNew({ notify: g.makeNotify, chart: g.makeChart, task: g.makeTask }[type](), at, wire);
+    placeNew({ notify: g.makeNotify, chart: g.makeChart, combine: g.makeCombine, task: g.makeTask }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
@@ -211,7 +211,7 @@ export default function App() {
     const level = g.graphsAlong(root, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : `“${task.name || 'Untitled task'}”`;
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.

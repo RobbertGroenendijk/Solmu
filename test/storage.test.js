@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph } from '../src/lib/graph.js';
@@ -35,7 +36,7 @@ test('the example of every node is added once', () => {
   const [character, attack] = sampleGraphs();
   const ids = (doc) => doc.graphs.map((g) => g.id);
   const before = { graphs: [character, attack], current: attack.id };
-  assert.deepEqual(ids(withSaved(before)), [character.id, attack.id, 'example-2-nodes']);
+  assert.deepEqual(ids(withSaved(before)), [character.id, attack.id, 'example-3-nodes']);
   assert.equal(withSaved(before).current, attack.id);
   assert.deepEqual(ids(withSaved(before, 'solmu:v2', 'nodes')), [character.id, attack.id]); // Deleted since.
   // Without the other example, its merge node follows a request that is there.
@@ -69,4 +70,12 @@ test('the same work is recognised after saving and loading', () => {
   const graphs = sampleGraphs();
   assert.ok(isSameWork(graphs, JSON.parse(JSON.stringify(graphs))));
   assert.ok(!isSameWork(graphs, graphs.slice(1)));
+});
+
+test('an untouched example of every node makes way for the new one', () => {
+  const [character] = sampleGraphs();
+  const old = JSON.parse(readFileSync(new URL('./example-2-nodes.json', import.meta.url)));
+  assert.deepEqual(withSaved({ graphs: [character, old], current: old.id }, 'solmu:v2', 'nodes').graphs.map((g) => g.id), [character.id, 'example-3-nodes']);
+  const mine = { ...old, nodes: old.nodes.map((n) => ({ ...n, name: `${n.name}!` })) };
+  assert.deepEqual(withSaved({ graphs: [character, mine], current: mine.id }, 'solmu:v2', 'nodes').graphs.map((g) => g.id), [character.id, old.id]);
 });

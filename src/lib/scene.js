@@ -1,5 +1,5 @@
 // Works out what is on the canvas and where, for one open graph.
-import { hasSubTasks, isEnd, networkOf, pathOf, splitKey } from './graph.js';
+import { hasSubTasks, isEnd, networkOf, passesOn, pathOf, splitKey } from './graph.js';
 import { GRID, arrange } from './layout.js';
 
 // A frame shows the network of a task in place: a head like that of a card, and the sub-tasks below it.
@@ -78,8 +78,9 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
     const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');
     const linked = (side) => new Set(work.map((w) => splitKey(w[side]).card));
     const [starts, ends] = [linked('to'), linked('from')];
-    for (const { id, kind } of g.nodes.filter((n) => isWork(n) || n.kind === 'chart')) {
-      if (kind === 'chart' && !starts.has(id)) continue; // It has nothing to pass on yet.
+    for (const node of g.nodes.filter((n) => isWork(n) || passesOn(n))) {
+      const { id } = node;
+      if (passesOn(node) && !starts.has(id)) continue; // It has nothing to pass on yet.
       if (!starts.has(id)) scene.loose.push(line(`${id} in`, request, id));
       if (!ends.has(id)) scene.loose.push(line(`${id} out`, id, done));
     }

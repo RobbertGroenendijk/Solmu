@@ -1,6 +1,6 @@
 // What a visualiser shows: how the work before it stands.
 import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
-import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, networkOf, nodeOf, once, pathOf, placeOf, sourcesOf } from './graph.js';
+import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, networkOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
@@ -18,7 +18,7 @@ export const chartOf = (node) => (node.kind === 'chart' ? node : node.chart || n
 
 /** What a chart on this node can count, as far as there is a choice. */
 export function scopesOf(node) {
-  if (['chart', 'notify'].includes(node.kind)) return SCOPES;
+  if (['chart', 'notify', 'combine'].includes(node.kind)) return SCOPES;
   return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
 }
 /** What it counts now. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
@@ -54,9 +54,9 @@ export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
     seen.add(place);
     const leaves = leavesOf(g, taskId);
     leaves.forEach(add);
-    const { kind } = nodeOf(g, taskId);
-    if (kind === 'chart') back(g, taskId);
-    else if (all && kind === 'work') {
+    const node = nodeOf(g, taskId);
+    if (passesOn(node)) back(g, taskId);
+    else if (all && node.kind === 'work') {
       back(g, taskId);
       leaves.forEach((leaf) => back(leaf.graph, leaf.id));
     }

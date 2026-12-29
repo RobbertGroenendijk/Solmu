@@ -30,6 +30,8 @@ import { GRID, toGrid } from './layout.js';
 // A node of kind 'chart' shows how the work before it stands: { id, kind, name, view, scope, x, y }. See progress.js.
 // It passes dependencies on, so it can stand between two tasks: what comes after it waits for what is wired into it.
 //
+// A node of kind 'combine' does only that: { id, kind, name, x, y }. It turns many wires into one.
+//
 // A wire end is a path of ids, also called key here: "task" for a task in the graph, or "task/subtask" for one inside it, however deep.
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -52,6 +54,8 @@ export const subTasks = (node) => node.inside?.nodes.filter((n) => n.kind === 'w
 export const hasSubTasks = (node) => subTasks(node).length > 0;
 /** The request and done nodes, which every graph has and which always stay. */
 export const isEnd = (node) => node.kind === 'request' || node.kind === 'done';
+/** Whether what comes after a node waits for what is wired into it, as if the node was not there. */
+export const passesOn = (node) => node.kind === 'chart' || node.kind === 'combine';
 const work = (graph) => graph.nodes.filter((n) => n.kind === 'work');
 
 /** The task a key points at, or undefined. */
@@ -65,7 +69,7 @@ export function find(graph, key) {
 
 export function labelOf(graph, key) {
   const node = find(graph, key);
-  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress' }[node?.kind] || 'Untitled');
+  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress', combine: 'Combine' }[node?.kind] || 'Untitled');
   return at(graph, key, (g, id) => {
     const merged = mergedOf(g, id);
     return merged.length > 1 ? `Merge of ${merged.length} tasks` : merged[0]?.name || 'Missing task';
@@ -297,10 +301,10 @@ const statusOfAll = (graph) => once(graph, 'all', () => {
   const done = graph.nodes.find((n) => n.kind === 'done');
   // Work from elsewhere only counts when it is wired to the end.
   const merged = sourcesOf(graph, done.id).filter((s) => find(s.graph, s.key).kind === 'merge').map((s) => statusOf(s.graph, s.key));
-  const charts = sourcesOf(graph, done.id).filter((s) => find(s.graph, s.key).kind === 'chart').map((s) => statusOf(s.graph, s.key));
+  const passed = sourcesOf(graph, done.id).filter((s) => passesOn(find(s.graph, s.key))).map((s) => statusOf(s.graph, s.key));
   const left = [...work(graph).map((n) => statusOf(graph, n.id)), ...merged].filter((s) => s !== 'cut');
   if (!left.length && work(graph).length) return 'cut';
-  left.push(...charts);
+  left.push(...passed);
   if (!left.length) return 'todo';
   // A cut task no longer counts, unless the end is wired to it.
   return sourcesOf(graph, done.id).some((s) => statusOf(s.graph, s.key) === 'cut') ? 'blocked' : combine(left);
@@ -317,7 +321,7 @@ export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `statu
     return statuses.includes('cut') ? 'blocked' : combine(statuses);
   }
   if (node.kind === 'done') return statusOfAll(g);
-  if (node.kind === 'chart') {
+  if (passesOn(node)) {
     if (causesBefore(g, id).length) return 'blocked';
     const before = sourcesOf(g, id).map((s) => statusOf(s.graph, s.key));
     return before.length ? combine(before) : 'done';
@@ -384,9 +388,9 @@ export const comesAfterCut = (graph, key) => at(graph, key, (g, id) => causesBef
 const unfinishedBefore = (graph, id) => unique(sourcesOf(graph, id)
   .filter((s) => !s.isRequest && !['done', 'cut'].includes(statusOf(s.graph, s.key)))
   .flatMap((s) => {
-    const { kind } = find(s.graph, s.key);
-    if (kind === 'chart') return at(s.graph, s.key, unfinishedBefore);
-    if (kind !== 'merge') return [s.name];
+    const node = find(s.graph, s.key);
+    if (passesOn(node)) return at(s.graph, s.key, unfinishedBefore);
+    if (node.kind !== 'merge') return [s.name];
     return at(s.graph, s.key, (g, mergeId) => mergedOf(g, mergeId).filter((m) => m.missing || !['done', 'cut'].includes(statusOf(m.graph, m.id))).map((m) => m.name));
   }));
 
@@ -594,6 +598,19 @@ export function afterPrevious(graph, id) {
 
 export const makeChart = () => ({ ...makeTask(), key: null, kind: 'chart', view: 'ring', scope: 'before' });
 
+export const makeCombine = () => ({ ...makeTask(), key: null, kind: 'combine' });
+
+/** Leads all wires into a task through a node that passes them on, so only one is left. */
+export function combineWires(graph, to, node = makeCombine()) {
+  const wires = graph.wires.filter((w) => w.to === to);
+  const target = nodeOf(graph, splitKey(to).card);
+  const from = wires.map((w) => nodeOf(graph, splitKey(w.from).card).x);
+  const x = Math.round(target.x + (Math.max(...from) - target.x) / 2);
+  const loose = { ...graph, wires: graph.wires.filter((w) => w.to !== to) };
+  const joined = wires.reduce((g, w) => addWire(g, w.from, node.id), addTask(loose, { ...node, x, y: target.y }));
+  return addWire(joined, node.id, to);
+}
+
 /** Puts a node in the middle of a wire. */
 export function insertOnWire(graph, wireId, node) {
   const wire = graph.wires.find((w) => w.id === wireId);
@@ -611,8 +628,8 @@ export function removeTask(graph, id) {
     nodes: graph.nodes.filter((n) => n.id !== id),
     wires: graph.wires.filter((w) => splitKey(w.from).card !== id && splitKey(w.to).card !== id),
   };
-  if (node.kind !== 'chart') return next;
-  // What stood on both sides of a visualiser stays connected.
+  if (!passesOn(node)) return next;
+  // What stood on both sides of it stays connected.
   return graph.wires.filter((w) => w.to === id).reduce((g, a) => graph.wires.filter((w) => w.from === id).reduce((h, b) => addWire(h, a.from, b.to), g), next);
 }
 

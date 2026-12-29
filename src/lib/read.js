@@ -33,7 +33,7 @@ function readTriggers(when) {
   return known.length ? known : ['change'];
 }
 
-const KINDS = ['request', 'done', 'merge', 'notify', 'chart']; // Anything else is a task.
+const KINDS = ['request', 'done', 'merge', 'notify', 'chart', 'combine']; // Anything else is a task.
 
 /** Cleans a graph from a file or older save. Throws when it is not a graph at all. */
 export function readGraph(input, place = null) {

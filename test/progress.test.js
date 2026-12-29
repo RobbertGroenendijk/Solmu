@@ -89,7 +89,7 @@ test('the example shows every kind of node, and each has something to show', asy
   const { sampleGraphs } = await import('../src/lib/sample.js');
   const list = settle(sampleGraphs());
   const top = g.linkGraphs(list)[2];
-  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'done', 'merge', 'notify', 'request', 'work']);
+  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'combine', 'done', 'merge', 'notify', 'request', 'work']);
   assert.ok(top.nodes.every((n) => n.description));
   assert.equal(noticeOf(top, 'tell').changes.length, 1);
   assert.equal(g.labelOf(top, 'hero'), 'Merge of 2 tasks');

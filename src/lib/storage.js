@@ -32,6 +32,7 @@ const OLD_EXAMPLES = {
 const REPLACED = [
   { id: 'example-1-attack', print: -1427399672, by: 'example-2-attack' },
   { id: 'example-1-nodes', print: 1205396826, by: NODES_ID },
+  { id: 'example-2-nodes', print: 1535174438, by: NODES_ID },
 ];
 const replaceExamples = (doc) => REPLACED.reduce(({ graphs, current }, { id, print, by }) => {
   const old = graphs.find((g) => g.id === id && fingerprint(g) === print);
@@ -54,7 +55,7 @@ function refreshExamples({ graphs, current }) {
 // The example of every node came later. Whoever was here before gets it once, so deleting it is final.
 const EXAMPLES_KEY = 'solmu:examples';
 function addNodesExample({ graphs, current }) {
-  if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => [NODES_ID, 'example-1-nodes'].includes(g.id))) return { graphs, current };
+  if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => [NODES_ID, 'example-1-nodes', 'example-2-nodes'].includes(g.id))) return { graphs, current };
   const example = sampleGraphs().find((g) => g.id === NODES_ID);
   // Its merge node needs another request to follow.
   const isThere = graphs.some((g) => g.id === 'example-1-character' && g.nodes.some((n) => n.id === 'model'));

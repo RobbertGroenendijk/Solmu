@@ -102,6 +102,7 @@ node = {
 | `request`, `done` | | Every graph has exactly one of each |
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
+| `combine` | | Passes dependencies on, and nothing else |
 | `notify` | `when`, `people` | Nothing comes after it |
 
 **Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node. A wire between two sub-tasks of the same task is stored in that task's own graph.
@@ -176,7 +177,7 @@ Add it to `SETTINGS` in `src/lib/settings.js`. The settings page shows it by its
 ### A kind of node
 
 1. Add it to `KINDS` in `src/lib/read.js`, and read its fields there.
-2. Decide in `src/lib/graph.js` what it means for the work around it: whether wires can go in and out (`endsProblem`), and whether dependencies pass through it (`sourcesOf`).
+2. Decide in `src/lib/graph.js` what it means for the work around it: whether wires can go in and out (`endsProblem`), and whether dependencies pass through it (`passesOn`).
 3. Add it to `src/components/AddMenu.jsx`, and make it in `addNode` in `App.jsx`.
 4. Give it a card in `TaskCard.jsx` and fields in `Parameters.jsx`.
 5. Add it to the example in `sample.js`, and to the user guide.

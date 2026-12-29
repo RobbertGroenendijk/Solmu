@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, networkOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
@@ -86,6 +86,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
 function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onEnter }) {
   const isNotify = node.kind === 'notify';
   const isChart = node.kind === 'chart';
+  const isCombine = node.kind === 'combine';
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const source = isMerge ? sourceOf(graph, node.id) : null;
@@ -94,10 +95,11 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} title={isTask ? 'From its sub-tasks' : undefined} />);
   const flag = flagOf(graph, node.id);
-  const name = isMerge || isNotify || isChart ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const combined = isCombine ? sourcesOf(graph, node.id) : [];
+  const name = isMerge || isNotify || isChart || isCombine ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart', 'combine'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong>{name}</strong></button>
         {isTask && (
@@ -108,6 +110,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
         )}
         {isChart && <ViewLabel view={node.view} onOpen={(rect) => onOpenCharts(id, rect)} />}
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
+        {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
@@ -115,8 +118,8 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
       <OwnerMark owner={source ? source.node.owner : node.owner} />
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-      {(node.kind === 'done' || isMerge) && (
-        <span className={`flag flag-${flag}`} role="img" title={isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      {(node.kind === 'done' || isMerge || combined.length > 0) && (
+        <span className={`flag flag-${flag}`} role="img" title={isCombine ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
       {node.kind !== 'done' && !isNotify && <Port id={id} side="out" label={name} />}
