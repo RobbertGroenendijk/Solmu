@@ -9,9 +9,11 @@
 // -word         anything but that, also for patterns and filters
 //
 // The help in the search bar (SearchHelp.jsx) explains the same to users.
-import { departmentOf, flagName } from '../config.js';
-import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, trailOf } from './graph.js';
+import { PRIORITIES, departmentOf, flagName } from '../config.js';
+import { readDate, today, toDay } from './dates.js';
+import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, priorityOf, trailOf } from './graph.js';
 import { issueKey, readIssue } from './jira.js';
+import { dueOf } from './schedule.js';
 import { timeOf } from './time.js';
 
 /** Without capitals and accents, so "cafe" finds "Café". */
@@ -51,8 +53,22 @@ const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits
 const HAS = {
   subtasks: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
   description: (e) => Boolean(e.node.description), estimate: (e) => timeOf(e.graph, e.id).parts.length > 0, department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
+  due: (e) => Boolean(e.node.due),
 };
 const hasOf = (value) => Object.keys(HAS).find((k) => k.startsWith(value.replace(/[ -]/g, ''))) || null;
+
+/** A due date to search for: a word such as late or week, or a date with < or > in front of it. Gives a test, or null. */
+function readDue(value) {
+  const words = {
+    none: (d) => !d, late: (d) => Boolean(d?.isLate), overdue: (d) => Boolean(d?.isOverdue),
+    today: (d) => d?.day === today(), week: (d) => Boolean(d?.isOpen) && d.day < today() + 7, month: (d) => Boolean(d?.isOpen) && d.day < today() + 31,
+  };
+  if (Object.hasOwn(words, value)) return words[value];
+  const [, sign = '=', date] = value.match(/^(>=|<=|>|<)?(.*)$/);
+  if (!readDate(date)) return null;
+  const day = toDay(date);
+  return (d) => Boolean(d) && { '=': d.day === day, '<': d.day < day, '<=': d.day <= day, '>': d.day > day, '>=': d.day >= day }[sign];
+}
 
 /** Each gives a test for one value: does this task match it? `bad` says what is wrong with a value. */
 const FILTERS = {
@@ -60,6 +76,14 @@ const FILTERS = {
   dept: { test: (e, v) => (v === 'none' ? !HAS.department(e) : Boolean(e.department) && anyFits(v, [plain(e.department.name), e.department.id])) },
   status: { test: (e, v) => { const flag = flagOf(e.graph, e.id); return anyFits(v, [plain(flagName(flag)), flag]); } },
   owner: { test: (e, v) => orNone(e.owner ? [plain(e.owner)] : [])(v) },
+  priority: {
+    test: (e, v) => anyFits(v, [priorityOf(e.graph, e.id)]),
+    bad: (v) => (PRIORITIES.some((p) => fits(v, p.id)) ? null : `“${v}” is not a priority. Try priority:urgent, priority:high, priority:normal or priority:low.`),
+  },
+  due: {
+    test: (e, v) => readDue(v)(dueOf(e.graph, e.id)),
+    bad: (v) => (readDue(v) ? null : `“${v}” is not a due date. Try due:late, due:week, due:none or due:<2027-03-01.`),
+  },
   jira: { test: (e, v) => orNone(e.node.jira ? [plain(issueKey(e.node.jira))] : [])(v) },
   key: { test: (e, v) => fits(v, plain(e.node.key)) },
   desc: { test: (e, v) => orNone(e.node.description ? [plain(e.node.description)] : [])(v) },
@@ -70,7 +94,7 @@ const FILTERS = {
   },
   has: { test: (e, v) => HAS[hasOf(v)](e), bad: (v) => (hasOf(v) ? null : `“${v}” can't be used with has. Try has:owner, has:jira, has:subtasks or has:description.`) },
 };
-const SAME = { department: 'dept', dep: 'dept', is: 'status', description: 'desc', level: 'depth' };
+const SAME = { department: 'dept', dep: 'dept', is: 'status', description: 'desc', level: 'depth', prio: 'priority' };
 
 /** The words of a search, where quotes keep words together: [{ text, colon }], with where the first : outside quotes is. */
 function wordsOf(text) {

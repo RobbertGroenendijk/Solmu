@@ -1,3 +1,5 @@
+import { priorityName } from '../config.js';
+
 const PATHS = {
   plus: 'M8 3v10M3 8h10',
   undo: 'M6 3 3 6l3 3M3 6h6.5a3.5 3.5 0 0 1 0 7H6',
@@ -16,6 +18,10 @@ const PATHS = {
   merge: 'M2 3.5h2.5L9 8h5M2 12.5h2.5L9 8M11.5 5.5 14 8l-2.5 2.5',
   combine: 'M2 3h4.5M2 8h4.5M2 13h4.5M6.5 2v12M6.5 8H14',
   copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  milestone: 'M4 14V2.5M4 3h8.5l-2.3 3 2.3 3H4',
+  timeline: 'M2 3.5h6M5 8h7M8 12.5h6',
+  minus: 'M3 8h10',
+  late: 'M8 2.2a5.8 5.8 0 1 0 0 11.6A5.8 5.8 0 0 0 8 2.2zM8 5v3.2l2.2 1.6',
   task: 'M2.5 4h11v8h-11zM2.5 7h11',
   bell: 'M3.5 11.5h9c-1-1-1.2-2-1.2-4.2a3.3 3.3 0 0 0-6.6 0c0 2.2-.2 3.2-1.2 4.2zM6.8 13.6h2.4',
   notify: 'M3.5 11.5h9c-1-1-1.2-2-1.2-4.2a3.3 3.3 0 0 0-6.6 0c0 2.2-.2 3.2-1.2 4.2zM6.8 13.6h2.4',
@@ -50,11 +56,18 @@ export function FlagMark({ status }) {
         : status === 'blocked' ? <path d="m4.2 4.2 7.6 7.6m0-7.6-7.6 7.6" fill="none" stroke="currentColor" strokeWidth="2.4" />
         : status === 'done' ? <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.4" />
         : status === 'ready' ? <path d="M5.5 3.5v9l7-4.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        : status === 'review' ? <><path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><circle cx="8" cy="8" r="2.1" fill="currentColor" /></>
         : <circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" strokeWidth="2" />}
       {status === 'progress' && <path d="M8 3.4a4.6 4.6 0 0 1 0 9.2z" fill="currentColor" />}
     </svg>
   );
 }
+
+const ARROWS = { urgent: 'm3.5 8 4.5-4.5L12.5 8M3.5 13 8 8.5l4.5 4.5', high: 'm3.5 10.3 4.5-4.6 4.5 4.6', low: 'm3.5 5.7 4.5 4.6 4.5-4.6' };
+/** An arrow for a priority. Normal has none, so only what stands out shows. */
+export const PriorityMark = ({ id }) => (id && id !== 'normal' ? (
+  <svg className={`priority priority-${id}`} viewBox="0 0 16 16" role="img" aria-label={`${priorityName(id)} priority`}><title>{priorityName(id)} priority</title><path d={ARROWS[id]} /></svg>
+) : null);
 
 /** A tick box inside a button that is a checkbox itself. */
 export const Check = ({ on }) => <span className="check" aria-hidden="true">{on && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>;

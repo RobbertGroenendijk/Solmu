@@ -1,6 +1,7 @@
 import { arrange } from './layout.js';
 import { readGraph } from './read.js';
 import { keyFor } from './keys.js';
+import { toDate, today, workDay } from './dates.js';
 import { DAY } from './time.js';
 
 const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });
@@ -28,6 +29,12 @@ const withTime = (nodes, days, path = '') => nodes.map((n) => ({
   ...n, estimate: days[path + n.id] * DAY || null, inside: n.inside ? { ...n.inside, nodes: withTime(n.inside.nodes, days, `${path}${n.id}/`) } : null,
 }));
 
+/** Due dates and priorities for tasks on a board, by their id. */
+const dated = (extra, graph) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, ...extra[n.id] })) });
+
+/** A date some working days from now, so the examples always look ahead. */
+const inDays = (n) => toDate(workDay(today(), n));
+
 function example(id, name, description, doneText, tasks, wires) {
   const [first, last] = ends(doneText);
   const graph = readGraph({ id, auto: true, nodes: [{ ...first, name, description }, ...withTime(tasks, DAYS[id]), last], wires: pairs(wires) });
@@ -51,7 +58,7 @@ const finalSheet = holds([
 'The sheet is ready to model from.');
 
 // Four departments can work side by side once the concept and the controls are there.
-const characterModel = () => example('example-1-character', 'Make a character model', 'A playable character, from first sketch to working in the game.', 'The character can be played.', [
+const characterModel = () => dated({ model: { due: inDays(12), priority: 'high' }, portrait: { priority: 'low' } }, example('example-1-character', 'Make a character model', 'A playable character, from first sketch to working in the game.', 'The character can be played.', [
   task('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', 'done'),
   task('concept', 'concept', 'Character concept', 'Final look, ready to model from.', 'todo', holds([
     sub('shape', 'Silhouette sketches', 'done', 'A few options, pick one together.'),
@@ -81,7 +88,7 @@ const characterModel = () => example('example-1-character', 'Make a character mo
   ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'portrait'], ['concept/sheet', 'sounds/voice'],
   ['controls/move', 'sounds/steps'], ['controls/move', 'anim/walk'], ['controls/jump', 'anim/jump'],
   ['model', 'build'], ['portrait', 'build'], ['sounds', 'build'], ['anim', 'build'], ['build', 'done'],
-]);
+]));
 
 // Starts out untidy with auto layout off, to show what the button does.
 const UNTIDY = {
@@ -91,14 +98,14 @@ const untidy = (graph) => ({
   ...graph, auto: false, nodes: graph.nodes.map((n) => ({ ...n, x: UNTIDY[n.id][0], y: UNTIDY[n.id][1] })),
 });
 
-const attack = () => untidy(example('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks.', 'The attack is in the game.', [
+const attack = () => dated({ code: { due: inDays(8) }, vfx: { due: inDays(3), priority: 'urgent' } }, untidy(example('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks.', 'The attack is in the game.', [
   task('design', 'design', 'Attack design', 'How the attack works and feels.', 'todo', holds([
     sub('rules', 'Damage and range', 'done', 'Numbers to start testing with.'),
     sub('timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'),
   ])),
   task('anim', 'animation', 'Attack animation', 'Wind-up, hit and recovery.', 'todo', holds([
     sub('pose', 'Rough poses', 'done', 'Enough to test the timing.'),
-    sub('final', 'Final animation', 'progress', 'Polish once the timing is approved.'),
+    sub('final', 'Final animation', 'review', 'Polish once the timing is approved.'),
   ], [['pose', 'final']])),
   task('code', 'code', 'Attack gameplay', 'Attack works in the main build.', 'todo', holds([
     sub('input', 'Input and hit detection', 'progress', 'Works with the rough poses.'),
@@ -119,7 +126,7 @@ const attack = () => untidy(example('example-2-attack', 'Make an attack', 'A bas
   ['start', 'design'], ['design/timing', 'anim'], ['design/rules', 'code/damage'], ['anim/pose', 'code/input'],
   ['anim/final', 'vfx/trail'], ['code/input', 'vfx/impact'], ['anim/final', 'audio/swing'], ['code/input', 'audio/impact'],
   ['code', 'qa'], ['vfx', 'qa'], ['audio', 'qa'], ['character', 'qa'], ['qa', 'done'],
-]));
+])));
 
 /** Every kind of node, each explaining itself. */
 export const NODES_ID = 'example-3-nodes';
@@ -135,6 +142,7 @@ const everyNode = () => example(NODES_ID, 'How every node works', 'Shows every k
     id: 'tell', kind: 'notify', name: 'Tell the team', when: ['change'], people: [{ id: 'team', name: 'Level team', email: 'level-team@example.com' }],
     description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
   },
+  { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. It turns red when that won’t work out. See Timeline at the top for all dates.' },
   { id: 'half', kind: 'chart', view: 'ring', scope: 'before', name: 'Level so far', description: 'Visualiser node: shows how everything before it is going. Click its label for another chart. Dependencies pass through it.' },
   { id: 'hero', kind: 'merge', sources: [keyFor('example-1-character/model'), keyFor('example-1-character/controls')], description: 'Merge node: follows one or more tasks on other boards. Click one to go there.' },
   { id: 'both', kind: 'combine', name: 'Level and character', description: 'Combine node: turns many wires into one. What comes after it waits for everything wired in.' },
@@ -142,7 +150,7 @@ const everyNode = () => example(NODES_ID, 'How every node works', 'Shows every k
   task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done.', 'todo'),
   { id: 'all', kind: 'chart', view: 'departments', scope: 'before', name: 'Everything by department', description: 'The same kind of node with another chart.' },
 ], [
-  ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'all'], ['all', 'done'],
+  ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'], ['date', 'all'], ['all', 'done'],
   // The team was last told when nothing had started, so there is something to send.
   ['build', 'tell', 'todo'],
 ]);

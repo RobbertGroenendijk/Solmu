@@ -11,7 +11,7 @@ export function FlagChoices({ graph, id, onPick, role }) {
   const afterCut = comesAfterCut(graph, id);
   const reasonOff = (f) => {
     if (outerCut) return outerCut;
-    if (afterCut && ['todo', 'ready', 'progress'].includes(f)) return 'It depends on something that was cut';
+    if (afterCut && ['todo', 'ready', 'progress', 'review'].includes(f)) return 'It depends on something that was cut';
     if (free && f === 'todo') return 'Everything it depends on is done';
     return undefined;
   };

@@ -25,10 +25,20 @@ export const FLAGS = [
   { id: 'todo', name: 'To do' },
   { id: 'ready', name: 'Awaiting' },
   { id: 'progress', name: 'In progress' },
+  { id: 'review', name: 'In review' }, // Finished, and waiting for someone's approval. What comes after it still waits.
   { id: 'blocked', name: 'Blocked' },
   { id: 'done', name: 'Done' },
   { id: 'cut', name: 'Cut' }, // No longer part of the work. Everything downstream becomes blocked.
 ];
+
+// From what comes first to what can wait. A sub-task takes over the priority of the task it is in.
+export const PRIORITIES = [
+  { id: 'urgent', name: 'Urgent' },
+  { id: 'high', name: 'High' },
+  { id: 'normal', name: 'Normal' },
+  { id: 'low', name: 'Low' },
+];
+export const priorityName = (id) => PRIORITIES.find((p) => p.id === id).name;
 
 export const flagName = (id) => FLAGS.find((s) => s.id === id).name;
 
@@ -37,6 +47,7 @@ export const TRIGGERS = [
   { id: 'change', name: 'On change', hint: 'Any change of status' },
   { id: 'ready', name: 'On awaiting', hint: 'A task can start' },
   { id: 'progress', name: 'On start', hint: 'A task is in progress' },
+  { id: 'review', name: 'On review', hint: 'A task is ready to be approved' },
   { id: 'blocked', name: 'On block', hint: 'A task is blocked' },
   { id: 'done', name: 'On complete', hint: 'A task is done' },
   { id: 'all', name: 'On all complete', hint: 'Everything wired in is done' },

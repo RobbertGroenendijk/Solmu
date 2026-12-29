@@ -112,7 +112,7 @@ export function Chart({ graph, node }) {
   const chart = chartOf(node);
   if (!chart) return null;
   const tasks = tasksAt(graph, node.id);
-  if (!tasks.length) return <p className="node-text">{['chart', 'notify', 'combine'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
+  if (!tasks.length) return <p className="node-text">{['chart', 'notify', 'combine', 'milestone'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
   const View = VIEWS[chart.view];
   return <div className="chart"><View tasks={tasks} progress={progressOf(tasks)} /></div>;
 }

@@ -18,7 +18,7 @@ export const chartOf = (node) => (node.kind === 'chart' ? node : node.chart || n
 
 /** What a chart on this node can count, as far as there is a choice. */
 export function scopesOf(node) {
-  if (['chart', 'notify', 'combine'].includes(node.kind)) return SCOPES;
+  if (['chart', 'notify', 'combine', 'milestone'].includes(node.kind)) return SCOPES;
   return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
 }
 /** What it counts now. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
@@ -67,7 +67,7 @@ export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
 });
 
 // Done fills up from the left, and what was cut is at the end.
-export const ORDER = ['done', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));
+export const ORDER = ['done', 'review', 'progress', 'ready', 'blocked', 'todo', 'cut'].map((id) => FLAGS.find((f) => f.id === id));
 const split = (tasks) => ORDER.map(({ id, name }) => ({ id, name, count: tasks.filter((t) => t.flag === id).length }));
 
 /** The numbers behind the charts. What was cut no longer counts for how much is done. */

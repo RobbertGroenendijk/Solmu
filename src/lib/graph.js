@@ -7,7 +7,7 @@ import { GRID, toGrid } from './layout.js';
 // Everything is a task, and a task can hold sub-tasks. A graph is one level of that:
 //
 // graph = { id, auto, align, nodes: [node], wires: [{ id, from, to }] }
-// node  = { id, key, kind, name, description, department, owner, status, jira, estimate, x, y, inside }
+// node  = { id, key, kind, name, description, department, owner, status, jira, estimate, due, priority, x, y, inside }
 // kind  = 'work' for a task, or 'start' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
@@ -21,7 +21,7 @@ import { GRID, toGrid } from './layout.js';
 // With auto on, nodes are placed by arrange() in layout.js and their own x and y are only used to break ties.
 // align is 'top', 'center' or 'bottom', or null to do the same as the graph it is in.
 //
-// A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'blocked' | 'done' | 'cut'.
+// A task's status is what is saved: 'todo' | 'ready' | 'progress' | 'review' | 'blocked' | 'done' | 'cut'.
 // Its flag is what is shown: 'todo' shows as 'ready' (named Awaiting) when everything in front of it is done.
 // A saved 'ready' means someone marked it Awaiting before that. A task with sub-tasks follows those instead.
 //
@@ -33,6 +33,8 @@ import { GRID, toGrid } from './layout.js';
 // It passes dependencies on, so it can stand between two tasks: what comes after it waits for what is wired into it.
 //
 // A node of kind 'combine' does only that: { id, kind, name, x, y }. It turns many wires into one.
+// A node of kind 'milestone' does too, and has a date by which everything before it has to be done: { id, kind, name, due, x, y }.
+// See schedule.js for due dates.
 //
 // A wire end is a path of ids, also called key here: "task" for a task in the graph, or "task/subtask" for one inside it, however deep.
 
@@ -60,7 +62,7 @@ export const isEnd = (node) => node.kind === 'start' || node.kind === 'done';
 export const MAIN = 'board';
 export const isMain = (graph) => !graph.context && graph.id === MAIN;
 /** Whether what comes after a node waits for what is wired into it, as if the node was not there. */
-export const passesOn = (node) => node.kind === 'chart' || node.kind === 'combine';
+export const passesOn = (node) => ['chart', 'combine', 'milestone'].includes(node.kind);
 const work = (graph) => graph.nodes.filter((n) => n.kind === 'work');
 
 /** The task a key points at, or undefined. */
@@ -74,7 +76,7 @@ export function find(graph, key) {
 
 export function labelOf(graph, key) {
   const node = find(graph, key);
-  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress', combine: 'Combine' }[node?.kind] || 'Untitled');
+  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress', combine: 'Combine', milestone: 'Milestone' }[node?.kind] || 'Untitled');
   return at(graph, key, (g, id) => {
     const merged = mergedOf(g, id);
     return merged.length > 1 ? `Merge of ${merged.length} tasks` : merged[0]?.name || 'Missing task';
@@ -114,6 +116,7 @@ export const boardOf = (graph, id) => once(graph, `inside ${id}`, () => {
       path: [...pathOf(graph), id],
       owner: ownerOf(graph, id),
       department: departmentIdOf(graph, id),
+      priority: priorityOf(graph, id),
       get site() { return siteOf(graph); },
       cut: Boolean(graph.context?.cut || task.status === 'cut'),
       /** Names of cut work before this task. */
@@ -174,6 +177,8 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
   if (node.kind === 'merge') return shared(follow(node, 'department', g, (s) => departmentIdOf(s.graph, s.id), null));
   return node.department || g.context?.department || null;
 });
+/** How soon a task has to happen. A sub-task follows the task it is in, unless it says otherwise. */
+export const priorityOf = (graph, id) => nodeOf(graph, id).priority || graph.context?.priority || 'normal';
 
 /**
  * Every department that works on a task: its own first, and then those of the sub-tasks inside it, however deep.
@@ -326,7 +331,8 @@ export function wireFor(graph, from, to) {
 function combine(statuses) {
   if (statuses.includes('blocked')) return 'blocked';
   if (statuses.every((s) => s === 'todo' || s === 'ready')) return 'todo';
-  return statuses.every((s) => s === 'done') ? 'done' : 'progress';
+  if (statuses.every((s) => s === 'done')) return 'done';
+  return statuses.every((s) => s === 'done' || s === 'review') ? 'review' : 'progress';
 }
 
 /** How a whole graph stands. This is the status of its done node, and of the task it is inside. */
@@ -466,7 +472,7 @@ export const awaitingTasks = (graph) => leafTasks(graph).filter((t) => t.flag ==
 // Loops can run through several levels, and through merge nodes into other boards, so everything is checked.
 // A task's sub-tasks sit between its input and its output. This lets a sub-task of A feed a sub-task of B that
 // feeds another one in A.
-const flowOf = (graph) => once(graph, 'flow', () => {
+export const flowOf = (graph) => once(graph, 'flow', () => {
   const edited = placeOf(graph, '');
   const next = new Map();
   const outputs = new Map(); // By the key of a task.
@@ -597,7 +603,7 @@ export const updateNode = (graph, id, patch) => ({
 });
 
 export const makeTask = (name = '', department = null, x = 0, y = 0) => ({
-  id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, estimate: null, x, y, inside: null,
+  id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, estimate: null, due: null, priority: null, x, y, inside: null,
 });
 
 /** Changes what a merge node brings in. Wires from a source that is taken out go with it. */
@@ -622,6 +628,8 @@ export function afterPrevious(graph, id) {
 }
 
 export const makeChart = (view = 'ring') => ({ ...makeTask(), key: null, kind: 'chart', view, scope: 'before' });
+
+export const makeMilestone = () => ({ ...makeTask(), key: null, kind: 'milestone' });
 
 export const makeCombine = () => ({ ...makeTask(), key: null, kind: 'combine' });
 

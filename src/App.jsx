@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
+import Timeline from './components/Timeline.jsx';
 import MergeDialog from './components/MergeDialog.jsx';
 import MoveDialog from './components/MoveDialog.jsx';
 import BoardView from './components/BoardView.jsx';
@@ -63,6 +64,7 @@ export default function App() {
   const [query, setQuery] = useState(''); // What is in the search bar.
   const said = useDeferredValue(query);
   const lit = useMemo(() => (said.trim() ? litBy(board, said, graph) : null), [board, said, graph]);
+  const [onTimeline, setOnTimeline] = useState(false);
   const [barsOpen, setBarsOpen] = useState(false); // On a phone the bars at the bottom are thin lines until you tap them.
   const [toMove, setToMove] = useState(null); // { path, id } of the task that goes to another board
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
@@ -158,6 +160,7 @@ export default function App() {
       notify: () => g.makeNotify(settings.trigger),
       chart: () => g.makeChart(settings.chart),
       combine: g.makeCombine,
+      milestone: g.makeMilestone,
       task: newTask,
     }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
@@ -263,7 +266,7 @@ export default function App() {
     const level = g.graphsAlong(board, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The start and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : `“${task.name || 'Untitled task'}”`;
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : task.kind === 'milestone' ? `the milestone${task.name ? ` “${task.name}”` : ''}` : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
@@ -349,6 +352,12 @@ export default function App() {
   const toNotify = notifying && g.graphsAlong(board, notifying.path)[notifying.path.length];
   const chosenKey = selected?.type === 'node' && g.find(graph, selected.key) ? selected.key : null;
 
+  /** New nodes need a spot on the board, so that shows first. */
+  const askNode = () => {
+    setOnTimeline(false);
+    setTimeout(() => canvas.current.openMenu(), 0);
+  };
+
   const keys = useRef(null);
   keys.current = (e) => {
     if (e.key === 'Escape') {
@@ -369,7 +378,8 @@ export default function App() {
     if (key === '/') { e.preventDefault(); search.current.focus(); }
     // As in Houdini, Tab opens the add menu only while the pointer is over the board.
     // Everywhere else it keeps moving the keyboard focus.
-    if (key === 'tab' && !e.shiftKey && canvas.current.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
+    if (key === 't') { setOnTimeline(!onTimeline); return; }
+    if (key === 'tab' && !onTimeline && !e.shiftKey && canvas.current.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
     if ((key === 'delete' || key === 'backspace') && (chosenKey || selected?.type === 'wire')) {
       e.preventDefault();
       if (selected.type === 'wire') canvas.current.removeSelectedWire();
@@ -378,14 +388,15 @@ export default function App() {
         removeTask(g.pathOf(place.graph), place.id);
       }
     }
+    if (key === 'i' && chosenKey && !g.isEnd(g.find(graph, chosenKey))) enter(chosenKey);
+    if (key === 'u') goUp(path.length - 1);
+    if (key === 'p') setPane((v) => !v);
+    if (onTimeline) return; // The others are for the canvas.
     if (key === 'h') canvas.current.frame();
     if (key === 'f') canvas.current.frame(chosenKey ? [chosenKey] : null);
     if (key === 'l') toggleAuto();
     if (key === 'g') toggleSnap();
-    if (key === 'i' && chosenKey && !g.isEnd(g.find(graph, chosenKey))) enter(chosenKey);
     if (key === 'e') toggleSpread();
-    if (key === 'u') goUp(path.length - 1);
-    if (key === 'p') setPane((v) => !v);
   };
   useEffect(() => {
     const onKey = (e) => keys.current(e);
@@ -396,7 +407,7 @@ export default function App() {
   const tools = [
     ['undo', 'Undo', 'Ctrl+Z', undo, !canUndo],
     ['redo', 'Redo', 'Ctrl+Shift+Z', redo, !canRedo],
-    ['frame', 'Show everything', 'H', () => canvas.current.frame()],
+    ['frame', 'Show everything', 'H', () => canvas.current.frame(), onTimeline],
     ['panel', 'Parameters', 'P', () => setPane(!pane)],
   ];
 
@@ -431,8 +442,9 @@ export default function App() {
       </header>
 
       <div className="tools">
-        <button className="button is-main" title="Add node (Tab)" onClick={() => canvas.current.openMenu()}><Icon name="plus" />Add node</button>
-        <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
+        <button className="button is-main" title="Add node (Tab)" onClick={askNode}><Icon name="plus" />Add node</button>
+        <button className={`button auto-layout${onTimeline ? ' is-on' : ''}`} title="Timeline (T)" aria-label="Timeline" aria-pressed={onTimeline} onClick={() => setOnTimeline(!onTimeline)}><Icon name="timeline" /><span className="wide-only">Timeline</span></button>
+        <LayoutMenu disabled={onTimeline} auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
           onSnapAll={() => editGraph((x) => snapAll(x, Number(settings['grid-size'])))} onSettings={() => setSettingsOpen(true)} />
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
@@ -441,13 +453,16 @@ export default function App() {
       </div>
 
       <main>
+        <div className={onTimeline ? 'behind' : 'in-front'} inert={onTimeline}>
         <ListLimit value={settings['list-length'] === 'all' ? Infinity : Number(settings['list-length'])}>
-        <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} folds={folds} lit={lit} onFold={setFold} onSelect={setSelected}
+        <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={onTimeline ? null : selected} folds={folds} lit={lit} onFold={setFold} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
-        {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
+        </div>
+        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => setSelected(key && { type: 'node', key })} onEnter={enter} />}
+        {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />
         {message && (

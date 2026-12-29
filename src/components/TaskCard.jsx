@@ -1,13 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { departmentOf, flagName } from '../config.js';
+import { departmentOf, flagName, priorityName } from '../config.js';
 import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
+import { dueOf } from '../lib/schedule.js';
 import { displayName } from '../lib/people.js';
 import { formatTime, hoursIn, timeOf } from '../lib/time.js';
 import { ORDER } from '../lib/progress.js';
 import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
-import { FlagMark, Icon } from './Icons.jsx';
+import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
+import { DueMark, LateNote } from './Due.jsx';
+import { tasksAt } from '../lib/progress.js';
 import CombinedList from './Combined.jsx';
 import LinkList from './LinkList.jsx';
 import { useFold } from './ListLimit.jsx';
@@ -42,6 +45,7 @@ function Reasons({ graph, id, className = '' }) {
   return (
     <>
       {reason && <p className={`${className} stopped`}>Blocked: {reason}</p>}
+      <LateNote graph={graph} id={id} className={className} />
       {waiting.length > 0 && <p className={`${className} waiting`}>Needs {waiting.join(', ')}</p>}
     </>
   );
@@ -56,6 +60,7 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
   const isMarked = marked && departmentIdsOf(graph, task.id).includes(marked);
   const name = task.name || 'Untitled task';
   const hours = hoursIn(timeOf(graph, task.id).parts);
+  const due = dueOf(graph, task.id);
   // The card has the label for sub-tasks that are of the same department.
   const own = departmentIdsOf(graph, task.id).filter((d) => d !== graph.context.department);
   return (
@@ -66,6 +71,8 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
+          <PriorityMark id={task.priority} />
+          {due?.isLate && <DueMark due={due} onlyIcon />}
           {own.map((d) => <i key={d} className="department-dot" style={{ background: departmentOf(d).color }} title={departmentOf(d).name} />)}
         </button>
         {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
@@ -79,6 +86,8 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
           {own.length > 0 && <div className="labels">{own.map((d) => <DepartmentLabel key={d} id={d} />)}</div>}
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           {hours > 0 && <p className="estimate">Estimate: {formatTime(hours)}</p>}
+          {task.priority && <p>Priority: {priorityName(task.priority).toLowerCase()}</p>}
+          {due && <p><DueMark due={due} /></p>}
           <Reasons graph={graph} id={task.id} />
           <Chart graph={graph} node={task} />
           <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="enter" />{inside ? 'Open board' : 'Break up into sub-tasks'}</button>
@@ -95,20 +104,22 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const isCombine = node.kind === 'combine';
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
+  const isMilestone = node.kind === 'milestone';
+  const counted = isMilestone ? tasksAt(graph, node.id).filter((t) => t.flag !== 'cut') : [];
   const source = isMerge ? sourceOf(graph, node.id) : null;
   const departmentId = isTask ? departmentIdOf(graph, node.id) : null;
   // In a frame the sub-tasks show their own labels.
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
   const flag = flagOf(graph, node.id);
   const combined = isCombine ? sourcesOf(graph, node.id) : [];
-  const name = isMerge || isNotify || isChart || isCombine ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const name = isMerge || isNotify || isChart || isCombine || isMilestone ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const marking = (d) => (markable.includes(d) ? { task: name, onMark, isMarked: marked === d } : null);
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} {...marking(d)} />);
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart', 'milestone'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
-        <button title={name}><strong>{name}</strong></button>
+        <button title={name}><strong><PriorityMark id={node.priority} />{name}</strong></button>
         {isTask && (
           <div className="labels">
             {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} {...marking(departmentId)} />}
@@ -118,14 +129,15 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
         {isChart && <ViewLabel view={node.view} onOpen={(rect) => onOpenCharts(id, rect)} />}
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
+        {isMilestone && <p><span>{counted.length ? `${counted.filter((t) => t.flag === 'done').length} of ${counted.length} done` : 'Nothing wired in yet'}</span></p>}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-      {(node.kind === 'done' || isMerge || combined.length > 0) && (
-        <span className={`flag flag-${flag}`} role="img" title={isCombine ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      {(node.kind === 'done' || isMerge || combined.length > 0 || (isMilestone && sourcesOf(graph, node.id).length > 0)) && (
+        <span className={`flag flag-${flag}`} role="img" title={isCombine || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
       {node.kind !== 'done' && !isNotify && <Port id={id} side="out" label={name} />}
@@ -195,6 +207,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
 
   const isTask = node.kind === 'work';
   const hours = isTask ? hoursIn(timeOf(graph, node.id).parts) : 0;
+  const due = dueOf(graph, node.id);
   const isAside = ['chart', 'notify'].includes(node.kind); // Nobody waits to work on these.
   const subs = subTasks(node);
   const chosen = selected && selected !== id ? selected.slice(id.length + 1).split('/')[0] : null;
@@ -221,6 +234,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}${isFolded && subs.length ? ' is-folded' : ''}${lit && !isLit(lit, id) ? ' is-dim' : ''}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
+      {node.kind === 'milestone' && <p className="node-text milestone-date">{due ? <DueMark due={due} long /> : 'No date yet'}</p>}
       {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
@@ -241,6 +255,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {isTask && (
         <div className="card-foot">
           <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>
+          {due && <DueMark due={due} />}
           {hours > 0 && <span className="estimate" title={subs.length ? 'Estimated time, with its sub-tasks' : 'Estimated time'}>{formatTime(hours)}</span>}
         </div>
       )}

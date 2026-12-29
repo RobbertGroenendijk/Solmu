@@ -9,6 +9,8 @@
 - [Kinds of nodes](#kinds-of-nodes)
 - [Telling people](#telling-people)
 - [Progress](#progress)
+- [Due dates and priorities](#due-dates-and-priorities)
+- [Timeline](#timeline)
 - [Layout](#layout)
 - [Settings](#settings)
 - [Searching](#searching)
@@ -81,13 +83,14 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 | To do | Not started. Something before it is not done yet. |
 | Awaiting | Not started, and everything before it is done. It can start. |
 | In progress | Someone is working on it. |
+| In review | Finished, and waiting for someone's approval. What comes after it still waits. |
 | Blocked | It can't go on. |
 | Done | Finished. |
 | Cut | No longer part of the work. |
 
 **Awaiting** comes by itself. You can also set it by hand, to let work start before everything in front of it is done.
 
-**A task with sub-tasks follows them.** It is blocked if any of them is, done when all are, in progress once any has started, awaiting when at least one can start, and otherwise to do.
+**A task with sub-tasks follows them.** It is blocked if any of them is, done when all are, in review when all are done or in review, in progress once any has started, awaiting when at least one can start, and otherwise to do.
 
 **Cutting** a task blocks everything after it that is not done, however far along the wires. Bring the task back or remove the wire to undo that. A cut sub-task no longer counts for the task it is in, unless it is wired to the end there.
 
@@ -135,6 +138,10 @@ When a task already has several wires coming in, select it and press **Combine i
 
 A combine node works with wires on the board you are on. To wait for tasks on other boards, use a merge node.
 
+### Milestone node
+
+A date that everything before it has to make, such as a vertical slice or an alpha. Wire in the last tasks that belong to it; what comes before those counts too. The card shows the date and how much is done, and turns red when the date won't be made. Work after a milestone waits for it.
+
 ### Visualiser node
 
 Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.
@@ -168,6 +175,33 @@ Solmu does not send anything by itself. For email it opens your mail app with th
 ## Progress
 
 The bar at the bottom shows the open board. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
+
+## Due dates and priorities
+
+**Due date**: set it in Parameters. Under it you see when the task can be ready, from its estimate and everything it waits for. If that is after the due date, the task turns red and shows how many days late it will be. **Overview**, which Parameters shows when nothing is selected, lists everything that is running late on the open board and inside it.
+
+How Solmu works out when something can be ready:
+
+- It starts from today, and skips weekends. A day is 8 hours.
+- A task starts as soon as everything before it is ready. Nobody is assumed to be busy with something else, so this is the earliest that is possible.
+- Work in progress still takes its whole estimate, because Solmu doesn't know how far it is.
+- A task without an estimate counts as no time at all. The date then says *or later*.
+
+**Priority**: urgent, high, normal or low. Sub-tasks follow the task they are in, unless you choose another one. Cards show an arrow for every priority but normal, and the Awaiting list in Overview puts the most urgent first.
+
+## Timeline
+
+Press **Timeline** at the top, or `T`, to see the open board on a calendar. Press it again to go back to the cards.
+
+![The timeline of the main board](images/timeline.png)
+
+- A bar runs from when a task can start to when it can be ready. It has the colour of its status. A dashed box is a task without an estimate.
+- A white mark is a due date. Red means it won't be made. A diamond is a milestone.
+- Click a task to select it. Lines show what it waits for and what waits for it. Double-click to open its board.
+- The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.
+- Work that is done or cut is not shown. The line at the bottom says how much that is.
+
+You can't drag the bars. They move when you change estimates, wires or statuses.
 
 ## Layout
 
@@ -221,8 +255,12 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `*attack/*`, `*attack/**` | A path from the main board: directly inside a task, or at any depth |
 | `dept:audio` | A department, or `dept:none` |
 | `status:blocked` | A status. `status:todo` is To do |
+| `priority:urgent,high` | A priority, also when a sub-task takes it over |
+| `due:late`, `due:overdue` | Won't make its due date, or is past it already |
+| `due:today`, `due:week`, `due:month` | Due today, or not finished and due within a week or month. `due:none` is without a due date |
+| `due:<2027-03-01` | Due before a date. Also `>`, `<=` and `>=` |
 | `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
-| `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:department` and `has:description` |
+| `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:due`, `has:department` and `has:description` |
 | `name:`, `key:`, `desc:` | Text in only the name, key or description |
 
 - A space means both: `depth:2 dept:code`.
@@ -246,6 +284,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | Show all boards, or only cards | `E` | Layout menu |
 | Auto layout on or off | `L` | Layout menu |
 | Snap to grid on or off | `G` | Layout menu |
+| Timeline, or back to the cards | `T` | Toolbar |
 | Show or hide parameters | `P` | Toolbar |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 

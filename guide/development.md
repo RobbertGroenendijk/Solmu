@@ -35,7 +35,7 @@ Two ideas explain most of the code:
 | File | What is in it |
 | --- | --- |
 | `build.mjs` | The build and the development server |
-| `src/config.js` | App name, departments, statuses, triggers and charts |
+| `src/config.js` | App name, departments, statuses, priorities, triggers and charts |
 | `src/App.jsx` | Selection, shortcuts, and every action on the open board |
 | `src/styles.css` | All styles |
 
@@ -55,6 +55,8 @@ In `src/lib/`, without React unless noted:
 | `people.js` | Owners, recipients and Slack links |
 | `jira.js` | Reading Jira links |
 | `time.js` | Time estimates: reading, writing and adding up |
+| `dates.js` | Dates without a time, and working days |
+| `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
 | `keys.js` | Making and reading the keys of tasks |
 | `move.js` | Moving a task to another board, with its wires |
 | `folds.js` | Which cards are collapsed, kept in this browser |
@@ -74,6 +76,8 @@ In `src/components/`, the main ones:
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
 | `LinkList.jsx` | What comes in from outside and goes out, on the start and done nodes |
 | `Combined.jsx` | The pins of a combine node |
+| `Timeline.jsx` | The open board on a calendar |
+| `Due.jsx` | Due dates in Parameters and on cards |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
 | `MoveDialog.jsx` | Picks the board a task moves to |
@@ -104,7 +108,9 @@ node = {
   kind,        // See below
   name, description, department, owner, jira,
   estimate,    // Hours, or null
-  status,      // 'todo', 'ready', 'progress', 'blocked', 'done' or 'cut'
+  due,         // Such as '2027-01-14', or null. Tasks and milestones
+  priority,    // 'urgent', 'high', 'normal', 'low', or null for the same as the task it is in
+  status,      // 'todo', 'ready', 'progress', 'review', 'blocked', 'done' or 'cut'
   x, y,
   inside,      // A graph with sub-tasks, or null
   chart,       // Optional { view, scope }, to show a visualiser on the card
@@ -118,6 +124,7 @@ node = {
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
 | `combine` | | Passes dependencies on, and nothing else |
+| `milestone` | | Passes dependencies on. Uses `due` |
 | `notify` | `when`, `people` | Nothing comes after it |
 
 **Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node. A wire between two sub-tasks of the same task is stored in that task's own graph.
@@ -141,6 +148,8 @@ The tests also use a graph without a context that is not the main board. That wo
 **Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
 
 **Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other boards.
+
+**The schedule.** `times()` in `schedule.js` walks through the same flow that finds loops, and adds up estimates in working hours from now. Only the last step turns hours into dates, so what is remembered stays right when the day changes.
 
 ## From an edit to the screen
 

@@ -1,9 +1,12 @@
-import { DEPARTMENTS, departmentOf, flagName } from '../config.js';
+import { DEPARTMENTS, PRIORITIES, departmentOf, flagName, priorityName } from '../config.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import EstimateField from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
-import { FlagMark, Icon } from './Icons.jsx';
+import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
+import { DueField } from './Due.jsx';
+import { formatDate } from '../lib/dates.js';
+import { lateIn } from '../lib/schedule.js';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
@@ -162,6 +165,30 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
   );
 }
 
+/** A milestone: its date, and what has to be done by then. */
+function MilestonePanel({ graph, id, path, editAt, onRemove }) {
+  const node = g.nodeOf(graph, id);
+  const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
+  const flag = g.flagOf(graph, id);
+  const reason = g.cutReason(graph, id);
+  const isUsed = g.sourcesOf(graph, id).length > 0;
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Milestone" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+      </label>
+      <DueField key={node.due} graph={graph} id={id} label="Date" onChange={(due) => set({ due })} />
+      {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
+      {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
+      <DependsOn graph={graph} id={id} editAt={editAt} label="Has to be done by then" />
+      {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date. What comes before those counts too.</p>}
+      <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
+      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete milestone</button></div>
+    </>
+  );
+}
+
 function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
   const inside = g.boardOf(graph, id);
   const here = [...path, id];
@@ -194,19 +221,36 @@ function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
 }
 
 function Overview({ graph, path, onOpen }) {
-  const tasks = g.awaitingTasks(graph);
+  const rank = (p) => PRIORITIES.findIndex((x) => x.id === p);
+  const tasks = g.awaitingTasks(graph).map((t) => ({ ...t, priority: g.priorityOf(g.graphsAlong(graph, t.path).at(-1), t.task.id) })).sort((a, b) => rank(a.priority) - rank(b.priority));
+  const late = lateIn(graph);
   if (graph.nodes.length === 2) {
     return <p className="hint">Add a task for each part of the work. Then pull wires between the round ports to show what depends on what. Every task has a board of its own, to break it up further.</p>;
   }
   return (
     <>
-      <h3 className="first">Awaiting</h3>
+      {late.length > 0 && (
+        <>
+          <h3 className="first">Running late</h3>
+          <ul className="ready is-late">
+            {late.map(({ graph: there, id, due }) => (
+              <li key={g.placeOf(there, id)}>
+                <button onClick={() => onOpen(g.pathOf(there), id)}>
+                  {g.labelOf(there, id)}
+                  <small>Due {formatDate(due.day)}, ready {formatDate(due.ready)}{due.isGuess ? ' or later' : ''}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h3 className={late.length ? undefined : 'first'}>Awaiting</h3>
       {!tasks.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
-        {tasks.map(({ path: inside, task }) => (
+        {tasks.map(({ path: inside, task, priority }) => (
           <li key={[...inside, task.id].join(' ')}>
             <button onClick={() => onOpen([...path, ...inside], task.id)}>
-              {task.name || 'Untitled task'}
+              <PriorityMark id={priority} />{task.name || 'Untitled task'}
               {inside.length > 0 && <small>{g.graphsAlong(graph, inside).slice(1).map(g.titleOf).join(' / ')}</small>}
             </button>
           </li>
@@ -250,6 +294,15 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
           </select>
         </label>
       )}
+      {kind === 'work' && (
+        <label className="field"><span>Priority</span>
+          <select value={task.priority || ''} onChange={(e) => set({ priority: e.target.value || null })}>
+            <option value="">{graph.context?.priority && graph.context.priority !== 'normal' ? `Same as its task (${priorityName(graph.context.priority)})` : 'Normal'}</option>
+            {PRIORITIES.filter((p) => p.id !== 'normal' || (graph.context?.priority || 'normal') !== 'normal' || task.priority === 'normal').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      {kind === 'work' && <DueField key={`due ${path.join('/')}/${id} ${task.due}`} graph={graph} id={id} onChange={(due) => set({ due })} />}
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
@@ -284,7 +337,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
-  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel }[place && g.nodeOf(place.graph, place.id).kind];
+  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, milestone: MilestonePanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">

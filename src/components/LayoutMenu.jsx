@@ -4,12 +4,12 @@ import { Icon } from './Icons.jsx';
 const ALIGN = [['top', 'Align top'], ['center', 'Align center'], ['bottom', 'Align bottom']];
 
 /** Everything about where cards go. */
-export default function LayoutMenu({ auto, fixed, align, snap, spread, canSpread, onAuto, onAlign, onSnap, onSnapAll, onSpread, onSettings }) {
+export default function LayoutMenu({ disabled, auto, fixed, align, snap, spread, canSpread, onAuto, onAlign, onSnap, onSnapAll, onSpread, onSettings }) {
   const [open, setOpen] = useState(false);
   const check = (on) => ({ role: 'menuitemcheckbox', 'aria-checked': on, className: on ? 'is-on' : '' });
   return (
     <div className="more layout" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
-      <button className={`button auto-layout${auto ? ' is-on' : ''}`} title="Layout" aria-label="Layout" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className={`button auto-layout${auto ? ' is-on' : ''}`} title="Layout" aria-label="Layout" disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="arrange" /><span className="wide-only">Layout</span>
       </button>
       {open && (
