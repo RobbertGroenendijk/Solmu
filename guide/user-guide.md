@@ -8,6 +8,7 @@
 - [Telling people](#telling-people)
 - [Progress](#progress)
 - [Layout](#layout)
+- [Settings](#settings)
 - [Shortcuts](#shortcuts)
 - [Your data](#your-data)
 - [Problems](#problems)
@@ -137,6 +138,29 @@ The **Layout** menu decides where cards go.
 - **Auto layout** arranges cards while you work: what follows goes to the right, and what can happen at the same time is stacked. Moving a card by hand turns it off.
 - **Align top, center or bottom** says which side of the cards lines up.
 - **Snap to grid** keeps cards you move by hand on the grid. Hold `Alt` to move one freely.
+- **Grid, spacing and more** opens the settings.
+
+## Settings
+
+Open **Settings** in the `...` menu. Changes apply right away, and **Reset to defaults** brings everything back. Settings only apply to the browser you are in.
+
+| Setting | What it does |
+| --- | --- |
+| Snap to grid, Grid size | Whether cards snap when you move them, and in which steps |
+| Grid on the canvas | Lines, dots, or hidden |
+| Wires snap to pins | How near to a pin you have to let go of a wire |
+| Scrolling | Zooms, or moves the canvas. Moving suits a trackpad |
+| Wires | Curved, straight or stepped |
+| Space between cards | How much room auto layout leaves |
+| Start with Parameters open | Whether the side panel is there when you open Solmu |
+| Tasks with sub-tasks | A list on the card, or all networks in one view |
+| Longest list on a card | How many rows show before the rest folds away |
+| Descriptions | In full, two lines, or hidden on cards |
+| Show what a task needs | The unfinished work a task is waiting for |
+| Auto layout in new requests, Cards in new requests | How a new request starts out |
+| New sub-tasks | In parallel, or one after another |
+| Department of new tasks | What a new task starts with |
+| New visualisers show, New notify nodes listen for | What those nodes start with |
 
 ## Shortcuts
 
@@ -165,8 +189,6 @@ Requests are saved in the browser you use, after every change. That means:
 - Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
 
 Use **Export request** in the `...` menu to save a request as a file, and **Import request** to open one. A file holds one request, so export the others too if a merge node follows them.
-
-**Settings** in the same menu holds your preferences, such as whether new sub-tasks are in parallel or one after another. They only apply to this browser.
 
 ## Problems
 

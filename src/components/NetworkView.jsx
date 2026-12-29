@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { find, locate, statusOf, wireProblem } from '../lib/graph.js';
-import { GRID, toGrid } from '../lib/layout.js';
+import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene, wirePath } from '../lib/scene.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
@@ -15,7 +15,10 @@ const ZOOM = [0.15, 2];
 const DRAG_START = 5; // Pixels a pointer travels before a press becomes a drag.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-function curve(a, b) {
+/** The line of a wire: 'curved', 'straight' or 'stepped'. */
+function drawWire(a, b, shape) {
+  if (shape === 'straight') return `M${a.x} ${a.y}L${b.x} ${b.y}`;
+  if (shape === 'stepped') return `M${a.x} ${a.y}H${(a.x + b.x) / 2}V${b.y}H${b.x}`;
   const bend = Math.max(36, Math.min(160, Math.abs(b.x - a.x) * 0.5));
   return `M${a.x} ${a.y}C${a.x + bend} ${a.y} ${b.x - bend} ${b.y} ${b.x} ${b.y}`;
 }
@@ -49,11 +52,11 @@ const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames })
 });
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, expanded, snap, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
+export default function NetworkView({ ref, graph, expanded, settings, step, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
-  const scene = useMemo(() => buildScene(graph, { expanded, sizes, snap }), [graph, expanded, sizes, snap]);
+  const scene = useMemo(() => buildScene(graph, { expanded, sizes, step, space: settings.space }), [graph, expanded, sizes, step, settings.space]);
   const chosenKey = selected?.type === 'node' ? selected.key : null;
   const [moving, setMoving] = useState(null); // { key, x, y } while a card is dragged
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
@@ -69,7 +72,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const framed = useRef(false);
 
   const now = useRef({});
-  now.current = { view, sizes, scene, wire };
+  now.current = { view, sizes, scene, wire, scrolling: settings.wheel };
 
   const onMeasure = useCallback((id, size) => {
     setSizes((all) => (isSameSize(all[id], size) ? all : { ...all, [id]: size }));
@@ -179,6 +182,12 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
       if (e.target.closest('.menu, .scrim')) return;
       e.preventDefault();
       const lines = e.deltaMode === 1 ? 18 : 1;
+      // Pinching on a trackpad arrives as scrolling with Ctrl.
+      if (now.current.scrolling === 'move' && !e.ctrlKey && !e.metaKey) {
+        const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+        setView((v) => ({ ...v, x: v.x - dx * lines, y: v.y - dy * lines }));
+        return;
+      }
       zoomAt(local(e), Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0014)));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -218,7 +227,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     const side = w.side === 'out' ? 'in' : 'out';
     const p = toWorld(local(e));
     let best = null;
-    let distance = 22 / view.z;
+    let distance = settings.reach / view.z;
     const ports = scene.cards.flatMap((c) => Object.keys(sizes[c.key]?.ports || {}));
     for (const id of [...ports, ...scene.frames.map((f) => `${f.key}|${side}`)]) {
       const [key, s, pin] = id.split('|');
@@ -299,7 +308,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
     } else if (pr?.dragging && pr.type === 'pan') {
       setView({ ...pr.view, x: pr.view.x + p.x - pr.start.x, y: pr.view.y + p.y - pr.start.y });
     } else if (pr?.dragging && pr.type === 'node') {
-      const land = snap && !e.altKey ? toGrid : Math.round; // Alt moves freely.
+      const land = step && !e.altKey ? (v) => toGrid(v, step) : Math.round; // Alt moves freely.
       setMoving({
         key: pr.card.key,
         x: land(pr.card.x + (p.x - pr.start.x) / view.z),
@@ -360,14 +369,14 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
   const between = useCallback((line) => {
     const a = portAt(line.from.key, line.from.side);
     const b = portAt(line.to.key, line.to.side, line.to.pin);
-    return a && b && { a, b, d: curve(a, b) };
-  }, [portAt]);
+    return a && b && { a, b, d: drawWire(a, b, settings.wires) };
+  }, [portAt, settings.wires]);
   const chosen = selected?.type === 'wire' && scene.wires.find((w) => w.id === selected.id);
   const middle = chosen && between(chosen);
 
   return (
-    <div ref={box} className={`network${wire ? ' is-wiring' : ''}${moving && snap ? ' is-snapping' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
-      style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${6 * GRID * view.z}px`, '--step': `${GRID * view.z}px` }}
+    <div ref={box} className={`network${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
+      style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * view.z}px`, '--step': `${step * view.z}px` }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
@@ -382,7 +391,7 @@ export default function NetworkView({ ref, graph, expanded, snap, selected, onSe
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">
-            <path className={`wire-pull${refused ? ' is-refused' : ''}`} d={wire.side === 'out' ? curve(start, end) : curve(end, start)} />
+            <path className={`wire-pull${refused ? ' is-refused' : ''}`} d={wire.side === 'out' ? drawWire(start, end, settings.wires) : drawWire(end, start, settings.wires)} />
             {landing && <circle className={`wire-snap${refused ? ' is-refused' : ''}`} cx={landing.x} cy={landing.y} r="11" />}
           </svg>
         )}

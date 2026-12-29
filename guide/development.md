@@ -69,6 +69,7 @@ In `src/components/`, the main ones:
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
+| `ListLimit.jsx` | How long a list on a card gets before it folds |
 | `PopMenu.jsx` | The menu that the other pop-up menus use |
 | `ErrorScreen.jsx` | What is shown when something breaks |
 
@@ -144,7 +145,7 @@ Everything is in the browser's `localStorage`:
 | `solmu:v1` | The save from before everything was a task. It is only read |
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:examples` | That the example of every node was added |
-| `solmu:snap`, `solmu:sub-tasks`, `solmu:align`, `solmu:all-networks` | Settings |
+| `solmu:snap`, `solmu:grid-size` and so on | Settings, one for each id in `settings.js` |
 
 A tab saves only when it has a change of its own, and takes over what other tabs save. If two tabs change something within the same 200 ms, the last one to save wins.
 
@@ -173,7 +174,7 @@ Triggers with the id of a status work by adding them to `TRIGGERS` in `src/confi
 
 ### A setting
 
-Add it to `SETTINGS` in `src/lib/settings.js`. The settings page shows it by itself. Read it in `App.jsx` with `settings['your-id']`.
+Add it to a group in `GROUPS` in `src/lib/settings.js`. The settings page shows it by itself, as a switch, a row of choices or a list. Read it in `App.jsx` with `settings['your-id']`.
 
 ### A kind of node
 

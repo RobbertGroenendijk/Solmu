@@ -32,7 +32,7 @@ test('nothing overlaps and everything stays in its frame', () => {
   for (const top of [deep(), ...sampleGraphs()]) {
     for (const align of ['top', 'center', 'bottom']) {
       const sizes = Object.fromEntries(buildScene(top, { expanded: true }).cards.map((c, i) => [c.key, { w: 264, h: 90 + (i % 4) * 45 }]));
-      const s = buildScene({ ...top, align }, { expanded: true, sizes, snap: true });
+      const s = buildScene({ ...top, align }, { expanded: true, sizes, step: 20 });
       const boxes = [...s.cards.map((c) => ({ ...c, ...sizes[c.key] })), ...s.frames];
       const holds = (a, b) => b.key.startsWith(`${a.key}/`);
       for (const a of boxes) for (const b of boxes) {

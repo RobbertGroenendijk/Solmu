@@ -1,28 +1,25 @@
-import { useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, locate, sourcesOf, splitKey } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
+import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
-
-const SHOWN = 8;
 
 /**
  * What is wired into a combine node, each with a pin of its own, and an empty pin for the next one.
  * `pins` has the ids of the wires in the order to list them, separated by spaces.
  */
 export default function CombinedList({ graph, id, cardKey, pins = '', onGo }) {
-  const [all, setAll] = useState(false);
   const order = pins.split(' ');
   const rank = (s) => (order.includes(s.wire.id) ? order.indexOf(s.wire.id) : order.length); // Wires from further out come last.
   const sources = [...sourcesOf(graph, id)].sort((a, b) => rank(a) - rank(b));
-  const long = sources.length > SHOWN + 1;
+  const { isLong, limit, all, setAll } = useFold(sources.length);
   const go = (s) => {
     const place = locate(s.graph, s.key);
     onGo({ graph: place.graph, id: splitKey(place.id).card });
   };
   return (
     <ul className="merged combined">
-      {(long && !all ? sources.slice(0, SHOWN) : sources).map((s) => {
+      {(isLong && !all ? sources.slice(0, limit) : sources).map((s) => {
         const flag = flagOf(s.graph, s.key);
         return (
           <li key={s.wire.id}>
@@ -34,7 +31,7 @@ export default function CombinedList({ graph, id, cardKey, pins = '', onGo }) {
           </li>
         );
       })}
-      {long && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${sources.length - SHOWN} more`}</button></li>}
+      {isLong && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${sources.length - limit} more`}</button></li>}
       <li className="is-free"><Port id={cardKey} side="in" /><span>{sources.length ? 'Wire in another' : 'Wire in a task'}</span></li>
     </ul>
   );

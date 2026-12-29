@@ -1,40 +1,95 @@
 // How you like to work. Settings are kept in this browser, apart from the requests.
+import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 
 const ON_OFF = [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }];
 
-/** Every setting on the settings page. The first option is the default. */
-export const SETTINGS = [
+/**
+ * The settings page. The first option of a setting is the default, unless `usual` names another one.
+ * A setting that is only on or off shows as a switch, and one with `asList` as a list to choose from.
+ */
+export const GROUPS = [
   {
-    id: 'sub-tasks',
-    name: 'New sub-tasks',
-    options: [
-      { id: 'parallel', name: 'In parallel', hint: 'They can all start at the same time. You add wires where one has to wait.' },
-      { id: 'sequence', name: 'One after another', hint: 'Each new one gets a wire from the one before it.' },
+    name: 'Grid and snapping',
+    settings: [
+      { id: 'snap', name: 'Snap to grid', options: ON_OFF, hint: 'Hold Alt while you move a card to place it freely.' },
+      { id: 'grid-size', name: 'Grid size', usual: '20', options: [{ id: '10', name: 'Small' }, { id: '20', name: 'Medium' }, { id: '40', name: 'Large' }], hint: 'The steps in which cards snap.' },
+      {
+        id: 'grid',
+        name: 'Grid on the canvas',
+        options: [
+          { id: 'lines', name: 'Lines' },
+          { id: 'dots', name: 'Dots' },
+          { id: 'hidden', name: 'Hidden', hint: 'It still shows while you move a card that snaps.' },
+        ],
+      },
+      { id: 'reach', name: 'Wires snap to pins', usual: '22', options: [{ id: '12', name: 'Up close' }, { id: '22', name: 'Nearby' }, { id: '44', name: 'From afar' }], hint: 'How near to a pin you have to let go of a wire.' },
     ],
   },
   {
-    id: 'align',
-    name: 'Cards in new requests',
-    options: [{ id: 'center', name: 'Align center' }, { id: 'top', name: 'Align top' }, { id: 'bottom', name: 'Align bottom' }],
-  },
-  {
-    id: 'all-networks',
-    name: 'Tasks with sub-tasks',
-    options: [
-      { id: 'off', name: 'List', hint: 'The card lists its sub-tasks.' },
-      { id: 'on', name: 'Networks', hint: 'All networks are laid out in one view.' },
+    name: 'Canvas',
+    settings: [
+      {
+        id: 'wheel',
+        name: 'Scrolling',
+        options: [
+          { id: 'zoom', name: 'Zooms', hint: 'Drag the canvas to move around.' },
+          { id: 'move', name: 'Moves the canvas', hint: 'Pinch, or hold Ctrl or Cmd, to zoom. This suits a trackpad.' },
+        ],
+      },
+      { id: 'wires', name: 'Wires', options: [{ id: 'curved', name: 'Curved' }, { id: 'straight', name: 'Straight' }, { id: 'stepped', name: 'Stepped' }] },
+      { id: 'space', name: 'Space between cards', usual: 'normal', options: [{ id: 'compact', name: 'Compact' }, { id: 'normal', name: 'Normal' }, { id: 'wide', name: 'Wide' }], hint: 'Where auto layout is on.' },
+      { id: 'panel', name: 'Start with Parameters open', options: ON_OFF, hint: 'On a phone it always starts closed.' },
     ],
   },
-  { id: 'snap', name: 'Snap to grid', options: ON_OFF },
+  {
+    name: 'Cards',
+    settings: [
+      {
+        id: 'all-networks',
+        name: 'Tasks with sub-tasks',
+        options: [
+          { id: 'off', name: 'List', hint: 'The card lists its sub-tasks.' },
+          { id: 'on', name: 'Networks', hint: 'All networks are laid out in one view.' },
+        ],
+      },
+      { id: 'list-length', name: 'Longest list on a card', usual: '8', options: [{ id: '5', name: '5' }, { id: '8', name: '8' }, { id: '15', name: '15' }, { id: 'all', name: 'No limit' }], hint: 'The rest folds away.' },
+      { id: 'descriptions', name: 'Descriptions', options: [{ id: 'full', name: 'In full' }, { id: 'short', name: 'Two lines' }, { id: 'hidden', name: 'Hidden' }] },
+      { id: 'needs', name: 'Show what a task needs', options: ON_OFF, hint: 'The unfinished work a task is waiting for.' },
+    ],
+  },
+  {
+    name: 'New requests and nodes',
+    settings: [
+      { id: 'auto', name: 'Auto layout in new requests', options: ON_OFF },
+      { id: 'align', name: 'Cards in new requests', options: [{ id: 'center', name: 'Align center' }, { id: 'top', name: 'Align top' }, { id: 'bottom', name: 'Align bottom' }] },
+      {
+        id: 'sub-tasks',
+        name: 'New sub-tasks',
+        options: [
+          { id: 'parallel', name: 'In parallel', hint: 'They can all start at the same time. You add wires where one has to wait.' },
+          { id: 'sequence', name: 'One after another', hint: 'Each new one gets a wire from the one before it.' },
+        ],
+      },
+      { id: 'department', name: 'Department of new tasks', asList: true, options: [{ id: 'none', name: 'None' }, ...DEPARTMENTS], hint: 'Sub-tasks take over the department of the task they are in.' },
+      { id: 'chart', name: 'New visualisers show', asList: true, options: CHARTS.map(({ id, name }) => ({ id, name })) },
+      { id: 'trigger', name: 'New notify nodes listen for', asList: true, options: TRIGGERS.map(({ id, name }) => ({ id, name })) },
+    ],
+  },
 ];
+
+export const SETTINGS = GROUPS.flatMap((group) => group.settings);
+export const isSwitch = ({ options }) => options === ON_OFF;
+
+const usualOf = ({ usual, options }) => usual || options[0].id;
+export const defaults = () => Object.fromEntries(SETTINGS.map((s) => [s.id, usualOf(s)]));
 
 const key = (id) => `solmu:${id}`;
 
 export function loadSettings() {
-  return Object.fromEntries(SETTINGS.map(({ id, options }) => {
+  return Object.fromEntries(SETTINGS.map((setting) => {
     let stored = null;
-    try { stored = localStorage.getItem(key(id)); } catch { /* Storage is unavailable. */ }
-    return [id, (options.find((o) => o.id === stored) || options[0]).id];
+    try { stored = localStorage.getItem(key(setting.id)); } catch { /* Storage is unavailable. */ }
+    return [setting.id, setting.options.some((o) => o.id === stored) ? stored : usualOf(setting)];
   }));
 }
 

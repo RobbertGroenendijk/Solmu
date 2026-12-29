@@ -2,24 +2,27 @@
 import { splitKey } from './graph.js';
 
 export const GRID = 20;
-export const toGrid = (v) => Math.round(v / GRID) * GRID || 0;
+export const toGrid = (v, step = GRID) => Math.round(v / step) * step || 0;
+
+// The room auto layout leaves between cards: down and across.
+const SPACE = { compact: [24, 64], normal: [44, 96], wide: [80, 160] };
 
 export const alignOf = (graph) => graph.align || (graph.context ? alignOf(graph.context.outer) : 'center');
 
-export const snapAll = (graph) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: toGrid(n.x), y: toGrid(n.y) })) });
+export const snapAll = (graph, step = GRID) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: toGrid(n.x, step), y: toGrid(n.y, step) })) });
 
 /**
  * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
  * and work that can happen at the same time shares a column, one above the other.
  * align says which side of the columns lines up.
  * sizes = { id: { w, h } }
+ * step  = the size of the grid to keep cards on, or 0
  */
-export function arrange(graph, sizes = {}, snap = false) {
-  const GAP = 44;
-  const BETWEEN = 96;
+export function arrange(graph, sizes = {}, step = 0, space = 'normal') {
+  const [GAP, BETWEEN] = SPACE[space];
   const align = alignOf(graph);
   // Cards differ in height, so lining up their bottoms and being on the grid don't go together.
-  const onGrid = snap && align !== 'bottom';
+  const onGrid = step && align !== 'bottom';
   const width = (n) => sizes[n.id]?.w || 264;
   const height = (n) => sizes[n.id]?.h || 160;
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -65,11 +68,12 @@ export function arrange(graph, sizes = {}, snap = false) {
     const total = column.reduce((sum, { n }) => sum + height(n) + GAP, -GAP);
     let y = { top: 0, center: -total / 2, bottom: -total }[align];
     for (const { n } of column) {
-      y = onGrid ? toGrid(y) : Math.round(y);
+      y = onGrid ? toGrid(y, step) : Math.round(y);
       placed.set(n.id, { x, y, mid: y + height(n) / 2 });
       y += height(n) + GAP;
     }
     if (column.length) x += Math.max(...column.map(({ n }) => width(n))) + BETWEEN;
+    if (onGrid) x = Math.ceil(x / step) * step;
   }
   return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: placed.get(n.id).x, y: placed.get(n.id).y })) };
 }

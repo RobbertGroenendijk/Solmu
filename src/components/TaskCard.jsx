@@ -6,13 +6,12 @@ import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import CombinedList from './Combined.jsx';
+import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
 import { MergedList, originOf } from './Merged.jsx';
 import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
 import { OwnerMark } from './Owner.jsx';
 import { Chart, ViewLabel } from './Visualiser.jsx';
-
-const SHOWN = 6; // Longer lists fold up after this many sub-tasks.
 
 function FlagButton({ id, name, flag, onOpenFlag }) {
   return (
@@ -150,7 +149,6 @@ export const FrameHead = memo(function FrameHead({ item, ...actions }) {
 /** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
 function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
   const ref = useRef(null);
-  const [all, setAll] = useState(false);
 
   // Wires need to know where every port is. Measure after each render and while something folds.
   const measure = () => {
@@ -180,16 +178,16 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
   const isAside = ['chart', 'notify'].includes(node.kind); // Nobody waits to work on these.
   const subs = subTasks(node);
   const chosen = selected && selected !== id ? selected.slice(id.length + 1).split('/')[0] : null;
-  const long = subs.length > SHOWN + 1;
-  const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= SHOWN;
+  const { isLong: long, limit, all, setAll } = useFold(subs.length);
+  const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= limit;
   useEffect(() => { if (chosenIsHidden) setAll(true); }, [chosenIsHidden]);
-  const shown = long && !all ? subs.slice(0, SHOWN) : subs;
+  const shown = long && !all ? subs.slice(0, limit) : subs;
 
   return (
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
-      {node.description && <p className="node-text">{node.description}</p>}
+      {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
@@ -206,7 +204,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
           })}
         </ul>
       )}
-      {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - SHOWN} more`}</button>}
+      {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}
       {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>}
     </article>
   );

@@ -596,7 +596,7 @@ export function afterPrevious(graph, id) {
   return previous ? addWire(graph, previous.id, id) : graph;
 }
 
-export const makeChart = () => ({ ...makeTask(), key: null, kind: 'chart', view: 'ring', scope: 'before' });
+export const makeChart = (view = 'ring') => ({ ...makeTask(), key: null, kind: 'chart', view, scope: 'before' });
 
 export const makeCombine = () => ({ ...makeTask(), key: null, kind: 'combine' });
 
@@ -618,7 +618,7 @@ export function insertOnWire(graph, wireId, node) {
   return addWire(addWire(addTask(removeWire(graph, wireId), node), wire.from, node.id), node.id, wire.to);
 }
 
-export const makeNotify = () => ({ ...makeTask(), key: null, kind: 'notify', when: ['change'], people: [] });
+export const makeNotify = (trigger = 'change') => ({ ...makeTask(), key: null, kind: 'notify', when: [trigger], people: [] });
 
 export function removeTask(graph, id) {
   const node = nodeOf(graph, id);

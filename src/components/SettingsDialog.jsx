@@ -1,33 +1,60 @@
 import { useEffect, useRef } from 'react';
-import { SETTINGS } from '../lib/settings.js';
+import { GROUPS, defaults, isSwitch } from '../lib/settings.js';
 import { Icon } from './Icons.jsx';
 
-export default function SettingsDialog({ settings, onChange, onClose }) {
+function Setting({ setting, value, onChange }) {
+  const { id, name, options, asList } = setting;
+  const hint = options.find((o) => o.id === value).hint || setting.hint;
+  if (isSwitch(setting)) {
+    return (
+      <section className="setting">
+        <button className="switch" role="switch" aria-checked={value === 'on'} onClick={() => onChange(id, value === 'on' ? 'off' : 'on')}>
+          <span>{name}</span><i aria-hidden="true" />
+        </button>
+        {hint && <p className="hint">{hint}</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="setting">
+      <h4 id={`setting-${id}`}>{name}</h4>
+      {asList ? (
+        <select aria-labelledby={`setting-${id}`} value={value} onChange={(e) => onChange(id, e.target.value)}>
+          {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      ) : (
+        <div className="segments" role="group" aria-labelledby={`setting-${id}`} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+          {options.map((o) => (
+            <button key={o.id} aria-pressed={value === o.id} onClick={() => onChange(id, o.id)}>{o.name}</button>
+          ))}
+        </div>
+      )}
+      {hint && <p className="hint">{hint}</p>}
+    </section>
+  );
+}
+
+export default function SettingsDialog({ settings, onChange, onReset, onClose }) {
   const dialog = useRef(null);
   useEffect(() => { dialog.current.showModal(); }, []);
+  const usual = defaults();
+  const isUsual = Object.keys(usual).every((id) => settings[id] === usual[id]);
   return (
-    <dialog ref={dialog} className="dialog" aria-labelledby="settings-title" onClose={onClose} onKeyDown={(e) => e.stopPropagation()}
+    <dialog ref={dialog} className="dialog settings-dialog" aria-labelledby="settings-title" onClose={onClose} onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }}>
       <div>
         <div className="dialog-head">
           <h2 id="settings-title">Settings</h2>
           <button className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>
-        {SETTINGS.map(({ id, name, options }) => {
-          const { hint } = options.find((o) => o.id === settings[id]);
-          return (
-            <section key={id} className="setting">
-              <h3 id={`setting-${id}`}>{name}</h3>
-              <div className="segments" role="group" aria-labelledby={`setting-${id}`} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
-                {options.map((o) => (
-                  <button key={o.id} aria-pressed={settings[id] === o.id} onClick={() => onChange(id, o.id)}>{o.name}</button>
-                ))}
-              </div>
-              {hint && <p className="hint">{hint}</p>}
-            </section>
-          );
-        })}
-        <p className="hint">Settings are kept in this browser. They don’t change work that is already there.</p>
+        {GROUPS.map((group) => (
+          <section key={group.name} className="setting-group" aria-label={group.name}>
+            <h3>{group.name}</h3>
+            {group.settings.map((s) => <Setting key={s.id} setting={s} value={settings[s.id]} onChange={onChange} />)}
+          </section>
+        ))}
+        <p className="hint">Changes apply right away, and are kept in this browser only.</p>
+        <button className="button" disabled={isUsual} onClick={onReset}>Reset to defaults</button>
       </div>
     </dialog>
   );

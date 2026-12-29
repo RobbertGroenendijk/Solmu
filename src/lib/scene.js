@@ -24,9 +24,9 @@ export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubT
  *
  * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The request
  * and done nodes inside it are left out, since the two sides of the frame already stand for them.
- * sizes = { key: { w, h } } of the cards.
+ * sizes = { key: { w, h } } of the cards. step and space are those of arrange().
  */
-export function buildScene(graph, { expanded = false, sizes = {}, snap = false } = {}) {
+export function buildScene(graph, { expanded = false, sizes = {}, step = 0, space = 'normal' } = {}) {
   const level = (g, prefix, depth) => {
     const nested = depth > 0;
     const keyOf = (key) => prefix + key;
@@ -44,7 +44,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, snap = false }
     const byId = new Map(g.nodes.map((n) => [n.id, n]));
     const shown = new Set(nodes.map((n) => n.id));
     const between = g.wires.filter((w) => [w.from, w.to].every((k) => shown.has(splitKey(k).card)));
-    const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, snap).nodes : nodes;
+    const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, step, space).nodes : nodes;
     const spots = new Map(placed.map((n) => [n.id, n]));
     const left = nested ? Math.min(...placed.map((n) => n.x)) : 0;
     const top = nested ? Math.min(...placed.map((n) => n.y)) : 0;

@@ -7,6 +7,7 @@ import ProgressBar from './components/ProgressBar.jsx';
 import { NoticeDialog } from './components/Notify.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
+import { ListLimit } from './components/ListLimit.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -16,7 +17,7 @@ import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices
 import { contactsIn, peopleIn } from './lib/people.js';
 import { readGraph, withOwnKeys } from './lib/read.js';
 import { hasNested } from './lib/scene.js';
-import { loadSettings, saveSetting } from './lib/settings.js';
+import { defaults, loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
@@ -32,12 +33,15 @@ export default function App() {
   const graph = graphs.at(-1); // The open graph: the request itself, or the sub-tasks of a task
   const editGraph = (fn, group) => editAt(path, fn, group);
   const [selected, setSelected] = useState(null);
-  const [pane, setPane] = useState(() => window.innerWidth > 760);
-  const [more, setMore] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
+  const [pane, setPane] = useState(() => window.innerWidth > 760 && settings.panel === 'on');
+  const [more, setMore] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const setSetting = (id, value) => { saveSetting(id, value); setSettings((s) => ({ ...s, [id]: value })); };
+  const resetSettings = () => Object.entries(defaults()).forEach(([id, value]) => setSetting(id, value));
   const snap = settings.snap === 'on';
+  const step = snap ? Number(settings['grid-size']) : 0; // What cards snap to.
+  const land = step ? (v) => toGrid(v, step) : Math.round;
   const inSequence = settings['sub-tasks'] === 'sequence';
   // Whether networks are shown in place. Normally a card lists its sub-tasks, at every level.
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
@@ -123,7 +127,12 @@ export default function App() {
       setMerging({ graph: place.graph, before: place.id, at, wire });
       return;
     }
-    placeNew({ notify: g.makeNotify, chart: g.makeChart, combine: g.makeCombine, task: g.makeTask }[type](), at, wire);
+    placeNew({
+      notify: () => g.makeNotify(settings.trigger),
+      chart: () => g.makeChart(settings.chart),
+      combine: g.makeCombine,
+      task: g.makeTask,
+    }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
 
@@ -135,12 +144,14 @@ export default function App() {
   };
 
   const placeNew = (made, at, wire) => {
-    const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(snap ? toGrid : Math.round);
-    const task = { ...made, x: x0, y: y0 };
+    const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(land);
     // Pulled from a task in a frame, the new one goes in the same frame.
     const from = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
     const into = g.pathOf(from.graph).slice(path.length);
     const source = from.id;
+    const task = { ...made, x: x0, y: y0 };
+    // A sub-task already has the department of the task it is in.
+    if (task.kind === 'work' && !path.length && !into.length && settings.department !== 'none') task.department = settings.department;
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while networks are shown in place.
       const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
@@ -176,7 +187,7 @@ export default function App() {
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { view }));
   };
   const insertChart = (inside, wireId, at) => {
-    const chart = { ...g.makeChart(), x: snap ? toGrid(at.x) : Math.round(at.x), y: snap ? toGrid(at.y) : Math.round(at.y) };
+    const chart = { ...g.makeChart(settings.chart), x: land(at.x), y: land(at.y) };
     editAt([...path, ...inside], (x) => g.insertOnWire(x, wireId, chart));
     setSelected({ type: 'node', key: [...inside, chart.id].join('/') });
   };
@@ -226,7 +237,7 @@ export default function App() {
   const removeWire = (inside, id) => { editAt([...path, ...inside], (x) => g.removeWire(x, id)); setSelected(null); };
 
   const newRequest = () => {
-    const next = { ...g.emptyGraph(), align: settings.align };
+    const next = { ...g.emptyGraph(), auto: settings.auto === 'on', align: settings.align };
     change((d) => ({ graphs: [...d.graphs, next], current: next.id }));
     setSelected({ type: 'node', key: next.nodes[0].id });
     setPane(true);
@@ -375,7 +386,7 @@ export default function App() {
       <div className="tools">
         <button className="button is-main" title="Add node (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add node</button>
         <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
-          onSnapAll={() => editGraph(snapAll)} />
+          onSnapAll={() => editGraph((x) => snapAll(x, Number(settings['grid-size'])))} onSettings={() => setSettingsOpen(true)} />
         {tools.map(([icon, label, key, run, disabled]) => (
           <button key={icon} className="icon-button" title={`${label} (${key})`} aria-label={label} disabled={disabled}
             aria-pressed={icon === 'panel' ? pane : undefined} onClick={run}><Icon name={icon} /></button>
@@ -383,10 +394,12 @@ export default function App() {
       </div>
 
       <main>
-        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} snap={snap} selected={selected} onSelect={setSelected}
+        <ListLimit value={settings['list-length'] === 'all' ? Infinity : Number(settings['list-length'])}>
+        <NetworkView key={[root.id, ...path].join(' ')} ref={network} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+        </ListLimit>
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">
@@ -407,7 +420,7 @@ export default function App() {
 
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
-      {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onReset={resetSettings} onClose={() => setSettingsOpen(false)} />}
       {toNotify && g.nodeOf(toNotify, notifying.id) && <NotifyDialog graph={toNotify} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>
   );

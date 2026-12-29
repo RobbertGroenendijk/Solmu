@@ -27,6 +27,7 @@ const PATHS = {
   frames: 'M1.5 2.5h13v11h-13zM1.5 5.5h13M4 8h3v3H4zM9 8h3v3H9zM7 9.5h2',
   grid: 'M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11',
   snap: 'M3 2.5v5.5a5 5 0 0 0 10 0V2.5h-3V8a2 2 0 0 1-4 0V2.5zM3 5.5h3M10 5.5h3',
+  settings: 'M2 4.5h7M13 4.5h1M9 2.8h2.6v3.4H9zM2 11.5h1M7 11.5h7M3.4 9.8H6v3.4H3.4z',
   trash: 'M3 4.5h10M6.5 4V2.5h3V4M4.5 4.5l.5 9h6l.5-9',
 };
 

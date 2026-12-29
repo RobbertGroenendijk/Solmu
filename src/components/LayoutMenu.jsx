@@ -4,7 +4,7 @@ import { Icon } from './Icons.jsx';
 const ALIGN = [['top', 'Align top'], ['center', 'Align center'], ['bottom', 'Align bottom']];
 
 /** Everything about where cards go. */
-export default function LayoutMenu({ auto, fixed, align, snap, spread, canSpread, onAuto, onAlign, onSnap, onSnapAll, onSpread }) {
+export default function LayoutMenu({ auto, fixed, align, snap, spread, canSpread, onAuto, onAlign, onSnap, onSnapAll, onSpread, onSettings }) {
   const [open, setOpen] = useState(false);
   const check = (on) => ({ role: 'menuitemcheckbox', 'aria-checked': on, className: on ? 'is-on' : '' });
   return (
@@ -28,6 +28,8 @@ export default function LayoutMenu({ auto, fixed, align, snap, spread, canSpread
             <hr />
             <button {...check(snap)} onClick={onSnap}><Icon name="grid" />Snap to grid<kbd>G</kbd></button>
             <button role="menuitem" disabled={auto} title={auto ? 'Auto layout already places every card' : undefined} onClick={onSnapAll}><Icon name="snap" />Snap all cards now</button>
+            <hr />
+            <button role="menuitem" onClick={() => { setOpen(false); onSettings(); }}><Icon name="settings" />Grid, spacing and more</button>
           </div>
         </>
       )}

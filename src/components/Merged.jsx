@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, mergedOf, rootOf, titleOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
+import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
 
-const SHOWN = 6;
 const requestOf = (s) => titleOf(rootOf(s.graph));
 
 /** Where the tasks of a merge node are, in a few words. */
@@ -22,9 +21,9 @@ export function originOf(graph, id) {
  * its own, and only the first few show.
  */
 export function MergedList({ graph, id, cardKey, onGo, onRemove }) {
-  const [all, setAll] = useState(false);
   const merged = mergedOf(graph, id);
-  const shown = !cardKey || all || merged.length <= SHOWN + 1 ? merged : merged.slice(0, SHOWN);
+  const { isLong, limit, all, setAll } = useFold(merged.length);
+  const shown = !cardKey || all || !isLong ? merged : merged.slice(0, limit);
   return (
     <ul className="merged">
       {shown.map((s) => {
@@ -41,7 +40,7 @@ export function MergedList({ graph, id, cardKey, onGo, onRemove }) {
           </li>
         );
       })}
-      {cardKey && merged.length > SHOWN + 1 && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${merged.length - SHOWN} more`}</button></li>}
+      {cardKey && isLong && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${merged.length - limit} more`}</button></li>}
     </ul>
   );
 }
