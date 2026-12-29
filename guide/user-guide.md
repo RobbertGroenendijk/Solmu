@@ -182,6 +182,7 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Scrolling | Zooms, or moves the canvas. Moving suits a trackpad |
 | Wires: shape | Curved, rounded corners, sharp corners, angled or straight |
 | Wires: width | Thin, normal, thick or bold |
+| Wires: colour | Only done and cut stand out, or always the status of the task a wire comes from |
 | Wires: arrows | None, in the middle or at the end, pointing the way the work flows |
 | Space between cards | How much room auto layout leaves |
 | Start with Parameters open | Whether the side panel is there when you open Solmu |

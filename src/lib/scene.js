@@ -21,7 +21,7 @@ export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubT
  *          Cards of combine nodes also have pins: the ids of the wires into them, from top to bottom
  * wires  = [{ id, wire, graph, from: end, to: end }], where an end is { key, side }, and `to` has pin: the wire's id
  *          Those that come from outside start or end at a pin on the start or done node, and are in an outer graph
- * loose  = the same without a wire: how work without wires fits in
+ * loose  = the same without a wire: how work without wires fits in. source is the id of the node it comes from
  *
  * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The start
  * and done nodes inside it are left out, since the two sides of the frame already stand for them.
@@ -81,7 +81,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
       return { key: keyOf(key), side };
     };
     const withPin = (l, pin) => ({ ...l, to: { ...l.to, pin } });
-    const line = (id, from, to) => ({ id: prefix + id, graph: g, from: end(from, 'out'), to: end(to, 'in') });
+    const line = (id, from, to) => ({ id: prefix + id, graph: g, source: from, from: end(from, 'out'), to: end(to, 'in') });
     scene.wires.push(...g.wires.map((wire) => ({ ...withPin(line(wire.id, wire.from, wire.to), wire.id), wire })));
     // Tasks nobody wired up still come after the start and lead to the end.
     const work = g.wires.filter((w) => byId.get(splitKey(w.to).card).kind !== 'notify');

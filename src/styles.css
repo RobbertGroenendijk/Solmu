@@ -153,8 +153,14 @@ textarea { resize: vertical; display: block; }
 .is-loose .wire-line { stroke-width: calc(var(--wire) * .77); }
 .wire.is-met { color: var(--done); }
 .wire.is-cut { color: var(--cut); }
+.wire-todo { color: var(--todo); }
+.wire-ready { color: var(--ready); }
+.wire-progress { color: var(--progress); }
+.wire-blocked { color: var(--blocked); }
+.wire-done { color: var(--done); }
+.wire-cut { color: var(--cut); }
 .wire.is-near .wire-line, .wire:hover .wire-line, .wire.is-selected .wire-line { stroke-width: calc(var(--wire) + 1.4px); }
-.wire.is-near:not(.is-met, .is-cut) { color: #cfcfcf; }
+.wire.is-near:not(.is-met, .is-cut, .wire-ready, .wire-progress, .wire-blocked, .wire-done, .wire-cut) { color: #cfcfcf; }
 .wire.is-selected.is-selected { color: var(--select); }
 .wire-pull { stroke: var(--select); stroke-width: calc(var(--wire) + .4px); }
 .wire-snap { fill: none; stroke: var(--select); stroke-width: 2.5; }
@@ -164,6 +170,7 @@ textarea { resize: vertical; display: block; }
 
 .wire-preview { position: static; display: block; width: 100%; height: auto; margin: 4px 0 10px; background: var(--canvas); border-radius: 4px; }
 .wire-preview rect { fill: var(--node); }
+.wire-preview rect[class] { fill: currentColor; }
 .wire-preview circle { fill: #dcdcdc; stroke: #1e1e1e; stroke-width: 2; }
 
 /* Where you are, when inside a task. */

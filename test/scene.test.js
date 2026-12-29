@@ -66,3 +66,10 @@ test('wires can lead to work at any depth', () => {
   assert.equal(g.cutReason(mark(top, 'a/x', 'cut'), 'b'), '“x” was cut');
   assert.equal(g.editInside(top, ['a', 'x'], (x) => g.removeTask(x, 'q')).wires.length, 0);
 });
+
+test('faint lines know which node they come from, to take its colour', () => {
+  const top = graph([t('a', 'progress'), t('b', [t('x')])]);
+  const sources = (scene) => scene.loose.map((l) => l.source);
+  assert.deepEqual(sources(buildScene(top)), ['start', 'a', 'start', 'b']);
+  assert.ok(buildScene(top, { expanded: true }).loose.every((l) => l.graph.nodes.some((n) => n.id === l.source)));
+});

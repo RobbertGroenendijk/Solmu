@@ -53,6 +53,14 @@ export const GROUPS = [
         ],
       },
       { id: 'wire-width', name: 'Width', usual: 'normal', options: [{ id: 'thin', name: 'Thin' }, { id: 'normal', name: 'Normal' }, { id: 'thick', name: 'Thick' }, { id: 'bold', name: 'Bold' }] },
+      {
+        id: 'wire-color',
+        name: 'Colour',
+        options: [
+          { id: 'done', name: 'Done or not', hint: 'Green when the task a wire comes from is done, purple when it was cut, and grey otherwise.' },
+          { id: 'status', name: 'Task status', hint: 'Each wire has the colour of the task it comes from.' },
+        ],
+      },
       { id: 'arrows', name: 'Arrows', options: [{ id: 'off', name: 'None' }, { id: 'middle', name: 'Middle' }, { id: 'end', name: 'End' }], hint: 'They point the way the work flows.' },
     ],
   },

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { find, linkAt, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
+import { find, flagOf, linkAt, nodeOf, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
 import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
@@ -23,18 +23,20 @@ const isSameSize = (a, b) => {
 };
 
 /** All wires. They only change with the scene and the selection, not while the canvas moves. */
-const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames }) {
+const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey, frames }) {
   const isNear = (key) => chosenKey && (key === chosenKey || key.startsWith(`${chosenKey}/`) || (chosenKey.startsWith(`${key}/`) && !frames.has(key)));
   return (
     <svg className="wires" aria-hidden="true">
       {scene.loose.map((line) => {
         const { d, arrow } = between(line) || {};
-        return d && <g key={line.id} className="is-loose"><path className="wire-line" d={d} />{arrow && <path className="wire-arrow" d={arrow} />}</g>;
+        // The start of a board is not a task, so it has no status to show.
+        const flag = byStatus && nodeOf(line.graph, line.source).kind !== 'start' ? ` wire-${flagOf(line.graph, line.source)}` : '';
+        return d && <g key={line.id} className={`is-loose${flag}`}><path className="wire-line" d={d} />{arrow && <path className="wire-arrow" d={arrow} />}</g>;
       })}
       {scene.wires.map((line) => {
         const { d, arrow } = between(line) || {};
         if (!d) return null;
-        const met = { done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || '';
+        const met = byStatus ? ` wire-${flagOf(line.graph, line.wire.from)}` : { done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || '';
         const near = isNear(line.from.key) || isNear(line.to.key) ? ' is-near' : '';
         return (
           <g key={line.id} className={`wire${met}${near}${chosen === line ? ' is-selected' : ''}`} data-wire={line.id}>
@@ -385,7 +387,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
       <div className="world" style={{ '--wire': `${width}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {scene.frames.map((f) => <FrameBack key={f.key} item={f} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
-        <Wires scene={scene} between={between} chosen={chosen} chosenKey={chosenKey} frames={frames} />
+        <Wires scene={scene} between={between} byStatus={settings['wire-color'] === 'status'} chosen={chosen} chosenKey={chosenKey} frames={frames} />
         {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
         {scene.cards.map((c) => (
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y} pins={c.pins}
