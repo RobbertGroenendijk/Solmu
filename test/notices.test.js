@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
-import { asRequest, boardOf } from '../src/lib/board.js';
+import { asFile, mainWith } from '../src/lib/board.js';
 import * as read from '../src/lib/read.js';
 import * as layout from '../src/lib/layout.js';
 import { mailLink, markSent, noticeOf, noticeText, settle, toggleTrigger, waitingNotices } from '../src/lib/notices.js';
@@ -9,17 +9,17 @@ import { downstreamOf } from '../src/lib/notify.js';
 import { contactsIn, readEmail } from '../src/lib/people.js';
 import { buildScene } from '../src/lib/scene.js';
 import { keyFor } from '../src/lib/keys.js';
-import { mark, raw, t, offBoard, onBoard } from './helpers.js';
+import { mark, raw, t, offMain, onMain } from './helpers.js';
 
 const n = (id, ...when) => ({ id, kind: 'notify', when, people: [{ name: 'Ann', email: 'ann@studio.com' }] });
 const start = (tasks, wires, id = 'A') => read.readGraph({ ...raw(tasks, wires), id });
-const listOf = (board) => g.subTasks({ inside: board }).map((n) => asRequest(board, n.id));
-const settled = (graphs) => listOf(settle(boardOf(graphs)));
+const listOf = (board) => g.subTasks({ inside: board }).map((n) => asFile(board, n.id));
+const settled = (graphs) => listOf(settle(mainWith(graphs)));
 /** Marks tasks one after another, as edits do. */
 const run = (graphs, ...steps) => steps.reduce((list, [path, flag, i = 0]) => settled(
-  onBoard(list).map((top, j) => offBoard(i === j ? mark(top, path, flag) : top)),
+  onMain(list).map((top, j) => offMain(i === j ? mark(top, path, flag) : top)),
 ), settled(graphs));
-const said = (graphs, id = 'n') => noticeOf(onBoard(graphs)[0], id)?.changes.map((s) => `${s.name} ${s.wire.seen}>${s.flag}`) || [];
+const said = (graphs, id = 'n') => noticeOf(onMain(graphs)[0], id)?.changes.map((s) => `${s.name} ${s.wire.seen}>${s.flag}`) || [];
 const two = (...when) => [start([t('a'), t('b'), n('n', ...when)], [['a', 'n'], ['b', 'n']])];
 
 test('on change collects every change until it is sent', () => {
@@ -27,8 +27,8 @@ test('on change collects every change until it is sent', () => {
   assert.deepEqual(said(list), []); // A new wire starts from how things are.
   list = run(list, ['a', 'progress'], ['a', 'done'], ['b', 'progress']);
   assert.deepEqual(said(list), ['a ready>done', 'b ready>progress']);
-  assert.equal(waitingNotices(boardOf(list)).length, 1);
-  list = listOf(markSent(boardOf(list), onBoard(list)[0], 'n'));
+  assert.equal(waitingNotices(mainWith(list)).length, 1);
+  list = listOf(markSent(mainWith(list), onMain(list)[0], 'n'));
   assert.deepEqual(said(list), []);
   assert.deepEqual(said(run(list, ['a', 'progress'])), ['a done>progress']);
   // Back to how it was before anything was sent.
@@ -42,7 +42,7 @@ test('each trigger only picks up its own changes', () => {
   assert.deepEqual(said(run(two('progress'), ['a', 'progress'], ['a', 'done'])), []);
   // Done again after it was reopened is news again.
   let list = run(two('done'), ['a', 'done']);
-  list = listOf(markSent(boardOf(list), onBoard(list)[0], 'n'));
+  list = listOf(markSent(mainWith(list), onMain(list)[0], 'n'));
   assert.deepEqual(said(run(list, ['a', 'progress'], ['a', 'done'])), ['a progress>done']);
 });
 
@@ -50,26 +50,26 @@ test('on all complete waits for everything', () => {
   let list = run(two('all'), ['a', 'done']);
   assert.deepEqual(said(list), []);
   list = run(list, ['b', 'done']);
-  assert.match(noticeText(onBoard(list)[0], 'n').text, /^R: everything is done\n\n- a is done\.\n- b is done\. It was awaiting\.$/);
+  assert.match(noticeText(onMain(list)[0], 'n').text, /^R: everything is done\n\n- a is done\.\n- b is done\. It was awaiting\.$/);
   assert.equal(said(run(two('all'), ['a', 'done'], ['b', 'cut'])).length, 1); // What was cut does not count.
 });
 
 test('changes that follow from other work count too', () => {
   const chain = [start([t('a'), t('b'), n('n', 'ready')], [['a', 'b'], ['b', 'n']])];
   const list = run(chain, ['a', 'done']);
-  assert.equal(noticeText(onBoard(list)[0], 'n').subject, 'R: b can start');
+  assert.equal(noticeText(onMain(list)[0], 'n').subject, 'R: b can start');
   const cut = run([start([t('a'), t('b'), n('n', 'blocked')], [['a', 'b'], ['b', 'n']])], ['a', 'cut']);
-  assert.match(noticeText(onBoard(cut)[0], 'n').text, /b is blocked, because “a” was cut\. It was to do\./);
+  assert.match(noticeText(onMain(cut)[0], 'n').text, /b is blocked, because “a” was cut\. It was to do\./);
 });
 
 test('it works with sub-tasks, inside tasks and through merge nodes', () => {
   const inner = [start([t('a', [t('x'), n('n', 'done')], [['x', 'n']]), t('b'), n('m', 'done')], [['a/x', 'm'], ['b', 'a/n']])];
   const list = run(inner, ['a/x', 'done'], ['b', 'done']);
   assert.deepEqual(said(list, 'm'), ['x ready>done']);
-  assert.equal(waitingNotices(boardOf(list)).length, 2);
-  const inside = g.networkOf(onBoard(list)[0], 'a');
+  assert.equal(waitingNotices(mainWith(list)).length, 2);
+  const inside = g.boardOf(onMain(list)[0], 'a');
   assert.equal(noticeOf(inside, 'n').changes.length, 2);
-  assert.equal(waitingNotices(markSent(boardOf(list), inside, 'n')).length, 1);
+  assert.equal(waitingNotices(markSent(mainWith(list), inside, 'n')).length, 1);
   const other = [
     start([{ id: 'm', kind: 'merge', source: keyFor('B/z') }, n('n', 'done')], [['m', 'n']]), start([t('z')], [], 'B'),
   ];
@@ -77,10 +77,10 @@ test('it works with sub-tasks, inside tasks and through merge nodes', () => {
 });
 
 test('a notify node is not work', () => {
-  const [top] = onBoard(two('change'));
+  const [top] = onMain(two('change'));
   assert.equal(g.leafTasks(top).length, 2);
   assert.match(g.wireProblem(top, 'n', 'a'), /only listens/);
-  assert.match(g.wireProblem(top, 'request', 'n'), /no status/);
+  assert.match(g.wireProblem(top, 'start', 'n'), /no status/);
   assert.deepEqual(downstreamOf(top, 'a'), []);
   const x = Object.fromEntries(layout.arrange(top).nodes.map((node) => [node.id, node.x]));
   assert.ok(x.n > x.a && x.n === x.done);

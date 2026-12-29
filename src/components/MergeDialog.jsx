@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
-import { flagOf, networkOf, requestOf, titleOf } from '../lib/graph.js';
+import { flagOf } from '../lib/graph.js';
 import { Check, FlagMark, Icon } from './Icons.jsx';
 
 const SHOWN = 60; // Enough to scroll through. Typing finds the rest.
 
-/** Picks the tasks and requests that a merge node follows. `sources` comes from mergeSources(). */
+/** Picks the tasks that a merge node follows. `sources` comes from mergeSources(). */
 export default function MergeDialog({ sources, current = [], onPick, onClose }) {
   const dialog = useRef(null);
   const input = useRef(null);
@@ -27,8 +27,7 @@ export default function MergeDialog({ sources, current = [], onPick, onClose }) 
   });
   const groups = new Map();
   for (const s of found.slice(0, SHOWN)) {
-    const top = s.whole ? networkOf(s.graph, s.id) : requestOf(s.graph);
-    groups.set(top, [...(groups.get(top) || []), s]);
+    groups.set(s.graph, [...(groups.get(s.graph) || []), s]);
   }
 
   return (
@@ -39,14 +38,14 @@ export default function MergeDialog({ sources, current = [], onPick, onClose }) 
         if (text.trim()) { if (found.length) { toggle(found[0].key); setText(''); } } else if (picked.length) onPick(picked);
       }}>
         <div className="dialog-head">
-          <h2 id="merge-title">Merge from other networks</h2>
+          <h2 id="merge-title">Merge from other boards</h2>
           <button type="button" className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>
         <input ref={input} value={text} placeholder="Find a task by name or key" aria-label="Find a task by name or key" onChange={(e) => setText(e.target.value)} />
         <div className="merge-list">
-          {[...groups].map(([top, items]) => (
-            <section key={top.id} aria-label={titleOf(top)}>
-              <h3>{titleOf(top)}</h3>
+          {[...groups.values()].map((items) => (
+            <section key={items[0].key} aria-label={items[0].trail.join(' / ')}>
+              <h3>{items[0].trail.join(' / ')}</h3>
               <ul>
                 {items.map((s) => {
                   const flag = flagOf(s.graph, s.id);
@@ -55,7 +54,7 @@ export default function MergeDialog({ sources, current = [], onPick, onClose }) 
                       <button type="button" role="checkbox" aria-checked={picked.includes(s.key)} className={picked.includes(s.key) ? 'is-on' : ''} onClick={() => toggle(s.key)}>
                         <Check on={picked.includes(s.key)} />
                         <i className={`dot flag-${flag}`} title={flagName(flag)}><FlagMark status={flag} /></i>
-                        <span>{s.whole ? 'Whole request' : s.name}{s.trail.length > 1 && <small>{s.trail.slice(1).join(' / ')}</small>}</span>
+                        <span>{s.name}</span>
                         <code>{s.key}</code>
                       </button>
                     </li>
@@ -75,7 +74,7 @@ export default function MergeDialog({ sources, current = [], onPick, onClose }) 
             </section>
           )}
           {found.length > SHOWN && <p className="hint">{found.length - SHOWN} more. Type a name to find them.</p>}
-          {!found.length && <p className="hint">{sources.length ? 'No task with that name or key that can come before this.' : 'There is nothing in another network that can come before this.'}</p>}
+          {!found.length && <p className="hint">{sources.length ? 'No task with that name or key that can come before this.' : 'There is nothing on another board that can come before this.'}</p>}
         </div>
         <div className="notify-actions">
           <button type="button" className="button is-main" disabled={!picked.length} onClick={() => onPick(picked)}>{picked.length > 1 ? `Merge ${picked.length} tasks` : 'Merge'}</button>

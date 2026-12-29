@@ -1,6 +1,7 @@
 # User guide
 
-- [Your first request](#your-first-request)
+- [Boards and tasks](#boards-and-tasks)
+- [Your first task](#your-first-task)
 - [The main board](#the-main-board)
 - [Tasks and sub-tasks](#tasks-and-sub-tasks)
 - [Statuses](#statuses)
@@ -14,47 +15,53 @@
 - [Your data](#your-data)
 - [Problems](#problems)
 
-## Your first request
+## Boards and tasks
 
-1. Press **New request** and give the request node a name.
-2. Pull a wire from its port onto empty canvas and choose **Task node**. Or press **Add node**.
-3. Name the task, and pick a department by clicking the label on the card.
+There are two things in Solmu: boards and tasks. A board has tasks on it, and every task has a board of its own, to break the work up further. That goes as deep as you like, and every board works the same way.
+
+You start on the **main board**. It has no start and done nodes, because nothing comes before or after it.
+
+## Your first task
+
+1. Press **Add node**, choose **Task node**, and give it a name.
+2. Double-click the card to open its board, which goes from a start node to **Done**.
+3. Pull a wire from the start onto empty canvas and choose **Task node**. Give it a name, and pick a department by clicking the label on the card.
 4. Keep pulling wires to add what comes next. Wire the last task to **Done**.
-5. Click the coloured square on a card to change its status.
+5. Click the coloured square on a card to change its status. The task on the main board follows along.
 
-The request *How every node works* shows each kind of node with an explanation on the card.
+The task *How every node works* on the main board shows each kind of node with an explanation on the card.
 
-![Every kind of node in one request](images/nodes.png)
+![Every kind of node on one board](images/nodes.png)
 
 ## The main board
 
-The main board holds all requests. Each one is a card that lists its tasks, because a request is a task too.
+The main board is where you start. Each card on it is a task, and lists the tasks on its own board.
 
-![The main board with a card for every request](images/board.png)
+![The main board with a card for every task](images/board.png)
 
-- **Double-click a request** to open it. Press `U`, or **Main board** at the top left, to go back.
-- **Wire requests together** when one has to wait for another. You can also wire a single task in one request to a task in another.
-- **Any kind of node works here**, such as a visualiser that shows how several requests are going.
-- Requests without wires fill rows. Those that are wired together are laid out from left to right above them.
-- Press `E` to see the networks of all requests on one sheet.
+- **Double-click a card** to open its board. Press `U`, or **Main board** at the top left, to go back.
+- **Wire cards together** when one has to wait for another. You can also wire a single task on one card to a task on another.
+- **Any kind of node works here**, such as a visualiser that shows how several tasks are going.
+- Tasks without wires fill rows. Those that are wired together are laid out from left to right above them.
+- Press `E` to see all boards on one sheet.
 
 ## Tasks and sub-tasks
 
 Everything is a task. A task has a name, department, owner, description, Jira link and status, and can be broken up into sub-tasks, as many levels deep as you need.
 
 - A card lists its direct sub-tasks. Click one to read its description.
-- **Double-click a card** to open it. Its sub-tasks are then cards with wires of their own, between a request and a done node. The bar at the top left takes you back.
-- **The menu at the top** has the main board and every request, with its tasks and their sub-tasks to fold out, and the status of each. Click a request or a task with sub-tasks to open it. Any other task shows in the network it is in. The bin on a row, or `Delete`, removes that request or task with everything in it. **Undo** brings it back.
+- **Double-click a card** to open its board. Its sub-tasks are cards there, with wires of their own, between a start and a done node. The bar at the top left takes you back.
+- **The menu at the top** has the main board and every task on it, with their sub-tasks to fold out, and the status of each. Click a task with sub-tasks to open its board. Any other task shows on the board it is on. The bin on a row, or `Delete`, removes that task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
-- Press `E` to see all networks at once, each in a frame.
+- Press `E` to see all boards at once, each in a frame.
 
-![All networks of a request in one view](images/networks.png)
+![A board with the boards inside it in one view](images/boards.png)
 
 **Owners** can have a link to their Slack profile. The initials on a card open it.
 
 **Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
 
-**Keys**: every task and request has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
+**Keys**: every task has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
 
 ## Statuses
 
@@ -65,7 +72,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 | In progress | Someone is working on it. |
 | Blocked | It can't go on. |
 | Done | Finished. |
-| Cut | No longer part of the request. |
+| Cut | No longer part of the work. |
 
 **Awaiting** comes by itself. You can also set it by hand, to let work start before everything in front of it is done.
 
@@ -83,10 +90,10 @@ A wire means that the task on the right waits for the one on the left. You can w
 | Green | Done, so nothing to wait for |
 | Purple | Comes from something that was cut |
 
-**Wires from outside.** When a task waits for something outside the network you are in, the first node lists it under *Comes in*, with a wire to the task that needs it. The Done node lists what waits for work in here, under *Goes out to*. This is the same wire that you see one level up, so removing it in one place removes it in both.
+**Wires from outside.** When a task waits for something outside the board you are on, the start node lists it under *Comes in*, with a wire to the task that needs it. The Done node lists what waits for work in here, under *Goes out to*. This is the same wire that you see one level up, so removing it in one place removes it in both.
 
 - Pull a wire from a pin in either list to connect more tasks to it.
-- *Before everything here* means that the whole network waits for it. *After everything here* means that it waits for the whole network.
+- *Before everything here* means that the whole board waits for it. *After everything here* means that it waits for the whole board.
 - Click a name to go there.
 
 Faint lines show where tasks without wires fit in. Solmu refuses a wire that would make work wait for itself, and says why.
@@ -99,13 +106,13 @@ A piece of work, as described above.
 
 ### Merge node
 
-Waits for tasks in other networks, in the same request or a different one, like an Object Merge in Houdini. It can also wait for a whole request. Use it where a wire on the main board would not be clear enough, or to follow work deep inside another request.
+Waits for tasks on other boards, like an Object Merge in Houdini. A task with sub-tasks counts as all of them. Use it where a wire on the main board would not be clear enough, or to follow work deep inside another task.
 
 - Search for tasks by name, or paste a key. You can pick several.
 - With several, it lists them and is done when all of them are. Each has a port of its own, for work that only waits for that one.
 - Click a task in the list to go there. Parameters of that task shows where it is merged into.
 
-Merge nodes only find requests that are in the same browser.
+Merge nodes only find tasks that are in the same browser.
 
 ### Combine node
 
@@ -115,7 +122,7 @@ Pins are listed in the order of the cards they come from, so wires cross as litt
 
 When a task already has several wires coming in, select it and press **Combine into one wire** in Parameters. Deleting a combine node connects its neighbours again.
 
-A combine node works with wires in the network you are in. To wait for tasks in other networks, use a merge node.
+A combine node works with wires on the board you are on. To wait for tasks on other boards, use a merge node.
 
 ### Visualiser node
 
@@ -149,7 +156,7 @@ Solmu does not send anything by itself. For email it opens your mail app with th
 
 ## Progress
 
-The bar at the bottom shows the open network. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
+The bar at the bottom shows the open board. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
 
 ## Layout
 
@@ -173,11 +180,11 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Wires | Curved, straight or stepped |
 | Space between cards | How much room auto layout leaves |
 | Start with Parameters open | Whether the side panel is there when you open Solmu |
-| Tasks with sub-tasks | A list on the card, or all networks in one view |
+| Tasks with sub-tasks | A list on the card, or all boards in one view |
 | Longest list on a card | How many rows show before the rest folds away |
 | Descriptions | In full, two lines, or hidden on cards |
 | Show what a task needs | The unfinished work a task is waiting for |
-| Auto layout in new requests, Cards in new requests | How a new request starts out |
+| Auto layout on new boards, Cards on new boards | How the board of a new task starts out. Cards line up as on the board around it, unless you choose otherwise |
 | New sub-tasks | In parallel, or one after another |
 | Department of new tasks | What a new task starts with |
 | New visualisers show, New notify nodes listen for | What those nodes start with |
@@ -192,9 +199,9 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
 | Remove a task or wire | Select it, then `Delete` | Select a wire, or use Parameters for a task |
 | Show everything / the selected task | `H` / `F` | Toolbar |
-| Open the sub-tasks of a task | Double-click it, or select it and press `I` | Its network icon, or Parameters |
+| Open the board of a task | Double-click it, or select it and press `I` | Its board icon, or Parameters |
 | Up one level | `U` | The bar at the top left |
-| Show all networks, or only cards | `E` | Layout menu |
+| Show all boards, or only cards | `E` | Layout menu |
 | Auto layout on or off | `L` | Layout menu |
 | Snap to grid on or off | `G` | Layout menu |
 | Show or hide parameters | `P` | Toolbar |
@@ -202,20 +209,20 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 
 ## Your data
 
-Requests are saved in the browser you use, after every change. That means:
+Your work is saved in the browser you use, after every change. That means:
 
 - Nobody else can see them, and you won't find them in another browser or on another device.
 - Clearing the browser's data for the site removes them.
 - Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
 
-In the `...` menu, **Export everything** saves the main board with all requests as a file. That is the best backup. **Export request** saves only the request you are in, without its wires on the main board. **Import a file** opens either one and adds it to what you have.
+In the `...` menu, **Export everything** saves the main board with all that is in it as a file. That is the best backup. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 
 ## Problems
 
 **"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export everything** before you close the page.
 
-**"Part of your saved work could not be read."** Requests that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
+**"Part of your saved work could not be read."** Tasks that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
 
 **"Solmu ran into a problem."** Your work is saved up to the last change. Reload to go on. If it comes back, use **Download a copy** first, and [open an issue](https://github.com/RobbertGroenendijk/Solmu/issues).
 
-**A merge node says "Not in this browser".** The task it follows was deleted, or is in a request that you have not imported.
+**A merge node says "Not in this browser".** The task it follows was deleted, or is in a task that you have not imported.

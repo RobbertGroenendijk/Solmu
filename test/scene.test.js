@@ -7,21 +7,21 @@ import { HEAD, buildScene, hasNested } from '../src/lib/scene.js';
 import { flags, graph, levelOf, mark, t } from './helpers.js';
 
 const deep = () => graph([
-  t('a', [t('x', [t('p'), t('q')], [['request', 'p'], ['p', 'q'], ['q', 'done']]), t('y')], [['x', 'y']]),
+  t('a', [t('x', [t('p'), t('q')], [['start', 'p'], ['p', 'q'], ['q', 'done']]), t('y')], [['x', 'y']]),
   t('b'),
 ], [['a/x/q', 'b']]);
 
-test('without networks in place there are only cards', () => {
+test('without boards in place there are only cards', () => {
   const s = buildScene(deep());
-  assert.deepEqual(s.cards.map((c) => c.key), ['request', 'a', 'b', 'done']);
+  assert.deepEqual(s.cards.map((c) => c.key), ['start', 'a', 'b', 'done']);
   assert.equal(s.frames.length, 0);
 });
 
-test('with networks in place, every task with sub-tasks is a frame around them', () => {
+test('with boards in place, every task with sub-tasks is a frame around them', () => {
   const s = buildScene(deep(), { expanded: true });
-  assert.deepEqual(s.cards.map((c) => c.key).sort(), ['a/x/p', 'a/x/q', 'a/y', 'b', 'done', 'request']);
+  assert.deepEqual(s.cards.map((c) => c.key).sort(), ['a/x/p', 'a/x/q', 'a/y', 'b', 'done', 'start']);
   assert.deepEqual(s.frames.map((f) => f.key), ['a', 'a/x']);
-  // The ends of a nested network are the sides of its frame.
+  // The ends of a nested board are the sides of its frame.
   const line = (from, to) => s.wires.some((w) => `${w.from.key}|${w.from.side}` === from && `${w.to.key}|${w.to.side}` === to);
   assert.ok(line('a/x|in', 'a/x/p|in') && line('a/x/q|out', 'a/x|out') && line('a/x|out', 'a/y|in') && line('a/x/q|out', 'b|in'));
   const inner = s.wires.find((w) => w.from.key === 'a/x/p');

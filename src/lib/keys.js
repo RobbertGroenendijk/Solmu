@@ -1,5 +1,5 @@
-// Every task has a key: a short code that is its own in every network, and stays the same when the task is
-// renamed or moved. Merge nodes use it to point at a task in another network.
+// Every task has a key: a short code that is its own on every board, and stays the same when the task is
+// renamed or moved. Merge nodes use it to point at a task on another board.
 const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // Without 0, 1, I and O, which look alike.
 const LENGTH = 6;
 

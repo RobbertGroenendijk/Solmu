@@ -1,17 +1,17 @@
 # Solmu
 
-A node-based dependency tracker for game development. It is inspired by Houdini's network editor, and flows from left to right: a request comes in on one side, departments add the work it takes, and it ends at done.
+A node-based dependency tracker for game development. It is inspired by Houdini's network editor, and flows from left to right: a board starts on one side, departments add the tasks it takes, and it ends at done.
 
 **[Open Solmu](https://robbertgroenendijk.github.io/Solmu/)**. It runs in your browser, without an account.
 
-![A request in Solmu, with tasks from several departments wired together](guide/images/overview.png)
+![A board in Solmu, with tasks from several departments wired together](guide/images/overview.png)
 
 ## What it does
 
 - **Shows what waits for what.** Wire tasks and sub-tasks together. A task turns to *awaiting* by itself once everything before it is done.
-- **Breaks work up as far as you like.** Every task can hold a network of sub-tasks, and those can too.
-- **Shows all requests on one main board**, where they can wait for each other too.
-- **Connects separate networks.** A merge node waits for tasks anywhere else.
+- **Breaks work up as far as you like.** Every task has a board of its own, for the tasks inside it.
+- **Starts from one main board.** It works like any other board, and everything else is inside its tasks.
+- **Connects separate boards.** A merge node waits for tasks anywhere else.
 - **Shows progress** at any point, in rings, bars, tiles or numbers.
 - **Collects updates for people** and prepares one Slack or email message, instead of one for every change.
 - **Arranges itself**, with parallel work stacked and sequential work side by side.
@@ -24,11 +24,11 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
 | [Contributing](CONTRIBUTING.md) | Setting up, checks before a change, and publishing |
 
-The request *How every node works* in the app shows each kind of node in use.
+The task *How every node works* in the app shows each kind of node in use.
 
 ## Good to know
 
-- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export everything** in the `...` menu for a copy, or **Export request** to pass one on.
+- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export everything** in the `...` menu for a copy, or **Export this task** to pass one on.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.
 

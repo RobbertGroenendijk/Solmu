@@ -5,12 +5,12 @@ import { isSameWork, load, onOtherTab, save } from './storage.js';
 
 const LIMIT = 100;
 
-/** The path of the open network, without the part that no longer exists. */
+/** The path of the open board, without the part that no longer exists. */
 const pathOf = ({ board, path }) => path.slice(0, graphsAlong(board, path).length - 1);
 
 /**
  * The main board plus undo history. The document is saved after every change, and follows what other tabs save.
- * doc = { board, path }, where path leads from the main board to the open network.
+ * doc = { board, path }, where path leads from the main board to the open board.
  */
 export function useDocument() {
   const [state, setState] = useState(() => {
@@ -59,7 +59,7 @@ export function useDocument() {
     });
   }, []);
 
-  /** Edits the network at a path of task ids from the main board. */
+  /** Edits the board at a path of task ids from the main board. */
   const editAt = useCallback((path, fn, group) => change((d) => {
     const board = editInside(d.board, path, fn);
     return board === d.board ? d : { ...d, board };

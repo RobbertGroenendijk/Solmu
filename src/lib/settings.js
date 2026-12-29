@@ -1,4 +1,4 @@
-// How you like to work. Settings are kept in this browser, apart from the requests.
+// How you like to work. Settings are kept in this browser, apart from the boards.
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 
 const ON_OFF = [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }];
@@ -49,7 +49,7 @@ export const GROUPS = [
         name: 'Tasks with sub-tasks',
         options: [
           { id: 'off', name: 'List', hint: 'The card lists its sub-tasks.' },
-          { id: 'on', name: 'Networks', hint: 'All networks are laid out in one view.' },
+          { id: 'on', name: 'Boards', hint: 'All boards are laid out in one view.' },
         ],
       },
       { id: 'list-length', name: 'Longest list on a card', usual: '8', options: [{ id: '5', name: '5' }, { id: '8', name: '8' }, { id: '15', name: '15' }, { id: 'all', name: 'No limit' }], hint: 'The rest folds away.' },
@@ -58,10 +58,10 @@ export const GROUPS = [
     ],
   },
   {
-    name: 'New requests and nodes',
+    name: 'New boards and nodes',
     settings: [
-      { id: 'auto', name: 'Auto layout in new requests', options: ON_OFF },
-      { id: 'align', name: 'Cards in new requests', options: [{ id: 'center', name: 'Align center' }, { id: 'top', name: 'Align top' }, { id: 'bottom', name: 'Align bottom' }] },
+      { id: 'auto', name: 'Auto layout on new boards', options: ON_OFF },
+      { id: 'align', name: 'Cards on new boards', asList: true, options: [{ id: 'same', name: 'As on the board around it' }, { id: 'center', name: 'Align center' }, { id: 'top', name: 'Align top' }, { id: 'bottom', name: 'Align bottom' }] },
       {
         id: 'sub-tasks',
         name: 'New sub-tasks',

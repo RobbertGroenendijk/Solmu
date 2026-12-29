@@ -1,6 +1,6 @@
 // What a visualiser shows: how the work before it stands.
 import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
-import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, networkOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
+import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, boardOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
@@ -9,7 +9,7 @@ function leavesOf(graph, id) {
     return mergedOf(graph, id).filter((s) => !s.missing).flatMap((s) => leavesOf(s.graph, s.id));
   }
   if (node.kind !== 'work') return [];
-  return hasSubTasks(node) ? leavesIn(networkOf(graph, id)) : [{ graph, id }];
+  return hasSubTasks(node) ? leavesIn(boardOf(graph, id)) : [{ graph, id }];
 }
 const leavesIn = (graph) => leafTasks(graph).map(({ path, task }) => locate(graph, [...path, task.id].join('/')));
 
@@ -31,7 +31,7 @@ export function scopeOf(node) {
 /**
  * The tasks a chart counts, once each: [{ graph, id, name, flag }]. A task with sub-tasks counts as those.
  * It looks back along the wires as far as they go, only at what is wired in, or at what the node itself stands for:
- * its sub-tasks, the source of a merge node, or for the request and done nodes all work in their network.
+ * its sub-tasks, the source of a merge node, or for the start and done nodes all work in their board.
  */
 export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
   const node = nodeOf(graph, id);
@@ -41,7 +41,7 @@ export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
   const found = new Map();
   const seen = new Set();
   const add = (leaf) => found.set(placeOf(leaf.graph, leaf.id), leaf);
-  /** Everything wired into a task, or into a task around it in the visualiser's own network. */
+  /** Everything wired into a task, or into a task around it in the visualiser's own board. */
   const back = (g, taskId) => {
     for (let at = g, key = taskId; ; key = at.context.id, at = at.context.outer) {
       sourcesOf(at, key).forEach((s) => { const place = locate(s.graph, s.key); visit(place.graph, place.id); });

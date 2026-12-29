@@ -7,21 +7,21 @@ import { keyFor, newKey, readKey } from '../src/lib/keys.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { sampleGraphs } from '../src/lib/sample.js';
 import { buildScene } from '../src/lib/scene.js';
-import { flags, levelOf, mark, raw, t, offBoard, onBoard } from './helpers.js';
+import { flags, levelOf, mark, raw, t, offMain, onMain } from './helpers.js';
 
-const request = (id, tasks, wires) => read.readGraph({ ...raw(tasks, wires), id });
+const boardFor = (id, tasks, wires) => read.readGraph({ ...raw(tasks, wires), id });
 const m = (id, source) => ({ id, kind: 'merge', source });
-/** Request A has a/x and b. Request B has a task c that waits for a merge node. */
+/** Task A has a/x and b. Task B has a task c that waits for a merge node. */
 const pair = (source = 'A/a/x') => [
-  request('A', [t('a', [t('x'), t('y')]), t('b')]),
-  request('B', [m('m', keyFor(source)), t('c'), t('d')], [['m', 'c'], ['c', 'd']]),
+  boardFor('A', [t('a', [t('x'), t('y')]), t('b')]),
+  boardFor('B', [m('m', keyFor(source)), t('c'), t('d')], [['m', 'c'], ['c', 'd']]),
 ];
-/** The requests after marking something in one of them, linked again. */
+/** The boards after marking something in one of them, linked again. */
 const after = (list, i, path, flag) => {
-  const top = onBoard(list)[i];
-  return list.map((x, j) => (i === j ? offBoard(mark(top, path, flag)) : x));
+  const top = onMain(list)[i];
+  return list.map((x, j) => (i === j ? offMain(mark(top, path, flag)) : x));
 };
-const B = (list) => onBoard(list)[1];
+const B = (list) => onMain(list)[1];
 
 test('every task has a key that stays the same', () => {
   const [a] = pair();
@@ -34,7 +34,7 @@ test('every task has a key that stays the same', () => {
   assert.equal(readKey('ABC'), null);
   // Renamed and moved, the merge node still finds it.
   const [first, second] = pair();
-  const renamed = offBoard(g.editInside(first, ['a'], (x) => g.updateNode(x, 'x', { name: 'New name' })));
+  const renamed = offMain(g.editInside(first, ['a'], (x) => g.updateNode(x, 'x', { name: 'New name' })));
   assert.equal(g.labelOf(B([renamed, second]), 'm'), 'New name');
 });
 
@@ -57,7 +57,7 @@ test('cuts travel through merge nodes', () => {
   assert.equal(g.cutReason(B(list), 'd'), '“x” was cut');
 });
 
-test('a merge node can wait for a whole request, or for a task with sub-tasks', () => {
+test('a merge node can wait for a whole board, or for a task with sub-tasks', () => {
   let list = pair('A');
   assert.equal(g.labelOf(B(list), 'm'), 'R');
   list = after(after(after(list, 0, 'a/x', 'done'), 0, 'a/y', 'done'), 0, 'b', 'progress');
@@ -68,90 +68,90 @@ test('a merge node can wait for a whole request, or for a task with sub-tasks', 
 
 test('a source that is gone holds work up and can be told apart', () => {
   const [, second] = pair();
-  assert.equal(g.sourceOf(B([request('A', [t('b')]), second]), 'm'), null);
-  assert.equal(flags(B([request('A', [t('b')]), second]), 'm', 'c'), 'todo todo');
-  assert.equal(g.labelOf(B([request('A', [t('b')]), second]), 'm'), 'Missing task');
+  assert.equal(g.sourceOf(B([boardFor('A', [t('b')]), second]), 'm'), null);
+  assert.equal(flags(B([boardFor('A', [t('b')]), second]), 'm', 'c'), 'todo todo');
+  assert.equal(g.labelOf(B([boardFor('A', [t('b')]), second]), 'm'), 'Missing task');
 });
 
-test('loops through other requests are refused', () => {
+test('loops through other boards are refused', () => {
   const [first, second] = pair();
   const back = { ...first, nodes: [...first.nodes, { ...g.makeMerge([keyFor('B/d')]), id: 'back' }] };
-  const [a] = onBoard([back, second]);
+  const [a] = onMain([back, second]);
   assert.match(g.wireProblem(a, 'back', 'a'), /loop/); // a holds x, which c and d wait for.
   assert.match(g.wireProblem(a, 'back', 'a/x'), /loop/);
   assert.equal(g.wireProblem(a, 'back', 'b'), null);
   assert.match(g.wireProblem(a, 'b', 'back'), /follows its source/);
-  const names = (options) => g.mergeSources(onBoard(pair())[0], options).filter((s) => !s.whole).map((s) => s.name);
+  const names = (options) => g.mergeSources(onMain(pair())[0], options).map((s) => s.name);
   assert.deepEqual(names({ before: 'a' }), []);
-  assert.deepEqual(names({ before: 'b' }), ['c', 'd', 'x', 'y']);
-  // Waiting for the whole request counts all of its work.
-  assert.ok(!g.mergeSources(onBoard(pair('A'))[0], { before: 'b' }).some((s) => s.name === 'c'));
+  assert.deepEqual(names({ before: 'b' }), ['R', 'c', 'd', 'x', 'y']);
+  // Waiting for the whole board counts all of its work.
+  assert.ok(!g.mergeSources(onMain(pair('A'))[0], { before: 'b' }).some((s) => s.name === 'c'));
 });
 
 test('a loop that came in with a file does not hang', () => {
-  const list = [request('A', [m('m', keyFor('B/c')), t('a')], [['m', 'a']]), request('B', [m('m', keyFor('A/a')), t('c')], [['m', 'c']])];
-  for (const top of onBoard(list)) {
+  const list = [boardFor('A', [m('m', keyFor('B/c')), t('a')], [['m', 'a']]), boardFor('B', [m('m', keyFor('A/a')), t('c')], [['m', 'c']])];
+  for (const top of onMain(list)) {
     assert.equal(g.flagOf(top, 'done'), 'todo');
     assert.equal(g.canStart(top, top.nodes[2].id), false);
   }
   const cut = after(list, 0, 'a', 'cut');
-  assert.ok(onBoard(cut).every((top) => g.flagOf(top, 'done')));
+  assert.ok(onMain(cut).every((top) => g.flagOf(top, 'done')));
 });
 
-test('networks do not offer the tasks they are in', () => {
-  const inner = levelOf(onBoard(pair())[0], 'a/x');
+test('boards do not offer the tasks they are in', () => {
+  const inner = levelOf(onMain(pair())[0], 'a/x');
   assert.deepEqual(g.mergeSources(inner).map((s) => s.name), ['R', 'c', 'd', 'b']);
 });
 
 test('merge nodes inside a task work on every level', () => {
-  const list = [pair()[0], request('B', [t('c', [m('m', keyFor('A/b')), t('p'), t('q')], [['m', 'p'], ['p', 'q']]), t('d')], [['c/m', 'd']])];
+  const list = [pair()[0], boardFor('B', [t('c', [m('m', keyFor('A/b')), t('p'), t('q')], [['m', 'p'], ['p', 'q']]), t('d')], [['c/m', 'd']])];
   assert.equal(flags(B(list), 'c/m', 'c/p', 'd'), 'ready todo todo');
   assert.equal(flags(B(after(list, 0, 'b', 'done')), 'c/p', 'd'), 'ready ready');
   assert.ok(buildScene(B(list), { expanded: true }).cards.some((c) => c.key === 'c/m'));
   assert.equal(g.editInside(B(list), ['c'], (x) => g.removeTask(x, 'm')).wires.length, 0);
 });
 
-test('work wired to the end counts for the whole request', () => {
-  const list = [pair()[0], request('B', [m('m', keyFor('A/b')), t('c', 'done')], [['m', 'done']])];
+test('work wired to the end counts for the whole board', () => {
+  const list = [pair()[0], boardFor('B', [m('m', keyFor('A/b')), t('c', 'done')], [['m', 'done']])];
   assert.equal(flags(B(list), 'done'), 'progress');
   assert.equal(flags(B(after(list, 0, 'b', 'done')), 'done'), 'done');
 });
 
-test('people in other requests are told', () => {
-  const [a] = onBoard(pair());
+test('people in other boards are told', () => {
+  const [a] = onMain(pair());
   const inside = levelOf(a, 'a/x');
   assert.deepEqual(downstreamOf(inside, 'x').map((d) => d.node.name), ['c']);
   assert.match(messageFor(inside, 'x'), /c, in R\n- x is awaiting\. c still needs x\./);
   assert.deepEqual(downstreamOf(a, 'a').map((d) => d.node.name), ['c']);
-  assert.deepEqual(downstreamOf(onBoard(pair('A'))[0], 'b').map((d) => d.node.name), ['c']);
+  assert.deepEqual(downstreamOf(onMain(pair('A'))[0], 'b').map((d) => d.node.name), ['c']);
   assert.equal(g.mergesOf(a, 'a').length, 1);
   assert.equal(g.mergesOf(a, 'a', false).length, 0);
 });
 
-test('importing a request twice gives the copy its own keys', () => {
-  const file = request('A', [t('a', [t('x'), t('y')]), t('b', [m('m', keyFor('A/a/x')), t('p')], [['m', 'p']])]);
+test('importing a board twice gives the copy its own keys', () => {
+  const file = boardFor('A', [t('a', [t('x'), t('y')]), t('b', [m('m', keyFor('A/a/x')), t('p')], [['m', 'p']])]);
   const copy = { ...read.withOwnKeys(file, [file]), id: 'copy' };
-  const [, top] = onBoard([file, copy]);
+  const [, top] = onMain([file, copy]);
   const source = g.sourceOf(levelOf(top, 'b/m'), 'm');
   assert.equal(source.name, 'x');
-  assert.equal(g.requestOf(source.graph).id, 'copy');
+  assert.equal(g.pathOf(source.graph)[0], 'copy');
   assert.equal(read.withOwnKeys(file, []), file);
 });
 
 test('a merge node is laid out right before the work that needs it', () => {
-  const top = onBoard(sampleGraphs())[1];
+  const top = onMain(sampleGraphs())[1];
   assert.equal(g.labelOf(top, 'character'), 'Character model');
   const x = Object.fromEntries(layout.arrange(top).nodes.map((n) => [n.id, n.x]));
   assert.ok(x.character < x.qa && x.character >= x.code);
   // It takes no column of its own when there already is one.
-  const early = layout.arrange(B([pair()[0], request('B', [m('m', keyFor('A/b')), t('c')], [['request', 'c'], ['m', 'c']])])).nodes;
-  assert.equal(early.find((n) => n.id === 'm').x, early.find((n) => n.id === 'request').x);
+  const early = layout.arrange(B([pair()[0], boardFor('B', [m('m', keyFor('A/b')), t('c')], [['start', 'c'], ['m', 'c']])])).nodes;
+  assert.equal(early.find((n) => n.id === 'm').x, early.find((n) => n.id === 'start').x);
 });
 
 const many = (...sources) => [
-  request('A', [t('a', [t('x'), t('y')]), t('b')]),
-  request('B', [{ id: 'm', kind: 'merge', sources: sources.map(keyFor) }, t('c'), t('d')], [['m', 'c'], ['c', 'd']]),
-  request('C', [t('z')]),
+  boardFor('A', [t('a', [t('x'), t('y')]), t('b')]),
+  boardFor('B', [{ id: 'm', kind: 'merge', sources: sources.map(keyFor) }, t('c'), t('d')], [['m', 'c'], ['c', 'd']]),
+  boardFor('C', [t('z')]),
 ];
 
 test('a merge node can bring together tasks from different places', () => {
@@ -177,7 +177,7 @@ test('one missing source among several still holds the rest up', () => {
 });
 
 test('each source of a merge node is told apart in messages and loops', () => {
-  const [a] = onBoard(many('A/a/x', 'A/b'));
+  const [a] = onMain(many('A/a/x', 'A/b'));
   assert.match(messageFor(a, 'b'), /- b is awaiting\. c still needs x and b\./);
   assert.deepEqual(g.mergesOf(a, 'b')[0].via, [keyFor('A/b')]);
   assert.ok(!g.mergeSources(a, { before: 'b' }).some((s) => s.name === 'c'));
@@ -190,7 +190,7 @@ test('a wire can start at one task of a merge node', () => {
   const [x, b] = ['A/a/x', 'A/b'].map(keyFor);
   const start = () => [
     many()[0],
-    request('B', [{ id: 'm', kind: 'merge', name: 'Assets', sources: [x, b] }, t('c'), t('d'), t('e')], [[`m/${x}`, 'c'], ['m', 'd'], [`m/${b}`, 'e']]),
+    boardFor('B', [{ id: 'm', kind: 'merge', name: 'Assets', sources: [x, b] }, t('c'), t('d'), t('e')], [[`m/${x}`, 'c'], ['m', 'd'], [`m/${b}`, 'e']]),
   ];
   let list = start();
   assert.equal(B(list).wires.length, 3);
@@ -199,23 +199,23 @@ test('a wire can start at one task of a merge node', () => {
   list = after(list, 0, 'a/x', 'done');
   assert.equal(flags(B(list), 'c', 'd', 'e'), 'ready todo todo');
   assert.equal(flags(B(after(list, 0, 'b', 'cut')), 'c', 'd', 'e'), 'ready blocked blocked');
-  const [a] = onBoard(start());
+  const [a] = onMain(start());
   assert.deepEqual(downstreamOf(a, 'b').map((d) => d.node.name), ['d', 'e']);
   // Saved and read, and taken out of the merge node again.
   assert.equal(read.readGraph(JSON.parse(JSON.stringify(start()[1]))).wires.length, 3);
   assert.deepEqual(g.setSources(B(start()), 'm', [b]).wires.map((w) => w.to), ['d', 'e']);
   assert.equal(g.removeTask(B(start()), 'm').wires.length, 0);
-  // A source that is gone keeps its wire, in case its request comes back.
-  const alone = onBoard([start()[1]])[0];
+  // A source that is gone keeps its wire, in case its board comes back.
+  const alone = onMain([start()[1]])[0];
   assert.equal(g.updateNode(alone, 'c', { name: 'C' }).wires.length, 3);
   assert.deepEqual(g.needs(alone, 'c'), ['Missing task']);
 });
 
 test('loops through one task of a merge node are refused, also from inside a task', () => {
   const d = keyFor('B/d');
-  const first = request('A', [t('a', [{ id: 'm', kind: 'merge', sources: [d, keyFor('B/e')] }, t('x')]), t('b')]);
-  const second = request('B', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x')] }, t('d'), t('e')], [['m', 'd']]);
-  const [top] = onBoard([first, second]);
+  const first = boardFor('A', [t('a', [{ id: 'm', kind: 'merge', sources: [d, keyFor('B/e')] }, t('x')]), t('b')]);
+  const second = boardFor('B', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x')] }, t('d'), t('e')], [['m', 'd']]);
+  const [top] = onMain([first, second]);
   assert.match(g.wireProblem(top, `a/m/${d}`, 'a/x'), /loop/);
   assert.equal(g.wireProblem(top, `a/m/${keyFor('B/e')}`, 'a/x'), null);
   const wired = g.addWire(top, `a/m/${keyFor('B/e')}`, 'b');
@@ -224,9 +224,9 @@ test('loops through one task of a merge node are refused, also from inside a tas
 });
 
 test('a copy with new keys keeps the wires from single tasks', () => {
-  const own = request('A', [t('a', [t('x')]), t('b', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x'), keyFor('Z')] }, t('p')], [[`m/${keyFor('A/a/x')}`, 'p']])]);
+  const own = boardFor('A', [t('a', [t('x')]), t('b', [{ id: 'm', kind: 'merge', sources: [keyFor('A/a/x'), keyFor('Z')] }, t('p')], [[`m/${keyFor('A/a/x')}`, 'p']])]);
   const copy = { ...read.withOwnKeys(own, [own]), id: 'copy' };
-  const [, top] = onBoard([own, copy]);
+  const [, top] = onMain([own, copy]);
   const inner = levelOf(top, 'b/m');
   assert.equal(inner.wires.length, 1);
   assert.deepEqual(g.needs(inner, 'p'), ['x']);

@@ -10,8 +10,8 @@ const model = (() => {
     named(t('model', [named(t('block', 'done'), 'Blockout'), named(t('final'), 'Final model'), named(t('textures'), 'Textures')]), 'Character model', 'art3d'),
     named(t('anim'), 'Animations', 'animation'),
     named(t('code'), 'Add to the game', 'code'),
-  ], [['request', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'], ['model/block', 'anim'], ['model', 'code'], ['code', 'done']]);
-  return { ...g, nodes: g.nodes.map((n) => (n.kind === 'request' ? { ...n, name: 'Make a character model' } : n)) };
+  ], [['start', 'concept'], ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'model/textures'], ['model/block', 'anim'], ['model', 'code'], ['code', 'done']]);
+  return { ...g, nodes: g.nodes.map((n) => (n.kind === 'start' ? { ...n, name: 'Make a character model' } : n)) };
 })();
 const targets = (g, id) => downstreamOf(g, id).map((d) => d.node.id).sort();
 
@@ -38,5 +38,5 @@ test('the message says what changed and what it means', () => {
     '- Final sheet is done. Textures can start now.',
   ].join('\n'));
   assert.match(messageFor(mark(model, 'concept/sheet', 'cut'), 'concept'), /Final sheet is cut\. Final model is blocked\./);
-  assert.match(messageFor(model, 'request'), /^New request: Make a character model/);
+  assert.match(messageFor(model, 'start'), /^New: Make a character model/);
 });

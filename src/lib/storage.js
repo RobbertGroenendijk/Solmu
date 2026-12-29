@@ -1,16 +1,16 @@
 // Where the work is kept. For now that is this browser only.
-// To share requests between people, replace load() and save() with calls to a backend.
-import { boardOf, readBoard } from './board.js';
+// To share boards between people, replace load() and save() with calls to a backend.
+import { mainWith, readMain } from './board.js';
 import { newId } from './graph.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
 
 const KEY = 'solmu:v3';
-// From when requests were apart from each other, and from when nodes held tasks. They are read once and never
+// From when every board was a request apart from the others, and from when nodes held tasks. They are read once and never
 // changed, so they stay behind as a copy.
 const OLD_KEYS = ['solmu:v2', 'solmu:v1'];
 
-/** A short code for what a request says, whatever its layout. */
+/** A short code for what a board says, whatever its layout. */
 export function fingerprint(graph) {
   const said = (g) => [
     g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...[n.chart, n.when, n.people, n.view, n.scope].filter(Boolean)]),
@@ -59,9 +59,9 @@ const EXAMPLES_KEY = 'solmu:examples';
 function addNodesExample({ graphs, current }) {
   if (!graphs.length || localStorage.getItem(EXAMPLES_KEY) || graphs.some((g) => [NODES_ID, 'example-1-nodes', 'example-2-nodes'].includes(g.id))) return { graphs, current };
   const example = sampleGraphs().find((g) => g.id === NODES_ID);
-  // Its merge node needs another request to follow.
+  // Its merge node needs another board to follow.
   const isThere = graphs.some((g) => g.id === 'example-1-character' && g.nodes.some((n) => n.id === 'model'));
-  const source = graphs[0].nodes.find((n) => n.kind === 'request').key;
+  const source = graphs[0].nodes.find((n) => n.kind === 'start').key;
   const nodes = isThere ? example.nodes : example.nodes.map((n) => (n.kind === 'merge' ? { ...n, sources: [source] } : n));
   return { graphs: [...graphs, { ...example, nodes }], current };
 }
@@ -73,7 +73,7 @@ function keepCopy(text) {
   try { localStorage.setItem(BACKUP_KEY, text); } catch { /* No room for it. */ }
 }
 
-/** Reads every request that can be read, and counts the others. */
+/** Reads every board that can be read, and counts the others. */
 function readAll(list) {
   const graphs = list.flatMap((raw) => {
     try { return [readGraph(raw)]; } catch { return []; }
@@ -81,15 +81,24 @@ function readAll(list) {
   return { graphs, unreadable: list.length - graphs.length };
 }
 
-/** The main board from a save with separate requests, brought up to date: { board, path, unreadable }. */
-function fromRequests(raw) {
+/** The main board from a save with separate boards, brought up to date: { board, path, unreadable }. */
+function fromSeparate(raw) {
   const read = readAll(raw.graphs);
   const { graphs, current } = addNodesExample(refreshExamples(replaceExamples({ graphs: read.graphs, current: raw.current })));
   if (!graphs.length) throw new Error('Nothing in it');
   const isThere = graphs.some((g) => g.id === current);
   const inside = isThere && current === raw.current && Array.isArray(raw.path) ? raw.path.map(String) : [];
-  return { board: boardOf(graphs), path: isThere ? [current, ...inside] : [], unreadable: read.unreadable };
+  return { board: mainWith(graphs), path: isThere ? [current, ...inside] : [], unreadable: read.unreadable };
 }
+
+// What the example said when there were still requests and networks. Older saves are left as they are until they are
+// converted, because REPLACED knows its examples by their text.
+const REWORDED = [
+  ['The start of every request. Follow the wires to the right to see what each node does.', 'Shows every kind of node. Follow the wires to the right to see what each one does.'],
+  ['The end of every request. It is done', 'The end of a board. It is done'],
+  ['Merge node: follows one or more tasks in other networks.', 'Merge node: follows one or more tasks on other boards.'],
+];
+const reworded = (text) => REWORDED.reduce((said, [from, to]) => said.replaceAll(from, to), text);
 
 /** The saved work: { board, path, unreadable }, or the examples when there is none. */
 export function load() {
@@ -99,14 +108,14 @@ export function load() {
     const isOld = !text;
     if (isOld) text = OLD_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) || null;
     if (text) {
-      const raw = JSON.parse(text);
-      const doc = isOld ? fromRequests(raw) : { ...readBoard(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
+      const raw = JSON.parse(isOld ? text : reworded(text));
+      const doc = isOld ? fromSeparate(raw) : { ...readMain(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
       if (doc.unreadable) keepCopy(text);
       return doc;
     }
   } catch { /* Not readable at all, or storage is unavailable. */ }
   if (text) keepCopy(text);
-  return { board: boardOf(sampleGraphs()), path: [], unreadable: text ? 1 : 0 };
+  return { board: mainWith(sampleGraphs()), path: [], unreadable: text ? 1 : 0 };
 }
 
 /** Returns false when the browser refused to store the data. */

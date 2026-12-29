@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { departmentOf, flagName } from '../config.js';
-import { isBoard, isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, networkOf } from '../lib/graph.js';
+import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { DepartmentLabel } from './Department.jsx';
@@ -30,7 +30,7 @@ function JiraLink({ task }) {
 }
 
 function OpenButton({ id, name, onEnter }) {
-  return <button className="task-inside" title="Open sub-tasks (I)" aria-label={`Open the sub-tasks of ${name}`} onClick={() => onEnter(id)}><Icon name="network" /></button>;
+  return <button className="task-inside" title="Open board (I)" aria-label={`Open the board of ${name}`} onClick={() => onEnter(id)}><Icon name="network" /></button>;
 }
 
 /** Why something can't move on. */
@@ -76,7 +76,7 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
           <Reasons graph={graph} id={task.id} />
           <Chart graph={graph} node={task} />
-          <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open sub-tasks' : 'Break up into sub-tasks'}</button>
+          <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open board' : 'Break up into sub-tasks'}</button>
         </div>
       </div>
     </li>
@@ -130,11 +130,11 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
 
 const cutClass = (graph, node) => (flagOf(graph, node.id) === 'cut' ? ' is-cut' : '');
 
-/** The network of a task shown in place. The back lies under the wires, the head on top of them. */
+/** The board of a task shown in place. The back lies under the wires, the head on top of them. */
 export const FrameBack = memo(function FrameBack({ item, selected, onAddSubTask }) {
   return (
     <div className={`frame${selected ? ' is-selected' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
-      <button className="add-task" onClick={() => onAddSubTask(item.key)}>{isBoard(item.graph) ? 'Add task' : 'Add sub-task'}</button>
+      <button className="add-task" onClick={() => onAddSubTask(item.key)}>Add sub-task</button>
     </div>
   );
 });
@@ -193,12 +193,12 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
       {node.kind === 'combine' && <CombinedList graph={graph} id={node.id} cardKey={id} pins={pins} onGo={onGo} />}
-      {isEnd(node) && <LinkList graph={graph} cardKey={id} side={node.kind === 'request' ? 'in' : 'out'} onGo={onGo} />}
+      {isEnd(node) && <LinkList graph={graph} cardKey={id} side={node.kind === 'start' ? 'in' : 'out'} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">
           {shown.map((s) => {
-            const inside = networkOf(graph, node.id);
+            const inside = boardOf(graph, node.id);
             return (
               <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id}
                 onOpenFlag={onOpenFlag} onEnter={onEnter} />
@@ -207,7 +207,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
         </ul>
       )}
       {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}
-      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>{isBoard(graph) ? 'Add task' : 'Add sub-task'}</button>}
+      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>}
     </article>
   );
 }

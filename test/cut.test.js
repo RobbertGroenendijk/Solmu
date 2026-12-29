@@ -5,7 +5,7 @@ import { flags, graph, levelOf, mark, t } from './helpers.js';
 
 // a/1 > b/1, b > c > done. a/2 and b/2 are on their own.
 const two = () => [t('1'), t('2')];
-const build = (extra = []) => graph([t('a', two()), t('b', two()), t('c', two())], [['request', 'a'], ['a/1', 'b/1'], ['b', 'c'], ['c', 'done'], ...extra]);
+const build = (extra = []) => graph([t('a', two()), t('b', two()), t('c', two())], [['start', 'a'], ['a/1', 'b/1'], ['b', 'c'], ['c', 'done'], ...extra]);
 
 test('everything downstream of something cut is blocked, the rest is not', () => {
   const top = mark(mark(build(), 'c/1', 'progress'), 'a/1', 'cut');
@@ -61,7 +61,7 @@ test('blocked by hand does not block what comes after', () => {
   assert.equal(g.cutReason(top, 'a/1'), null);
 });
 
-test('a long braided request is worked out quickly', () => {
+test('a long braided board is worked out quickly', () => {
   const ids = [...Array(60)].map((_, i) => `n${i}`);
   const wires = ids.slice(1).flatMap((id, i) => ['1', '2'].flatMap((x) => ['1', '2'].map((y) => [`${ids[i]}/${x}`, `${id}/${y}`])));
   const top = graph(ids.map((id) => t(id, two())), wires);

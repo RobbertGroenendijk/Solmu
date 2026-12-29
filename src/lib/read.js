@@ -1,4 +1,4 @@
-// Reads requests from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
+// Reads boards from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
 import { CHARTS, FLAGS, SCOPES, TRIGGERS } from '../config.js';
 import { addWire, hasLoop, linkEnds, newId, sharedTask, splitKey } from './graph.js';
 import { readIssue } from './jira.js';
@@ -6,7 +6,7 @@ import { keyFor, newKey, readKey } from './keys.js';
 import { readOwner, readRecipient } from './people.js';
 
 /**
- * Requests used to have nodes that held tasks. Nodes became tasks, and what they held became sub-tasks.
+ * Boards used to have nodes that held tasks. Nodes became tasks, and what they held became sub-tasks.
  * raw is a graph in the old form.
  */
 function fromNodesWithTasks(raw) {
@@ -20,7 +20,7 @@ function fromNodesWithTasks(raw) {
       inside: tasks?.length ? {
         id: node.id,
         auto: true,
-        nodes: [{ id: 'request', kind: 'request' }, ...tasks.map(taskFrom), { id: 'done', kind: 'done', name: 'Done' }],
+        nodes: [{ id: 'request', kind: 'start' }, ...tasks.map(taskFrom), { id: 'done', kind: 'done', name: 'Done' }],
         wires: raw.wires.filter(Boolean).filter(own(node)).map((w) => ({ from: splitKey(w.from).sub, to: splitKey(w.to).sub })),
       } : null,
     })),
@@ -33,11 +33,14 @@ function readTriggers(when) {
   return known.length ? known : ['change'];
 }
 
-const KINDS = ['request', 'done', 'merge', 'notify', 'chart', 'combine']; // Anything else is a task.
+const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine']; // Anything else is a task.
+
+// The start of a board was once a request.
+const kindOf = ({ kind }) => (kind === 'request' ? 'start' : KINDS.includes(kind) ? kind : 'work');
 
 /** Cleans a graph from a file or older save. Throws when it is not a graph at all. */
 export function readGraph(input, place = null) {
-  if (!input || !Array.isArray(input.nodes) || !Array.isArray(input.wires)) throw new Error('Not a request file');
+  if (!input || !Array.isArray(input.nodes) || !Array.isArray(input.wires)) throw new Error('Not a board');
   const raw = input.nodes.some((n) => Array.isArray(n.tasks)) ? fromNodesWithTasks(input) : input;
   const text = (v) => (typeof v === 'string' ? v : '');
   const readId = (v) => (/^[\w-]+$/.test(v ?? '') ? String(v) : newId());
@@ -45,8 +48,8 @@ export function readGraph(input, place = null) {
   const here = place || graphId;
   const read = (n, id) => ({
     id,
-    key: KINDS.includes(n.kind) && n.kind !== 'request' ? null : readKey(n.key) || keyFor(n.kind === 'request' ? here : `${here}/${id}`),
-    kind: KINDS.includes(n.kind) ? n.kind : 'work',
+    key: KINDS.includes(n.kind) && n.kind !== 'start' ? null : readKey(n.key) || keyFor(n.kind === 'start' ? here : `${here}/${id}`),
+    kind: n.kind,
     name: text(n.name),
     description: text(n.description),
     department: text(n.department) || null,
@@ -78,13 +81,13 @@ export function readGraph(input, place = null) {
     used.add(id);
     return id;
   };
-  const nodes = raw.nodes.map((n) => read(n, ownId(n.id)));
-  for (const kind of ['request', 'done']) {
+  const nodes = raw.nodes.map((n) => read({ ...n, kind: kindOf(n) }, ownId(n.id)));
+  for (const kind of ['start', 'done']) {
     if (nodes.filter((n) => n.kind === kind).length !== 1) throw new Error(`Needs exactly one ${kind} node`);
   }
   const empty = { id: graphId, auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [] };
   const wires = raw.wires.filter(Boolean).map((w) => ({ id: ownId(w.id), from: text(w.from), to: text(w.to), seen: FLAGS.find((f) => f.id === w.seen)?.id }));
-  // Checking every wire for loops takes long in a large request, so first see whether they are fine together.
+  // Checking every wire for loops takes long on a large board, so first see whether they are fine together.
   const all = { ...empty, wires: wires.map(({ seen, ...w }) => (seen ? { ...w, seen } : w)) };
   const pairs = new Set(wires.map((w) => `${w.from} ${w.to}`));
   if (pairs.size === wires.length && wires.every((w) => linkEnds(empty, w.from, w.to)) && !hasLoop(all)) return all;
@@ -92,7 +95,7 @@ export function readGraph(input, place = null) {
 }
 
 /**
- * Gives new keys to the tasks in a graph whose key is already taken, such as when a request is imported twice.
+ * Gives new keys to the tasks in a graph whose key is already taken, such as when a file is imported twice.
  * Merge nodes in the graph that pointed at those follow along.
  */
 export function withOwnKeys(graph, others) {

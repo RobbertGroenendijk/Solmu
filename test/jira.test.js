@@ -26,5 +26,5 @@ test('links survive saving, and unsafe ones in a file are dropped', () => {
   assert.equal(find(top, 'a').jira, null);
   assert.equal(find(top, 'b/x').jira, `${site}/browse/GAME-1`);
   assert.equal(siteOf(top), site);
-  assert.equal(siteOf(levelOf(top, 'a/deep')), site); // Known everywhere in the request.
+  assert.equal(siteOf(levelOf(top, 'a/deep')), site); // Known everywhere in the board.
 });

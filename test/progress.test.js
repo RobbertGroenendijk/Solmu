@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asRequest, boardOf } from '../src/lib/board.js';
+import { asFile, mainWith } from '../src/lib/board.js';
 import * as g from '../src/lib/graph.js';
 import * as read from '../src/lib/read.js';
 import * as layout from '../src/lib/layout.js';
@@ -9,7 +9,7 @@ import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { progressOf, tasksAt } from '../src/lib/progress.js';
 import { buildScene } from '../src/lib/scene.js';
 import { keyFor } from '../src/lib/keys.js';
-import { flags, graph, levelOf, mark, raw, t, offBoard, onBoard } from './helpers.js';
+import { flags, graph, levelOf, mark, raw, t, offMain, onMain } from './helpers.js';
 
 const c = (id = 'c', scope = 'before') => ({ id, kind: 'chart', view: 'bar', scope });
 const names = (top, id = 'c') => tasksAt(top, id).map((x) => x.name).sort();
@@ -23,14 +23,14 @@ test('counts everything before it, or only what is wired in', () => {
   assert.deepEqual(names(deep), ['p', 'q', 'y']); // Not x, which y does not depend on.
   const whole = graph([t('p'), t('q'), t('a', [t('x'), t('y')]), c()], [['p', 'a'], ['q', 'a/y'], ['a', 'c']]);
   assert.deepEqual(names(whole), ['p', 'q', 'x', 'y']);
-  // One visualiser after another, and one inside a task that looks at its own network.
+  // One visualiser after another, and one inside a task that looks at its own board.
   assert.deepEqual(names(graph([t('a'), c('b', 'wired'), c('c', 'wired')], [['a', 'b'], ['b', 'c']])), ['a']);
   const inner = graph([t('p'), t('a', [t('x'), t('y'), c()], [['x', 'y'], ['y', 'c']])], [['p', 'a']]);
   assert.deepEqual(names(levelOf(inner, 'a/x')), ['x', 'y']);
 });
 
 test('counts the source of a merge node', () => {
-  const [top] = onBoard([
+  const [top] = onMain([
     read.readGraph({ ...raw([{ id: 'm', kind: 'merge', source: keyFor('B') }, c()], [['m', 'c']]), id: 'A' }),
     read.readGraph({ ...raw([t('s', [t('x'), t('y')]), t('z')]), id: 'B' }),
   ]);
@@ -73,24 +73,24 @@ test('it goes into a wire and comes out again', () => {
   const x = Object.fromEntries(layout.arrange(put).nodes.map((n) => [n.id, n.x]));
   assert.ok(x.a < x.c && x.c < x.b && x.b < x.done);
   const loose = buildScene(graph([t('a'), c()], [['a', 'c']])).loose.map((l) => `${l.from.key}>${l.to.key}`);
-  assert.deepEqual(loose, ['request>a', 'c>done']);
+  assert.deepEqual(loose, ['start>a', 'c>done']);
   const again = read.readGraph(JSON.parse(JSON.stringify(put)));
   assert.deepEqual([g.nodeOf(again, 'c').view, g.nodeOf(again, 'c').scope, wires(again).length], ['ring', 'before', 2]);
 });
 
 test('a notify node can listen to a visualiser', () => {
-  const settled = (list) => { const board = settle(boardOf(list)); return list.map((x) => asRequest(board, x.id)); };
+  const settled = (list) => { const board = settle(mainWith(list)); return list.map((x) => asFile(board, x.id)); };
   const start = settled([graph([t('a'), t('b'), c(), { id: 'n', kind: 'notify', when: ['done'] }], [['a', 'c'], ['b', 'c'], ['c', 'n']])]);
-  const step = (list, id) => settled([offBoard(mark(onBoard(list)[0], id, 'done'))]);
+  const step = (list, id) => settled([offMain(mark(onMain(list)[0], id, 'done'))]);
   const one = step(start, 'a');
-  assert.equal(noticeOf(onBoard(one)[0], 'n'), null);
-  assert.equal(noticeOf(onBoard(step(one, 'b'))[0], 'n').changes.length, 1);
+  assert.equal(noticeOf(onMain(one)[0], 'n'), null);
+  assert.equal(noticeOf(onMain(step(one, 'b'))[0], 'n').changes.length, 1);
 });
 
 test('the example shows every kind of node, and each has something to show', async () => {
   const { sampleGraphs } = await import('../src/lib/sample.js');
-  const top = g.networkOf(settle(boardOf(sampleGraphs())), 'example-3-nodes');
-  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'combine', 'done', 'merge', 'notify', 'request', 'work']);
+  const top = g.boardOf(settle(mainWith(sampleGraphs())), 'example-3-nodes');
+  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'combine', 'done', 'merge', 'notify', 'start', 'work']);
   assert.ok(top.nodes.every((n) => n.description));
   assert.equal(noticeOf(top, 'tell').changes.length, 1);
   assert.equal(g.labelOf(top, 'hero'), 'Merge of 2 tasks');
@@ -109,7 +109,7 @@ test('any node can show progress on its card', () => {
   assert.deepEqual(names(top, 'e'), ['p', 'x', 'y']);
   assert.deepEqual(names(top, 'n'), ['b']);
   assert.deepEqual(names(top, 'done'), ['b', 'p', 'x', 'y', 'z']);
-  assert.deepEqual(names(top, 'request'), names(top, 'done'));
+  assert.deepEqual(names(top, 'start'), names(top, 'done'));
   assert.deepEqual(names(levelOf(top, 'a/x'), 'done'), ['x', 'y']);
   const again = read.readGraph(JSON.parse(JSON.stringify(top)));
   assert.deepEqual(g.nodeOf(again, 'e').chart, { view: 'bar', scope: 'before' });

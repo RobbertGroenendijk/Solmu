@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
-import { flagOf, hasSubTasks, networkOf, subTasks, titleOf } from '../lib/graph.js';
+import { flagOf, hasSubTasks, boardOf, subTasks, titleOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
 
 /**
- * The rows that show: the main board, every request on it, and the tasks in whatever is folded out:
+ * The rows that show: the main board, every task on it, and the tasks on whatever board is folded out:
  * { place, level, name, flag, graph, id, path, isParent, isOpen, parent }. path leads to the task itself, and graph
  * and id are where it is. The main board has an empty path.
  */
@@ -15,9 +15,9 @@ function rowsOf(board, unfolded) {
     const place = path.join('/');
     const isParent = hasSubTasks(task);
     const isOpen = isParent && unfolded.has(place);
-    const name = task.name || (level > 1 ? 'Untitled task' : 'Untitled request');
+    const name = task.name || 'Untitled task';
     rows.push({ place, level, name, flag: flagOf(graph, task.id), graph, id: task.id, path, isParent, isOpen, parent: at.length ? at.join('/') : null });
-    if (isOpen) add(networkOf(graph, task.id), path, level + 1);
+    if (isOpen) add(boardOf(graph, task.id), path, level + 1);
   });
   add(board, [], 1);
   return rows;
@@ -75,7 +75,7 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   };
 
   return (
-    <div ref={ref} className="menu request-tree" role="tree" aria-label="Requests and tasks" onKeyDown={onKeyDown}>
+    <div ref={ref} className="menu board-tree" role="tree" aria-label="Boards and tasks" onKeyDown={onKeyDown}>
       {rows.map((row) => (
         <div key={row.place} role="treeitem" tabIndex={-1} data-place={row.place} aria-level={row.level} aria-expanded={row.isParent ? row.isOpen : undefined}
           aria-selected={row.place === here} aria-label={row.flag ? `${row.name}: ${flagName(row.flag)}` : row.name} style={{ '--level': row.level - 1 }} onClick={() => onPick(row)}>
@@ -85,7 +85,7 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
           </span>
           {row.flag ? <span className={`dot flag-${row.flag}`} title={flagName(row.flag)}><FlagMark status={row.flag} /></span> : <span className="dot"><Icon name="board" /></span>}
           <span className="tree-name">{row.name}</span>
-          {row.path.length > 0 && <button className="tree-remove" tabIndex={-1} title={`Delete ${row.level === 1 ? 'request' : 'task'} (Delete)`} aria-label={`Delete ${row.name}`}
+          {row.path.length > 0 && <button className="tree-remove" tabIndex={-1} title="Delete task (Delete)" aria-label={`Delete ${row.name}`}
             onClick={(e) => { e.stopPropagation(); remove(row); }}><Icon name="trash" /></button>}
         </div>
       ))}
@@ -93,8 +93,8 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   );
 }
 
-/** Where you are, and a tree of all requests with their tasks to go somewhere else. `titles` are the open networks. */
-export default function RequestTree({ board, path, titles, onOpen, onGo, onRemove }) {
+/** Where you are, and a tree of all tasks to go somewhere else. `titles` are the open boards. */
+export default function BoardTree({ board, path, titles, onOpen, onGo, onRemove }) {
   const [isOpen, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState(() => new Set());
   const button = useRef(null);
@@ -113,16 +113,16 @@ export default function RequestTree({ board, path, titles, onOpen, onGo, onRemov
   });
   const pick = (row) => {
     close();
-    // Requests and anything with tasks in it open. A task without them shows in the network it is in.
-    if (row.isParent || row.path.length < 2) onOpen(row.path);
+    // A task with sub-tasks opens. One without shows on the board it is on.
+    if (row.isParent || !row.path.length) onOpen(row.path);
     else onGo(row);
   };
 
   return (
-    <div className="requests">
-      <button ref={button} className="request-button" aria-haspopup="tree" aria-expanded={isOpen} title={titles.join(' / ')} onClick={() => (isOpen ? close() : open())}
+    <div className="places">
+      <button ref={button} className="place-button" aria-haspopup="tree" aria-expanded={isOpen} title={titles.join(' / ')} onClick={() => (isOpen ? close() : open())}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); } }}>
-        <span>{titles[path.length ? 1 : 0] || 'Untitled request'}</span>
+        <span>{titles[path.length ? 1 : 0] || 'Untitled task'}</span>
         {titles.length > 2 && <small>/ {titles.at(-1) || 'Untitled'}</small>}
         <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m1.5 3 3.5 4 3.5-4" /></svg>
       </button>

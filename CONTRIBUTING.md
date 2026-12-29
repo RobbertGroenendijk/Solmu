@@ -17,7 +17,7 @@ npm run build   # production build into docs/
 
 1. `npm test` passes. Add a test in `test/` for a new rule or a fixed bug.
 2. Try the change in the browser, on a wide window and at the width of a phone.
-3. If you changed what is saved, open a request that was saved before your change. See [Changing the data format](guide/development.md#changing-the-data-format).
+3. If you changed what is saved, open a board that was saved before your change. See [Changing the data format](guide/development.md#changing-the-data-format).
 4. Update the [user guide](guide/user-guide.md) if people will notice the change.
 5. `npm run build`, and commit `docs/` together with the source.
 

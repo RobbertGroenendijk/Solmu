@@ -5,8 +5,8 @@ import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
 
 /**
- * What comes into a network from outside, on its request node, or what waits for it, on its done node. Each has a pin
- * of its own, where the wires to and from the tasks in the network meet.
+ * What comes into a board from outside, on its start node, or what waits for it, on its done node. Each has a pin
+ * of its own, where the wires to and from the tasks on the board meet.
  */
 export default function LinkList({ graph, cardKey, side, onGo }) {
   const isIn = side === 'in';

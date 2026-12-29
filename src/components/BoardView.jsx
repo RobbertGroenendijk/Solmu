@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { find, isBoard, linkAt, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
+import { find, linkAt, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
@@ -52,7 +52,7 @@ const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames })
 });
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function NetworkView({ ref, graph, expanded, settings, step, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
+export default function BoardView({ ref, graph, expanded, settings, step, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -102,7 +102,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     const { clientWidth: W, clientHeight: H } = box.current;
     const pad = W < 700 ? 24 : 56;
     const z = clamp(Math.min((W - pad * 2) / width, (H - pad * 2) / height), minZoom, 1);
-    // When it does not fit, start at the left, where the request is.
+    // When it does not fit, start at the left, where the board starts.
     const x = width * z > W - pad * 2 + 1 ? pad - left * z : (W - width * z) / 2 - left * z;
     setView({ z, x, y: (H - height * z) / 2 - top * z });
   }, []);
@@ -113,7 +113,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     shownAs.current = expanded;
     if (framed.current || scene.cards.some((c) => !sizes[c.key])) return;
     framed.current = true;
-    // With all networks shown the point is to see everything, so only a phone starts at a readable size.
+    // With all boards shown the point is to see everything, so only a phone starts at a readable size.
     const isPhone = box.current.clientWidth < 700;
     frame(null, expanded ? (isPhone ? 0.45 : undefined) : isPhone ? 0.6 : 0.4);
   }, [sizes, scene, expanded, frame]);
@@ -243,7 +243,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
   /** The wire that a pulled one would make, and why it can't be made, if so. */
   const madeBy = (w, target) => {
     const made = wireFor(graph, ...(w.side === 'out' ? [w, target] : [target, w]));
-    return { made, problem: made ? wireProblem(made.graph, made.from, made.to) : 'This can only be wired to a task in this network.' };
+    return { made, problem: made ? wireProblem(made.graph, made.from, made.to) : 'This can only be wired to a task on this board.' };
   };
 
   const finishWire = (e, w) => {
@@ -281,7 +281,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
     const on = e.button === 0 ? e.target : null;
     const key = on?.closest('[data-key]')?.dataset.key || on?.closest('[data-node]')?.dataset.node;
     const card = cards.get(on?.closest('[data-node]')?.dataset.node);
-    // With networks shown in place everything has its spot, so dragging a card moves the view.
+    // With boards shown in place everything has its spot, so dragging a card moves the view.
     press.current = card && !expanded
       ? { type: 'node', start: p, card, key }
       : { type: 'pan', start: p, view, key, wireId: on?.closest('[data-wire]')?.dataset.wire };
@@ -380,7 +380,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
   const middle = chosen && between(chosen);
 
   return (
-    <div ref={box} className={`network${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
+    <div ref={box} className={`board${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
       style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * view.z}px`, '--step': `${step * view.z}px` }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
@@ -424,7 +424,7 @@ export default function NetworkView({ ref, graph, expanded, settings, step, sele
       {chartMenu && find(graph, chartMenu.key) && (
         <ChartMenu x={chartMenu.x} y={chartMenu.y} view={find(graph, chartMenu.key).view} onClose={() => setChartMenu(null)} onPick={(view) => { onChart(chartMenu.key, view); setChartMenu(null); }} />
       )}
-      {menu && <AddMenu onBoard={isBoard(graph) && !(expanded && menu.wire?.key.includes('/'))} side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
+      {menu && <AddMenu side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>
   );
 }

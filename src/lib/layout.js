@@ -39,7 +39,7 @@ export function arrange(graph, sizes = {}, step = 0, space = 'normal') {
     if (visiting.has(id)) return 0; // Two nodes can feed each other through their tasks.
     visiting.add(id);
     const node = byId.get(id);
-    let d = node.kind === 'request' || node.kind === 'merge' ? 0 : 1;
+    let d = node.kind === 'start' || node.kind === 'merge' ? 0 : 1;
     for (const p of before.get(id)) d = Math.max(d, depthOf(p) + 1);
     visiting.delete(id);
     depth.set(id, d);
@@ -79,10 +79,10 @@ export function arrange(graph, sizes = {}, step = 0, space = 'normal') {
 }
 
 /**
- * Places the requests on the main board. Those that are wired together are laid out like any other network. The
+ * Places the tasks on the main board. Those that are wired together are laid out like on any other board. The
  * others can all happen at the same time, but one long column would be hard to read, so they fill rows below.
  */
-export function arrangeBoard(graph, sizes = {}, step = 0, space = 'normal') {
+export function arrangeMain(graph, sizes = {}, step = 0, space = 'normal') {
   const [GAP, BETWEEN] = SPACE[space];
   const width = (n) => sizes[n.id]?.w || 264;
   const height = (n) => sizes[n.id]?.h || 160;

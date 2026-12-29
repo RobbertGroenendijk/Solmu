@@ -4,9 +4,9 @@
 // be sent when the flag is different now and the node listens for that. So a flag that goes back again before
 // anything was sent, by hand or with undo, leaves nothing behind.
 import { TRIGGERS, departmentOf, flagName } from '../config.js';
-import { cutReason, departmentIdOf, flagOf, networksOf, nodeOf, placeOf, requestOf, sourcesOf, titleOf } from './graph.js';
+import { cutReason, departmentIdOf, flagOf, boardsOf, nodeOf, placeOf, sourcesOf, trailOf } from './graph.js';
 
-const listeners = (board) => networksOf(board)
+const listeners = (board) => boardsOf(board)
   .flatMap((graph) => graph.nodes.filter((n) => n.kind === 'notify').map(({ id }) => ({ graph, id })));
 
 /** What a notify node listens to: [{ graph, key, wire, name, parent, flag }]. */
@@ -71,7 +71,6 @@ export function noticeText(graph, id) {
   const notice = noticeOf(graph, id);
   if (!notice) return null;
   const { changes, complete } = notice;
-  const request = titleOf(requestOf(graph));
   const news = complete ? 'everything is done' : changes.length === 1 ? `${changes[0].name} ${said(changes[0].flag)}` : `${changes.length} updates`;
   const lines = (complete ? inputsOf(graph, id) : changes).map((s) => {
     const department = departmentIdOf(s.graph, s.key);
@@ -80,7 +79,7 @@ export function noticeText(graph, id) {
     const before = s.flag === s.wire.seen ? '' : ` It was ${flagName(s.wire.seen).toLowerCase()}.`;
     return `- ${s.name}${about ? ` (${about})` : ''} ${said(s.flag)}${reason ? `, because ${reason}` : ''}.${before}`;
   });
-  const subject = `${request}: ${news}`;
+  const subject = `${trailOf(graph)[0]}: ${news}`;
   return { subject, text: `${subject}\n\n${lines.join('\n')}` };
 }
 

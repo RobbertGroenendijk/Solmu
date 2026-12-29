@@ -19,7 +19,7 @@ flowchart LR
   storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>main board, undo]
   document --> app[App.jsx<br/>selection, actions]
   app --> scene[scene.js<br/>what goes where]
-  scene --> view[NetworkView.jsx<br/>canvas]
+  scene --> view[BoardView.jsx<br/>canvas]
   app --> parameters[Parameters.jsx<br/>side panel]
   rules[graph.js<br/>rules] --> app
   rules --> scene
@@ -36,7 +36,7 @@ Two ideas explain most of the code:
 | --- | --- |
 | `build.mjs` | The build and the development server |
 | `src/config.js` | App name, departments, statuses, triggers and charts |
-| `src/App.jsx` | Selection, shortcuts, and every action on the open network |
+| `src/App.jsx` | Selection, shortcuts, and every action on the open board |
 | `src/styles.css` | All styles |
 
 In `src/lib/`, without React unless noted:
@@ -44,9 +44,9 @@ In `src/lib/`, without React unless noted:
 | File | What is in it |
 | --- | --- |
 | `graph.js` | The rules: statuses, dependencies, loops, merge nodes, and edits |
-| `board.js` | The main board: requests as tasks on it, and importing files into it |
+| `board.js` | The main board, and tasks to and from files |
 | `layout.js` | The grid and auto layout |
-| `read.js` | Reading and cleaning saved requests and files, also from older versions |
+| `read.js` | Reading and cleaning saved boards and files, also from older versions |
 | `scene.js` | Which cards, frames and wires are on the canvas, and where |
 | `progress.js` | What a visualiser counts |
 | `notices.js` | Notify nodes: what is news, and the message |
@@ -54,7 +54,7 @@ In `src/lib/`, without React unless noted:
 | `people.js` | Owners, recipients and Slack links |
 | `jira.js` | Reading Jira links |
 | `keys.js` | Making and reading the keys of tasks |
-| `sample.js` | The example requests |
+| `sample.js` | The example tasks |
 | `settings.js` | Preferences and their options |
 | `storage.js` | Loading and saving |
 | `useDocument.js` | React hook with the main board and the undo history |
@@ -63,24 +63,24 @@ In `src/components/`, the main ones:
 
 | File | What is in it |
 | --- | --- |
-| `NetworkView.jsx` | The canvas: moving, zooming, dragging and wiring |
+| `BoardView.jsx` | The canvas: moving, zooming, dragging and wiring |
 | `TaskCard.jsx` | Cards, their sub-tasks, and frames |
 | `Parameters.jsx` | The side panel |
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
-| `LinkList.jsx` | What comes in from outside and goes out, on the request and done nodes |
+| `LinkList.jsx` | What comes in from outside and goes out, on the start and done nodes |
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
-| `RequestTree.jsx` | The menu at the top, with all requests and tasks |
+| `BoardTree.jsx` | The menu at the top, with all boards and tasks |
 | `ListLimit.jsx` | How long a list on a card gets before it folds |
 | `PopMenu.jsx` | The menu that the other pop-up menus use |
 | `ErrorScreen.jsx` | What is shown when something breaks |
 
 ## Data format
 
-Everything is one graph: the main board. Its tasks are the requests, and the graph `inside` a request holds the tasks of that request.
+There are only boards and tasks. A graph is the data of a board. The outermost one is the main board, and every task can hold a graph `inside`. The same rules hold at every level.
 
-A file with everything is `{ board: graph }`. A file with one request is the graph of that request, with its name and the rest on the request node.
+A file with everything is `{ board: graph }`. A file with one task is the graph of its board, with its name and the rest on the start node.
 
 ```js
 graph = {
@@ -93,7 +93,7 @@ graph = {
 
 node = {
   id,          // Unique in its graph
-  key,         // Six characters, unique everywhere, never changes. Tasks and requests only
+  key,         // Six characters, unique everywhere, never changes. Tasks only
   kind,        // See below
   name, description, department, owner, jira,
   status,      // 'todo', 'ready', 'progress', 'blocked', 'done' or 'cut'
@@ -106,7 +106,7 @@ node = {
 | Kind | Extra fields | Notes |
 | --- | --- | --- |
 | `work` | | A task |
-| `request`, `done` | | Every graph has exactly one of each. Those of the main board never show |
+| `start`, `done` | | Every graph has exactly one of each. Those of the main board never show |
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
 | `combine` | | Passes dependencies on, and nothing else |
@@ -122,24 +122,24 @@ The status `ready` is shown as *Awaiting*. The id stayed the same so that older 
 
 **Saved status and shown flag.** `status` is what someone set. `flagOf()` is what is shown: a task that is to do shows as awaiting when everything before it is done. A task with sub-tasks gets its status from them, in `statusOf()`.
 
-**Networks inside tasks.** `networkOf(graph, id)` gives the graph inside a task, with a `context` that says where it is: the graph around it, the path to it, and what it has to wait for. Use it instead of `node.inside`, which knows nothing of its surroundings.
+**Boards inside tasks.** `boardOf(graph, id)` gives the graph inside a task, with a `context` that says where it is: the graph around it, the path to it, and what it has to wait for. Use it instead of `node.inside`, which knows nothing of its surroundings.
 
-**The main board.** It is the only graph without a `context`. `isBoard()` and `isRequest()` tell which level a graph is, `requestOf()` gives the request it is part of, and `rootOf()` the board. Merge nodes find tasks anywhere on it.
+**The main board.** It is the only graph without a `context`, and `isMain()` recognises it. `pathOf()` gives the ids of the tasks a graph is inside of, `trailOf()` their names, and `rootOf()` the main board. Merge nodes find tasks anywhere on it.
 
-The tests also use a graph without a context that is not the board. That works like a request on its own.
+The tests also use a graph without a context that is not the main board. That works like the board of a task on its own.
 
-**Links to the outside.** A wire is stored in the innermost graph that holds both of its ends. `linksOf()` finds the wires around a network that lead into it or out of it, to show them on its request and done nodes. Nothing extra is stored for that. `wireFor()` says in which graph a wire pulled from such a pin belongs.
+**Links to the outside.** A wire is stored in the innermost graph that holds both of its ends. `linksOf()` finds the wires around a board that lead into it or out of it, to show them on its start and done nodes. Nothing extra is stored for that. `wireFor()` says in which graph a wire pulled from such a pin belongs.
 
 **Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
 
-**Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other requests.
+**Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other boards.
 
 ## From an edit to the screen
 
 1. A component calls an action in `App.jsx`, such as `setFlag`.
 2. The action calls a function from `graph.js` that returns a new graph. `editInside()` does this for a graph deeper inside.
 3. `useDocument.change()` stores it, adds the old one to the undo history, and runs `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
-4. `buildScene()` works out the cards, frames and wires, and `NetworkView` draws them.
+4. `buildScene()` works out the cards, frames and wires, and `BoardView` draws them.
 5. The document is saved 200 ms later, or right away when the page closes.
 
 Cards measure themselves after they are drawn. Their sizes go back into `buildScene()`, because auto layout needs the heights.
@@ -150,7 +150,7 @@ Everything is in the browser's `localStorage`:
 
 | Name | What is in it |
 | --- | --- |
-| `solmu:v3` | `{ board, path }`: the main board, and which network is open |
+| `solmu:v3` | `{ board, path }`: the main board, and which board is open |
 | `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:examples` | That the example of every node was added |
@@ -160,10 +160,10 @@ A tab saves only when it has a change of its own, and takes over what other tabs
 
 ### Connecting a backend
 
-`load()`, `save()` and `onOtherTab()` in `storage.js` are the only places that touch the saved requests. To share requests between people, replace those. Three things to plan for:
+`load()`, `save()` and `onOtherTab()` in `storage.js` are the only places that touch the saved work. To share boards between people, replace those. Three things to plan for:
 
 - `load()` answers right away now, and a server does not. `useDocument` needs a state for loading.
-- Everything is saved as one document. With several people, save per request or per change, or they overwrite each other's work.
+- Everything is saved as one document. With several people, save per task or per change, or they overwrite each other's work.
 - Sending Slack messages and email needs a secret, so it belongs on the server and never in this code. `noticeText()` and `messageFor()` already make the messages.
 
 ## Changing things
@@ -201,13 +201,15 @@ Everyone's work is in their own browser, so a new version has to read every olde
 - Don't trust anything it gets. A file can come from anywhere.
 - Add a test with the old form.
 
+In older data the `start` node has the kind `request`, and a file or saved text can still call a board that. `readGraph()` and `storage.js` convert it.
+
 ### Changing the examples
 
 People may have changed the examples they got. An example is only replaced when it is untouched, which `fingerprint()` in `storage.js` checks. To replace one, give the new one a new id, and add the old id and its fingerprint to `REPLACED`.
 
 ## Speed
 
-Measured with 8 requests of 360 tasks each, which is far more than most projects have:
+Measured with 8 boards of 360 tasks each, which is far more than most projects have:
 
 | | Time |
 | --- | --- |
@@ -220,7 +222,7 @@ What keeps it fast:
 - `once()` for anything asked about the same graph more than once.
 - `Wires`, cards and frames are drawn again only when they change, not while the canvas moves.
 - Moving the canvas only sets CSS variables, and those are not inherited, so cards keep their styles.
-- `readGraph()` checks a request for loops once, and only goes wire by wire if there is something wrong.
+- `readGraph()` checks a board for loops once, and only goes wire by wire if there is something wrong.
 
 ## Tests
 

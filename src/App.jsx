@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
 import MergeDialog from './components/MergeDialog.jsx';
-import NetworkView from './components/NetworkView.jsx';
+import BoardView from './components/BoardView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import { NoticeDialog } from './components/Notify.jsx';
 import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
 import { ListLimit } from './components/ListLimit.jsx';
-import RequestTree from './components/RequestTree.jsx';
+import BoardTree from './components/BoardTree.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
-import { asRequest, importInto, newRequest } from './lib/board.js';
+import { asFile, importInto, withBoard } from './lib/board.js';
 import * as g from './lib/graph.js';
 import { alignOf, snapAll, toGrid } from './lib/layout.js';
 import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
@@ -31,8 +31,8 @@ const focusSoon = (id) => setTimeout(() => {
 export default function App() {
   const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument();
   const { board } = doc;
-  const graph = graphs.at(-1); // The open graph: the main board, a request, or the sub-tasks of a task
-  const onBoard = !path.length;
+  const graph = graphs.at(-1); // The open graph: the main board, or that of a task
+  const onMain = !path.length;
   const editGraph = (fn, group) => editAt(path, fn, group);
   const [selected, setSelected] = useState(null);
   const [settings, setSettings] = useState(loadSettings);
@@ -45,7 +45,7 @@ export default function App() {
   const step = snap ? Number(settings['grid-size']) : 0; // What cards snap to.
   const land = step ? (v) => toGrid(v, step) : Math.round;
   const inSequence = settings['sub-tasks'] === 'sequence';
-  // Whether networks are shown in place. Normally a card lists its sub-tasks, at every level.
+  // Whether boards are shown in place. Normally a card lists its sub-tasks, at every level.
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
@@ -57,7 +57,7 @@ export default function App() {
   const notices = sending ? waiting.filter((n) => sending === 'all' || sending === g.placeOf(n.graph, n.id)) : [];
   useEffect(() => { if (sending && !notices.length) setSending(null); }, [sending, notices.length]);
   const [message, setMessage] = useState(() => (unreadable ? { text: 'Part of your saved work could not be read. A copy is kept in this browser.' } : null)); // { text, undo }
-  const network = useRef(null);
+  const canvas = useRef(null);
   const file = useRef(null);
 
   const say = useCallback((text, canBeUndone = false) => setMessage({ text, undo: canBeUndone }), []);
@@ -72,7 +72,7 @@ export default function App() {
   useEffect(() => { messageDoc.current = doc; }, [message]);
   useEffect(() => { if (messageDoc.current !== doc) setMessage((m) => (m?.undo ? null : m)); }, [doc]);
 
-  /** Opens a network: the main board, a request, or a task inside it. */
+  /** Opens the board at a path. */
   const show = (at) => { dive(() => at); setSelected(null); };
 
   // `enter` and `addSubTask` go to every card, so they stay the same while you work.
@@ -80,7 +80,7 @@ export default function App() {
   here.current = path;
   const openGraph = useRef(graph);
   openGraph.current = graph;
-  /** Opens the sub-tasks of the task at a key in the open graph. */
+  /** Opens the board of the task at a key in the open graph. */
   const enter = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
     const { kind } = g.nodeOf(place.graph, place.id);
@@ -98,15 +98,15 @@ export default function App() {
     dive((p) => p.slice(0, level));
     setSelected({ type: 'node', key: path[level] });
   };
-  /** Selects a task anywhere, and goes there if it is not on screen. */
-  const openTask = (at, id) => {
+  /** Selects a task anywhere, and goes to its board if it is not on screen. A sub-task can stay a row on its card. */
+  const openTask = (at, id, asRow = true) => {
     const inside = path.every((x, i) => x === at[i]);
     const ids = [...at.slice(path.length), id];
-    // A card lists its sub-tasks, but no other nodes that are inside. For work in a request, that request opens.
-    const isListed = ids.length === 1 || (!onBoard && ids.length === 2 && g.find(graph, ids.join('/'))?.kind === 'work');
+    // A card lists its sub-tasks, but no other nodes that are inside.
+    const isListed = ids.length === 1 || (asRow && ids.length === 2 && g.find(graph, ids.join('/'))?.kind === 'work');
     if (inside && (expanded || isListed)) {
       setSelected({ type: 'node', key: ids.join('/') });
-      network.current.frame([ids.join('/')]);
+      canvas.current.frame([ids.join('/')]);
     } else {
       dive(() => at);
       setSelected({ type: 'node', key: id });
@@ -114,11 +114,14 @@ export default function App() {
   };
 
   const goTo = useRef(null);
-  goTo.current = ({ graph: there, id }) => openTask(g.pathOf(there), id);
+  goTo.current = ({ graph: there, id }) => openTask(g.pathOf(there), id, false);
 
   const goToPlace = useCallback((place) => goTo.current(place), []);
 
-  const requestSettings = { auto: settings.auto === 'on', align: settings.align };
+  const { auto, align, department } = settings;
+  const newTask = useCallback(() => withBoard(g.makeTask(), { auto: auto === 'on', align: align === 'same' ? null : align }), [auto, align]);
+  /** Gives a new task the usual department, unless it already takes over that of the task it is in. */
+  const dressed = useCallback((task, level) => (task.kind !== 'work' || department === 'none' || level.context?.department ? task : { ...task, department }), [department]);
 
   const addNode = (type, at, wire) => {
     if (type === 'merge') {
@@ -130,7 +133,7 @@ export default function App() {
       notify: () => g.makeNotify(settings.trigger),
       chart: () => g.makeChart(settings.chart),
       combine: g.makeCombine,
-      task: () => (onBoard && !(wire && expanded && wire.key.includes('/')) ? newRequest(requestSettings) : g.makeTask()),
+      task: newTask,
     }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
   };
@@ -149,13 +152,11 @@ export default function App() {
     const into = g.pathOf(from.graph).slice(path.length);
     const source = from.id;
     const task = { ...made, x: x0, y: y0 };
-    // A sub-task already has the department of the task it is in.
-    if (task.kind === 'work' && path.length + into.length === 1 && settings.department !== 'none') task.department = settings.department;
     const link = g.linkAt(graph, wire?.pin);
     if (link) {
-      // The wire to what is outside goes in the network around this one.
+      // The wire to what is outside goes in the board around this one.
       editAt(g.pathOf(link.graph), (outer) => {
-        const next = g.editInside(outer, link.self.split('/'), (x) => (expanded ? g.addBelow(x, task) : g.addTask(x, task)));
+        const next = g.editInside(outer, link.self.split('/'), (x) => (expanded ? g.addBelow : g.addTask)(x, dressed(task, x)));
         const near = g.subKey(link.self, task.id);
         return wire.side === 'out' ? g.addWire(next, link.key, near) : g.addWire(next, near, link.key);
       });
@@ -163,9 +164,9 @@ export default function App() {
       return;
     }
     editAt([...path, ...into], (x) => {
-      // The spot on screen says nothing about the cards' own spots while networks are shown in place.
-      const next = expanded ? g.addBelow(x, task) : g.addTask(x, task);
-      if (!wire) return path.length > 1 && inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
+      // The spot on screen says nothing about the cards' own spots while boards are shown in place.
+      const next = (expanded ? g.addBelow : g.addTask)(x, dressed(task, x));
+      if (!wire) return path.length + into.length > 0 && inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
       return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
     setSelected({ type: 'node', key: [...into, task.id].join('/') });
@@ -173,11 +174,14 @@ export default function App() {
 
   /** Adds a task inside the one at the end of a path, and puts the cursor in its name. */
   const addInside = useCallback((at) => {
-    const task = g.makeTask();
-    editAt(at, (x) => (inSequence ? g.afterPrevious(g.addBelow(x, task), task.id) : g.addBelow(x, task)));
+    const task = newTask();
+    editAt(at, (x) => {
+      const next = g.addBelow(x, dressed(task, x));
+      return inSequence ? g.afterPrevious(next, task.id) : next;
+    });
     setPane(true);
     focusSoon(`sub-${task.id}`);
-  }, [editAt, inSequence]);
+  }, [editAt, inSequence, newTask, dressed]);
   const addSubTask = useCallback((key) => {
     setSelected({ type: 'node', key });
     addInside([...here.current, ...key.split('/')]);
@@ -228,12 +232,12 @@ export default function App() {
     return count ? ` ${count} merge ${count === 1 ? 'node misses' : 'nodes miss'} a task now.` : '';
   };
 
-  /** Deletes a task, or a request when `at` is the main board. */
+  /** Deletes what is on the board at a path. */
   const removeTask = (at, id) => {
     const level = g.graphsAlong(board, at).at(-1);
     const task = g.nodeOf(level, id);
-    if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : `“${task.name || (at.length ? 'Untitled task' : 'Untitled request')}”`;
+    if (!task || g.isEnd(task)) { say('The start and done nodes always stay.'); return; }
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
@@ -243,18 +247,10 @@ export default function App() {
       const outer = at.slice(path.length);
       setSelected(outer.length ? { type: 'node', key: outer.join('/') } : null);
     }
-    say(`Deleted ${name}${g.hasSubTasks(task) ? ` and its ${at.length ? 'sub-tasks' : 'tasks'}` : ''}.${lost}`, true);
+    say(`Deleted ${name}${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.${lost}`, true);
   };
 
   const removeWire = (at, id) => { editAt(at, (x) => g.removeWire(x, id)); setSelected(null); };
-
-  const startRequest = () => {
-    const request = newRequest(requestSettings);
-    change((d) => ({ board: g.addBelow(d.board, request), path: [request.id] }));
-    setSelected({ type: 'node', key: request.inside.nodes[0].id });
-    setPane(true);
-    focusSoon('node-name');
-  };
 
   const toggleSnap = () => setSetting('snap', snap ? 'off' : 'on');
   const toggleSpread = () => {
@@ -263,19 +259,19 @@ export default function App() {
   };
   const setAlign = (align) => {
     editGraph((x) => ((x.auto || expanded) && alignOf(x) === align ? x : { ...x, auto: x.auto || !expanded, align }));
-    setTimeout(() => network.current.frame(), 0);
+    setTimeout(() => canvas.current.frame(), 0);
   };
 
   // Turning it off keeps every node where auto layout had put it.
   const toggleAuto = () => {
-    if (expanded) return; // Networks shown in place are always laid out.
-    const placed = network.current.placed();
+    if (expanded) return; // Boards shown in place are always laid out.
+    const placed = canvas.current.placed();
     editGraph((x) => (x.auto ? { ...x, nodes: placed, auto: false } : { ...x, auto: true }));
-    if (!graph.auto) setTimeout(() => network.current.frame(), 0);
+    if (!graph.auto) setTimeout(() => canvas.current.frame(), 0);
   };
 
   const moveNode = (id, x, y) => {
-    const placed = network.current.placed();
+    const placed = canvas.current.placed();
     editGraph((v) => g.updateNode(v.auto ? { ...v, nodes: placed, auto: false } : v, id, { x, y }));
     if (graph.auto) say('Auto layout is off, because you moved a task.', true);
   };
@@ -283,23 +279,23 @@ export default function App() {
   const download = (content, name) => {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
-    link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'request'}.json`;
+    link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
-  const exportRequest = () => { const request = asRequest(board, path[0]); download(request, g.titleOf(request)); };
-  const exportBoard = () => download({ board }, `${APP_NAME} main board`);
+  const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download(file, g.titleOf(file)); };
+  const exportAll = () => download({ board }, `${APP_NAME} main board`);
 
   const importFile = async (e) => {
     const picked = e.target.files[0];
     e.target.value = '';
     if (!picked) return;
     try {
-      const file = JSON.parse(await picked.text());
-      const { board: next, added } = importInto(board, file);
-      change((d) => ({ ...d, board: next, path: added.length === 1 ? added : [] }));
-      setSelected(null);
-      if (added.length !== 1) say(`Added ${added.length} nodes to the main board.`, true);
+      const { graph: next, added } = importInto(graph, JSON.parse(await picked.text()), board);
+      editGraph(() => next);
+      setSelected(added.length === 1 ? { type: 'node', key: added[0] } : null);
+      say(`Added ${added.length === 1 ? `“${g.labelOf(next, added[0])}”` : `${added.length} nodes`} to this board.`, true);
+      setTimeout(() => canvas.current.frame(), 0);
     } catch {
       say(`“${picked.name}” was not exported from ${APP_NAME}.`);
     }
@@ -311,7 +307,7 @@ export default function App() {
   const keys = useRef(null);
   keys.current = (e) => {
     if (e.key === 'Escape') {
-      network.current.cancel();
+      canvas.current.cancel();
       setMore(false);
       if (isTyping(e.target)) e.target.blur();
       return;
@@ -324,19 +320,19 @@ export default function App() {
       return;
     }
     if (e.altKey) return;
-    // As in Houdini, Tab opens the add menu only while the pointer is over the network.
+    // As in Houdini, Tab opens the add menu only while the pointer is over the board.
     // Everywhere else it keeps moving the keyboard focus.
-    if (key === 'tab' && !e.shiftKey && network.current.isHovered()) { e.preventDefault(); network.current.openMenu(); }
+    if (key === 'tab' && !e.shiftKey && canvas.current.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
     if ((key === 'delete' || key === 'backspace') && (chosenKey || selected?.type === 'wire')) {
       e.preventDefault();
-      if (selected.type === 'wire') network.current.removeSelectedWire();
+      if (selected.type === 'wire') canvas.current.removeSelectedWire();
       else {
         const place = g.locate(graph, chosenKey);
         removeTask(g.pathOf(place.graph), place.id);
       }
     }
-    if (key === 'h') network.current.frame();
-    if (key === 'f') network.current.frame(chosenKey ? [chosenKey] : null);
+    if (key === 'h') canvas.current.frame();
+    if (key === 'f') canvas.current.frame(chosenKey ? [chosenKey] : null);
     if (key === 'l') toggleAuto();
     if (key === 'g') toggleSnap();
     if (key === 'i' && chosenKey && !g.isEnd(g.find(graph, chosenKey))) enter(chosenKey);
@@ -353,7 +349,7 @@ export default function App() {
   const tools = [
     ['undo', 'Undo', 'Ctrl+Z', undo, !canUndo],
     ['redo', 'Redo', 'Ctrl+Shift+Z', redo, !canRedo],
-    ['frame', 'Show everything', 'H', () => network.current.frame()],
+    ['frame', 'Show everything', 'H', () => canvas.current.frame()],
     ['panel', 'Parameters', 'P', () => setPane(!pane)],
   ];
 
@@ -361,8 +357,7 @@ export default function App() {
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
         <h1>{APP_NAME}</h1>
-        <RequestTree board={board} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace} onRemove={(row) => removeTask(row.path.slice(0, -1), row.path.at(-1))} />
-        <button className="button" onClick={startRequest}><span>New<span className="wide-only"> request</span></span></button>
+        <BoardTree board={board} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace} onRemove={(row) => removeTask(row.path.slice(0, -1), row.path.at(-1))} />
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
         )}
@@ -372,10 +367,10 @@ export default function App() {
             <>
               <div className="scrim" onPointerDown={() => setMore(false)} />
               <div className="menu" onClick={() => setMore(false)}>
-                {!onBoard && <button onClick={exportRequest}>Export request</button>}
-                {!onBoard && <button onClick={() => removeTask([], path[0])}>Delete request</button>}
-                {!onBoard && <hr />}
-                <button onClick={exportBoard}>Export everything</button>
+                {!onMain && <button onClick={exportTask}>Export this task</button>}
+                {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
+                {!onMain && <hr />}
+                <button onClick={exportAll}>Export everything</button>
                 <button onClick={() => file.current.click()}>Import a file</button>
                 <hr />
                 <button onClick={() => setSettingsOpen(true)}>Settings</button>
@@ -388,7 +383,7 @@ export default function App() {
       </header>
 
       <div className="tools">
-        <button className="button is-main" title="Add node (Tab)" onClick={() => network.current.openMenu()}><Icon name="plus" />Add node</button>
+        <button className="button is-main" title="Add node (Tab)" onClick={() => canvas.current.openMenu()}><Icon name="plus" />Add node</button>
         <LayoutMenu auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
           onSnapAll={() => editGraph((x) => snapAll(x, Number(settings['grid-size'])))} onSettings={() => setSettingsOpen(true)} />
         {tools.map(([icon, label, key, run, disabled]) => (
@@ -399,12 +394,12 @@ export default function App() {
 
       <main>
         <ListLimit value={settings['list-length'] === 'all' ? Infinity : Number(settings['list-length'])}>
-        <NetworkView key={path.join(' ')} ref={network} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} onSelect={setSelected}
+        <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
-        {onBoard && graph.nodes.length === 2 && <p className="empty-board"><span>No requests yet. Press <strong>New request</strong> to start one.</span></p>}
+        {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Nothing here yet. Press <strong>Add node</strong> to add your first task.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">

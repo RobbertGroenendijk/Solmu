@@ -28,14 +28,14 @@ test('awaiting means nothing unfinished in front, on this level or above', () =>
   const top = graph([t('a', 'progress'), t('b', [t('x'), t('y')], [['x', 'y']]), t('c')], [['a', 'b'], ['b', 'c']]);
   assert.equal(flags(top, 'b/x', 'b/y', 'b', 'c'), 'todo todo todo todo');
   assert.deepEqual(g.needs(top, 'b'), ['a']);
-  assert.deepEqual(g.needs(levelOf(top, 'b/x'), 'request'), ['a']);
+  assert.deepEqual(g.needs(levelOf(top, 'b/x'), 'start'), ['a']);
   const after = mark(top, 'a', 'done');
   assert.equal(flags(after, 'b/x', 'b/y', 'b', 'c'), 'ready todo ready todo');
   assert.deepEqual(g.needs(after, 'b/y'), ['x']);
 });
 
-test('work wired to the request inside a task waits for what the task needs', () => {
-  const top = graph([t('a', 'progress'), t('b', [t('x', [t('z')], [['request', 'z']])], [['request', 'x']])], [['request', 'a'], ['a', 'b']]);
+test('work wired to the board inside a task waits for what the task needs', () => {
+  const top = graph([t('a', 'progress'), t('b', [t('x', [t('z')], [['start', 'z']])], [['start', 'x']])], [['start', 'a'], ['a', 'b']]);
   assert.equal(flags(top, 'b/x/z', 'b/x', 'b', 'done'), 'todo todo todo progress');
   assert.equal(flags(mark(top, 'a', 'done'), 'b/x/z', 'b'), 'ready ready');
   assert.equal(flags(mark(top, 'a', 'cut'), 'b/x/z', 'b'), 'blocked blocked');
@@ -79,22 +79,22 @@ test('a wire between sub-tasks of one task ends up inside that task', () => {
   assert.match(g.wireProblem(top, 'a/1', 'a/2'), /already connected/);
 });
 
-test('request is first and done is last', () => {
+test('board is first and done is last', () => {
   const top = graph([t('a')]);
-  assert.ok(g.wireProblem(top, 'a', 'request'));
+  assert.ok(g.wireProblem(top, 'a', 'start'));
   assert.ok(g.wireProblem(top, 'done', 'a'));
 });
 
 test('removing a task removes its wires, also those one level up', () => {
   const top = graph([t('a', [t('1'), t('2')]), t('b')], [['a/1', 'b'], ['a', 'b'], ['b', 'done']]);
   assert.equal(g.removeTask(top, 'a').wires.length, 1);
-  assert.equal(g.removeTask(top, 'request'), top);
+  assert.equal(g.removeTask(top, 'start'), top);
   const less = g.editInside(top, ['a'], (x) => g.removeTask(x, '1'));
   assert.deepEqual(less.wires.map((w) => w.from), ['a', 'b']);
 });
 
-test('a task and the request inside it are the same thing', () => {
-  const top = g.editInside(graph([t('a', [t('x')])]), ['a'], (x) => g.updateNode(x, 'request', { name: 'New', department: 'code', owner: { name: 'Anna', slack: null } }));
+test('a task and the board inside it are the same thing', () => {
+  const top = g.editInside(graph([t('a', [t('x')])]), ['a'], (x) => g.updateNode(x, 'start', { name: 'New', department: 'code', owner: { name: 'Anna', slack: null } }));
   assert.equal(g.labelOf(top, 'a'), 'New');
   assert.equal(g.titleOf(levelOf(top, 'a/x')), 'New');
   assert.equal(g.ownerOf(top, 'a/x').name, 'Anna');
@@ -123,7 +123,7 @@ test('sub-tasks can change places in the list', () => {
 });
 
 test('sequential tasks go side by side, parallel tasks are stacked', () => {
-  const wires = [['request', 'a'], ['a', 'b'], ['a', 'c'], ['b', 'e'], ['c', 'e'], ['e', 'done']];
+  const wires = [['start', 'a'], ['a', 'b'], ['a', 'c'], ['b', 'e'], ['c', 'e'], ['e', 'done']];
   const placed = layout.arrange(graph(['a', 'b', 'c', 'e', 'loose'].map((id) => t(id)), wires), { b: { h: 300 }, c: { h: 80 } });
   const at = (id) => placed.nodes.find((n) => n.id === id);
   for (const [from, to] of wires) assert.ok(at(from).x < at(to).x, `${from} before ${to}`);
@@ -142,7 +142,7 @@ test('the examples are sound', () => {
   assert.equal(flags(sampleGraphs()[0], 'concept/sheet', 'portrait', 'anim'), 'progress todo ready');
 });
 
-test('requests from when nodes held tasks are converted', () => {
+test('boards from when nodes held tasks are converted', () => {
   const task = (id, status, more) => ({ id, name: id, status, description: `about ${id}`, jira: null, owner: null, ...more });
   const old = {
     id: 'old', auto: false,
@@ -168,14 +168,14 @@ test('requests from when nodes held tasks are converted', () => {
   assert.equal(fingerprint(read.readGraph(JSON.parse(JSON.stringify(top)))), fingerprint(top));
 });
 
-test('files that are not requests are refused', () => {
+test('files that are not boards are refused', () => {
   assert.throws(() => read.readGraph({}));
   assert.throws(() => read.readGraph({ ...raw([]), nodes: [] }));
 });
 
 test('columns line up at the top, center or bottom, also inside', () => {
   const top = graph([t('a', [t('x')]), t('b'), t('c')], [['a', 'b'], ['a', 'c']]);
-  const sizes = { request: { h: 50 }, a: { h: 130 }, b: { h: 90 }, c: { h: 210 }, done: { h: 70 } };
+  const sizes = { start: { h: 50 }, a: { h: 130 }, b: { h: 90 }, c: { h: 210 }, done: { h: 70 } };
   const edges = (align, snap) => {
     const placed = layout.arrange({ ...top, align }, sizes, snap ? layout.GRID : 0).nodes;
     const columns = Map.groupBy(placed, (n) => n.x);
@@ -200,7 +200,7 @@ test('snapping keeps cards on the grid and apart', () => {
   assert.deepEqual(layout.snapAll({ nodes: [{ x: 31, y: -9 }] }).nodes[0], { x: 40, y: 0 });
 });
 
-test('a sub-task added to a network that is laid out by hand gets a free spot', () => {
+test('a sub-task added to a board that is laid out by hand gets a free spot', () => {
   const g1 = graph([t('a')]);
   const manual = { ...g1, auto: false, nodes: g1.nodes.map((n, i) => ({ ...n, x: i * 300, y: i * 50 })) };
   const added = g.addBelow(manual, g.makeTask('New')).nodes.at(-1);

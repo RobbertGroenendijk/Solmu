@@ -20,14 +20,14 @@ export const departmentOf = (id) =>
   DEPARTMENTS.find((d) => d.id === id) || { id, name: 'Other', color: '#a8a8a8' };
 
 // To do turns into awaiting by itself, once everything a task depends on is done.
-// The id of awaiting is 'ready', so that saved requests and exported files keep working.
+// The id of awaiting is 'ready', so that saved boards and exported files keep working.
 export const FLAGS = [
   { id: 'todo', name: 'To do' },
   { id: 'ready', name: 'Awaiting' },
   { id: 'progress', name: 'In progress' },
   { id: 'blocked', name: 'Blocked' },
   { id: 'done', name: 'Done' },
-  { id: 'cut', name: 'Cut' }, // No longer part of the request. Everything downstream becomes blocked.
+  { id: 'cut', name: 'Cut' }, // No longer part of the work. Everything downstream becomes blocked.
 ];
 
 export const flagName = (id) => FLAGS.find((s) => s.id === id).name;

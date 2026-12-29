@@ -1,19 +1,16 @@
 import { flagName } from '../config.js';
-import { flagOf, mergedOf, requestOf, titleOf } from '../lib/graph.js';
+import { flagOf, mergedOf } from '../lib/graph.js';
 import { FlagMark, Icon } from './Icons.jsx';
 import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
-
-const requestName = (s) => (s.whole ? s.name : titleOf(requestOf(s.graph)));
 
 /** Where the tasks of a merge node are, in a few words. */
 export function originOf(graph, id) {
   const merged = mergedOf(graph, id);
   const there = merged.filter((s) => !s.missing);
   if (!there.length) return 'Not in this browser';
-  if (merged.length === 1) return there[0].whole ? 'Whole request' : `From ${there[0].trail.at(-1)}`;
-  const requests = new Set(there.map(requestName));
-  return requests.size > 1 ? `From ${requests.size} requests` : `From ${[...requests][0]}`;
+  const boards = new Set(there.map((s) => s.trail.join(' / ')));
+  return boards.size > 1 ? `From ${boards.size} boards` : `From ${there[0].trail.at(-1)}`;
 }
 
 /**
@@ -28,12 +25,11 @@ export function MergedList({ graph, id, cardKey, onGo, onRemove }) {
     <ul className="merged">
       {shown.map((s) => {
         const flag = s.missing ? 'todo' : flagOf(s.graph, s.id);
-        const place = s.whole ? 'Whole request' : s.trail.join(' / ');
         return (
           <li key={s.key}>
             <button className="merged-source" disabled={s.missing} title={s.missing ? undefined : `${s.name}: ${flagName(flag).toLowerCase()}. Go there.`} onClick={() => onGo(s)}>
               <i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>
-              <span>{s.name}<small>{s.missing ? `Key ${s.key}` : place}</small></span>
+              <span>{s.name}<small>{s.missing ? `Key ${s.key}` : s.trail.join(' / ')}</small></span>
             </button>
             {cardKey && <Port id={`${cardKey}/${s.key}`} side="out" label={s.name} />}
             {onRemove && merged.length > 1 && <button className="icon-button" aria-label={`Take out ${s.name}`} onClick={() => onRemove(s.key)}><Icon name="close" /></button>}

@@ -1,5 +1,5 @@
 import { departmentOf, flagName } from '../config.js';
-import { departmentIdOf, flagOf, isBoard, isRequest, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, passesOn, placeOf, requestOf, seenFrom, splitKey, titleOf } from './graph.js';
+import { departmentIdOf, flagOf, isMain, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, passesOn, pathOf, placeOf, seenFrom, splitKey, titleOf, trailOf } from './graph.js';
 
 /** The wires behind a node that passes them on, as if they started where a wire into it does: [[graph, wire]]. */
 const passedOn = (graph, { from, to }) => seenFrom(graph, to).flatMap(([g, key]) => {
@@ -14,7 +14,7 @@ const nextTo = (graph, id) => graph.wires.filter((w) => splitKey(w.from).card ==
 /**
  * The tasks that depend directly on a task or on one of its sub-tasks, with the wires that lead there.
  * The last work inside a task also counts for whatever comes after that task.
- * Merge nodes carry this into other networks. Each result has the graph it is in, since that can be another one.
+ * Merge nodes carry this into other boards. Each result has the graph it is in, since that can be another one.
  * Without `withInside`, only what depends on the task as a whole counts.
  */
 export function downstreamOf(graph, id, withInside = true) {
@@ -39,8 +39,8 @@ export function downstreamOf(graph, id, withInside = true) {
   const { context } = graph;
   const next = nextTo(graph, id);
   const isLast = nodeOf(graph, id).kind === 'work' && (!next.length || next.some((n) => n.kind === 'done'));
-  // The last work in a request also counts for whatever waits for all of it, but not for what waits for other work in it.
-  const beyond = isLast && context ? downstreamOf(context.outer, context.id, !isBoard(context.outer)) : [];
+  // The last work on a board also counts for whatever waits for all of it, but not for what waits for other work on it.
+  const beyond = isLast && context ? downstreamOf(context.outer, context.id, false) : [];
   return [...found.values(), ...beyond.filter((d) => !found.has(placeOf(d.graph, d.node.id)))];
 }
 
@@ -71,25 +71,25 @@ function lineFor(graph, wire) {
     const waits = needs(graph, to);
     if (waits.length) effect = `${name} still needs ${list(waits)}.`;
   }
-  // A request has no progress to report.
-  if (nodeOf(graph, splitKey(from).card).kind === 'request') return `- ${effect}`;
+  // The start of a board has no progress to report.
+  if (nodeOf(graph, splitKey(from).card).kind === 'start') return `- ${effect}`;
   return `- ${via ? via.name : labelOf(graph, from)} is ${flagName(flagFrom(graph, wire)).toLowerCase()}. ${effect}`;
 }
 
 /** The text for everyone directly downstream of a task, as things stand now. */
 export function messageFor(graph, id) {
   const node = nodeOf(graph, id);
-  const request = titleOf(requestOf(graph));
-  const heading = node.kind === 'request' && isRequest(graph) ? `New request: ${request}` : isBoard(graph) ? `Update from ${withDepartment(graph, node)}` : `${request}: update from ${withDepartment(graph, node)}`;
+  const from = withDepartment(graph, node);
+  const heading = node.kind === 'start' ? `New: ${titleOf(graph)}` : !isMain(graph) ? `${trailOf(graph)[0]}: update from ${from}` : `Update from ${from}`;
   const parts = downstreamOf(graph, id).map((d) => {
-    const there = requestOf(d.graph);
-    const isHere = isBoard(there) || placeOf(there, '') === placeOf(requestOf(graph), '');
+    const [there] = pathOf(d.graph); // The task on the main board that it is inside of.
+    const isHere = !there || there === pathOf(graph)[0];
     // Work that is finished on both ends is old news, unless there is nothing else to say.
     const open = d.wires.filter((w) => flagFrom(d.graph, w) !== 'done' || flagOf(d.graph, w.to) !== 'done');
     const wires = open.length ? open : d.wires;
     const owners = ownersOf({ graph: d.graph, wires }).filter((o) => o.name);
     return [
-      `${withDepartment(d.graph, d.node)}${isHere ? '' : `, in ${titleOf(there)}`}`,
+      `${withDepartment(d.graph, d.node)}${isHere ? '' : `, in ${trailOf(d.graph)[0]}`}`,
       ...(owners.length ? [`For ${list(owners.map((o) => o.name))}`] : []),
       ...wires.map((w) => lineFor(d.graph, w)),
     ].join('\n');
