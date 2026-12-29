@@ -6,15 +6,15 @@ import { readGraph, withOwnKeys } from './read.js';
 
 /** The task that a board on its own is the board of. */
 export function asTask(graph) {
-  const { key, name, description, owner, department, jira, status } = graph.nodes.find((n) => n.kind === 'start');
-  return { ...makeTask(), id: graph.id, key, name, description, owner, department, jira, status, inside: graph };
+  const { key, name, description, owner, department, jira, status, estimate } = graph.nodes.find((n) => n.kind === 'start');
+  return { ...makeTask(), id: graph.id, key, name, description, owner, department, jira, status, estimate: estimate ?? null, inside: graph };
 }
 
 /** The other way around: a task on a board, to put in a file. */
 export function asFile(graph, id) {
   const { context, ...inside } = boardOf(graph, id);
-  const { jira, status } = nodeOf(graph, id);
-  return { ...inside, id, nodes: inside.nodes.map((n) => (n.kind === 'start' ? { ...n, jira, status } : n)) };
+  const { jira, status, estimate } = nodeOf(graph, id);
+  return { ...inside, id, nodes: inside.nodes.map((n) => (n.kind === 'start' ? { ...n, jira, status, estimate } : n)) };
 }
 
 /** A task whose own board starts out as the settings say. */

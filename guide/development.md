@@ -54,6 +54,7 @@ In `src/lib/`, without React unless noted:
 | `notify.js` | Who is directly downstream, and the message for them |
 | `people.js` | Owners, recipients and Slack links |
 | `jira.js` | Reading Jira links |
+| `time.js` | Time estimates: reading, writing and adding up |
 | `keys.js` | Making and reading the keys of tasks |
 | `search.js` | Finding tasks on every board, and the patterns and filters for it |
 | `sample.js` | The example tasks |
@@ -99,6 +100,7 @@ node = {
   key,         // Six characters, unique everywhere, never changes. Tasks only
   kind,        // See below
   name, description, department, owner, jira,
+  estimate,    // Hours, or null
   status,      // 'todo', 'ready', 'progress', 'blocked', 'done' or 'cut'
   x, y,
   inside,      // A graph with sub-tasks, or null

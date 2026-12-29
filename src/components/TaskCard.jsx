@@ -3,6 +3,7 @@ import { departmentOf, flagName } from '../config.js';
 import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
+import { formatTime, hoursIn, timeOf } from '../lib/time.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import CombinedList from './Combined.jsx';
@@ -53,6 +54,7 @@ function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) 
   const inside = hasSubTasks(task);
   const isMarked = marked && departmentIdsOf(graph, task.id).includes(marked);
   const name = task.name || 'Untitled task';
+  const hours = hoursIn(timeOf(graph, task.id).parts);
   // The card has the label for sub-tasks that are of the same department.
   const own = departmentIdsOf(graph, task.id).filter((d) => d !== graph.context.department);
   return (
@@ -76,6 +78,7 @@ function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) 
           <p>{task.description || 'No description yet.'}</p>
           {own.length > 0 && <div className="labels">{own.map((d) => <DepartmentLabel key={d} id={d} />)}</div>}
           {owner && <p>Owner: {owner.slack ? <a href={owner.slack} target="_blank" rel="noreferrer" draggable={false}>{displayName(owner)}</a> : owner.name}</p>}
+          {hours > 0 && <p className="estimate">Estimate: {formatTime(hours)}</p>}
           <Reasons graph={graph} id={task.id} />
           <Chart graph={graph} node={task} />
           <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open board' : 'Break up into sub-tasks'}</button>
@@ -179,6 +182,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
   }, []);
 
   const isTask = node.kind === 'work';
+  const hours = isTask ? hoursIn(timeOf(graph, node.id).parts) : 0;
   const isAside = ['chart', 'notify'].includes(node.kind); // Nobody waits to work on these.
   const subs = subTasks(node);
   const chosen = selected && selected !== id ? selected.slice(id.length + 1).split('/')[0] : null;
@@ -215,7 +219,12 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
         </ul>
       )}
       {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}
-      {isTask && <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>}
+      {isTask && (
+        <div className="card-foot">
+          <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>
+          {hours > 0 && <span className="estimate" title={subs.length ? 'Estimated time, with its sub-tasks' : 'Estimated time'}>{formatTime(hours)}</span>}
+        </div>
+      )}
     </article>
   );
 }

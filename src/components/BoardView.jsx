@@ -380,7 +380,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   const middle = chosen && between(chosen);
 
   return (
-    <div ref={box} className={`board${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
+    <div ref={box} className={`board${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.time === 'off' ? ' no-time' : ''}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
       style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * view.z}px`, '--step': `${step * view.z}px` }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}

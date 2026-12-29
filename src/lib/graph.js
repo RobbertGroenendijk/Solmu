@@ -7,7 +7,7 @@ import { GRID, toGrid } from './layout.js';
 // Everything is a task, and a task can hold sub-tasks. A graph is one level of that:
 //
 // graph = { id, auto, align, nodes: [node], wires: [{ id, from, to }] }
-// node  = { id, key, kind, name, description, department, owner, status, jira, x, y, inside }
+// node  = { id, key, kind, name, description, department, owner, status, jira, estimate, x, y, inside }
 // kind  = 'work' for a task, or 'start' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
@@ -597,7 +597,7 @@ export const updateNode = (graph, id, patch) => ({
 });
 
 export const makeTask = (name = '', department = null, x = 0, y = 0) => ({
-  id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, x, y, inside: null,
+  id: newId(), key: newKey(), kind: 'work', name, description: '', department, owner: null, status: 'todo', jira: null, estimate: null, x, y, inside: null,
 });
 
 /** Changes what a merge node brings in. Wires from a source that is taken out go with it. */

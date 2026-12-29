@@ -64,6 +64,12 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 **Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
 
+**Time estimates**: type how long a task takes in Parameters, such as `3d`, `4h` or `1w 2d`. A number alone is in days. A day is 8 hours and a week is 5 days. The card shows the estimate at the bottom right.
+
+- A task with sub-tasks adds up what those take. Its own estimate only counts as long as none of them has one, so you can start with a rough guess and break it up later.
+- The second bar at the bottom shows the total for the open board and what is left, split by department. Cut tasks don't count.
+- You can turn this off in Settings. Your estimates are kept.
+
 **Keys**: every task has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
 
 ## Statuses
@@ -189,6 +195,7 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Tasks with sub-tasks | A list on the card, or all boards in one view |
 | Longest list on a card | How many rows show before the rest folds away |
 | Descriptions | In full, two lines, or hidden on cards |
+| Time estimates | The field on tasks, the time on cards, and the bar per department |
 | Show what a task needs | The unfinished work a task is waiting for |
 | Auto layout on new boards, Cards on new boards | How the board of a new task starts out. Cards line up as on the board around it, unless you choose otherwise |
 | New tasks | In parallel, or one after another, on every board |
@@ -210,7 +217,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `dept:audio` | A department, or `dept:none` |
 | `status:blocked` | A status. `status:todo` is To do |
 | `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
-| `has:subtasks` | Also `has:owner`, `has:jira`, `has:department` and `has:description` |
+| `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:department` and `has:description` |
 | `name:`, `key:`, `desc:` | Text in only the name, key or description |
 
 - A space means both: `depth:2 dept:code`.

@@ -10,6 +10,7 @@ import Parameters from './components/Parameters.jsx';
 import { ListLimit } from './components/ListLimit.jsx';
 import BoardTree from './components/BoardTree.jsx';
 import Search from './components/Search.jsx';
+import TimeBar from './components/TimeBar.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -421,10 +422,13 @@ export default function App() {
         )}
       </main>
 
-      <ProgressBar key={`progress-${path.join(' ')}`} graph={graph} />
+      <div className="bars">
+        <ProgressBar key={`progress-${path.join(' ')}`} graph={graph} />
+        {settings.time === 'on' && <TimeBar key={`time-${path.join(' ')}`} graph={graph} />}
+      </div>
 
       {pane && (
-        <Parameters graph={graph} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
+        <Parameters graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />

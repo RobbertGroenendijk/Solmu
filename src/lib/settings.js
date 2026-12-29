@@ -77,6 +77,7 @@ export const GROUPS = [
       },
       { id: 'list-length', name: 'Longest list on a card', usual: '8', options: [{ id: '5', name: '5' }, { id: '8', name: '8' }, { id: '15', name: '15' }, { id: 'all', name: 'No limit' }], hint: 'The rest folds away.' },
       { id: 'descriptions', name: 'Descriptions', options: [{ id: 'full', name: 'In full' }, { id: 'short', name: 'Two lines' }, { id: 'hidden', name: 'Hidden' }] },
+      { id: 'time', name: 'Time estimates', options: ON_OFF, hint: 'A field on every task, and a bar at the bottom with the time per department.' },
       { id: 'needs', name: 'Show what a task needs', options: ON_OFF, hint: 'The unfinished work a task is waiting for.' },
     ],
   },

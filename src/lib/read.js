@@ -1,6 +1,7 @@
 // Reads boards from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
 import { CHARTS, FLAGS, SCOPES, TRIGGERS } from '../config.js';
 import { addWire, hasLoop, linkEnds, newId, sharedTask, splitKey } from './graph.js';
+import { readHours } from './time.js';
 import { readIssue } from './jira.js';
 import { keyFor, newKey, readKey } from './keys.js';
 import { readOwner, readRecipient } from './people.js';
@@ -57,6 +58,7 @@ export function readGraph(input, place = null) {
     // Anything else, such as 'awaiting' from an earlier version, has not started.
     status: ['ready', 'progress', 'blocked', 'done', 'cut'].includes(n.status) ? n.status : 'todo',
     jira: readIssue(n.jira),
+    estimate: readHours(n.estimate),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
     inside: n.inside && !KINDS.includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,

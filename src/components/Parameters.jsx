@@ -1,6 +1,7 @@
 import { DEPARTMENTS, departmentOf, flagName } from '../config.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
+import EstimateField from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import JiraField from './JiraField.jsx';
@@ -216,7 +217,7 @@ function Overview({ graph, path, onOpen }) {
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onGo, onMessage }) {
+function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onGo, onMessage }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -251,6 +252,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
       )}
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
+      {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
       {kind === 'work' && (
         <div className="field"><span>Jira issue</span>
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />

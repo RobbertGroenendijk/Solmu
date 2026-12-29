@@ -23,7 +23,7 @@ const PARTS = [
     ['status:blocked', `Status: ${FLAGS.map((f) => f.name).join(', ')}`],
     ['owner:anna', 'Owner. Use owner:none for tasks without one'],
     ['jira:none', 'Jira issue, such as jira:GAME-12, or none'],
-    ['has:subtasks', 'Also has:owner, has:jira, has:department and has:description'],
+    ['has:subtasks', 'Also has:owner, has:jira, has:estimate, has:department and has:description'],
     ['name:jump', 'Only in the name. Also key: and desc:'],
   ]],
   ['Putting it together', [

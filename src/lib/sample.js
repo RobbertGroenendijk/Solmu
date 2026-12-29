@@ -1,6 +1,7 @@
 import { arrange } from './layout.js';
 import { readGraph } from './read.js';
 import { keyFor } from './keys.js';
+import { DAY } from './time.js';
 
 const task = (id, department, name, description, status, inside) => ({ id, department, name, description, status, inside });
 const ends = (doneText) => [{ id: 'start', kind: 'start' }, { id: 'done', kind: 'done', name: 'Done', description: doneText }];
@@ -10,9 +11,26 @@ const pairs = (wires) => wires.map(([from, to, seen]) => ({ from, to, seen }));
 const holds = (tasks, wires = [], doneText = '') => ({ id: 'inside', auto: true, nodes: [...ends(doneText), ...tasks], wires: pairs(wires) });
 const sub = (id, name, status, description, inside, department) => task(id, department, name, description, status, inside);
 
+// How many days each task takes, by the path to it.
+const DAYS = {
+  'example-1-character': {
+    design: 2, 'concept/shape': 2, 'concept/sheet/views/front': 1, 'concept/sheet/views/side': 1, 'concept/sheet/colours/base': 1, 'concept/sheet/colours/materials': 0.5,
+    'concept/sheet/face': 1, 'concept/sheet/review': 0.25, 'controls/move': 2, 'controls/jump': 1, 'model/block': 1, 'model/final': 5, 'model/textures': 3,
+    portrait: 0.5, 'sounds/voice': 1, 'sounds/steps': 0.5, 'anim/walk': 3, 'anim/jump': 1, build: 2,
+  },
+  'example-2-attack': {
+    'design/rules': 0.5, 'design/timing': 0.5, 'anim/pose': 1, 'anim/final': 3, 'code/input': 2, 'code/damage': 1,
+    'vfx/trail': 2, 'vfx/impact': 1, 'audio/swing': 0.5, 'audio/impact': 0.5, qa: 1,
+  },
+  'example-3-nodes': { layout: 1, 'build/blockout': 2, 'build/props': 4, 'build/light': 1, 'build/sound': 1, place: 0.5, test: 1 },
+};
+const withTime = (nodes, days, path = '') => nodes.map((n) => ({
+  ...n, estimate: days[path + n.id] * DAY || null, inside: n.inside ? { ...n.inside, nodes: withTime(n.inside.nodes, days, `${path}${n.id}/`) } : null,
+}));
+
 function example(id, name, description, doneText, tasks, wires) {
   const [first, last] = ends(doneText);
-  const graph = readGraph({ id, auto: true, nodes: [{ ...first, name, description }, ...tasks, last], wires: pairs(wires) });
+  const graph = readGraph({ id, auto: true, nodes: [{ ...first, name, description }, ...withTime(tasks, DAYS[id]), last], wires: pairs(wires) });
   // Rough heights, so the first layout already fits.
   const height = (n) => 78 + (n.inside ? 27 + (n.inside.nodes.length - 2) * 35 : 0);
   return arrange(graph, Object.fromEntries(graph.nodes.map((n) => [n.id, { h: height(n) }])));

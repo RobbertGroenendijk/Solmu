@@ -12,6 +12,7 @@
 import { departmentOf, flagName } from '../config.js';
 import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, trailOf } from './graph.js';
 import { issueKey, readIssue } from './jira.js';
+import { timeOf } from './time.js';
 
 /** Without capitals and accents, so "cafe" finds "Café". */
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -49,7 +50,7 @@ const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits
 
 const HAS = {
   subtasks: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
-  description: (e) => Boolean(e.node.description), department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
+  description: (e) => Boolean(e.node.description), estimate: (e) => timeOf(e.graph, e.id).parts.length > 0, department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
 };
 const hasOf = (value) => Object.keys(HAS).find((k) => k.startsWith(value.replace(/[ -]/g, ''))) || null;
 
