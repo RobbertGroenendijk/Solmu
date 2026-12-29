@@ -106,7 +106,7 @@ node = {
 | Kind | Extra fields | Notes |
 | --- | --- | --- |
 | `work` | | A task |
-| `start`, `done` | | Every graph has exactly one of each. Those of the main board never show |
+| `start`, `done` | | Every graph has exactly one of each. |
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
 | `combine` | | Passes dependencies on, and nothing else |

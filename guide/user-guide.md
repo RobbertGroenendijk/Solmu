@@ -19,7 +19,7 @@
 
 There are two things in Solmu: boards and tasks. A board has tasks on it, and every task has a board of its own, to break the work up further. That goes as deep as you like, and every board works the same way.
 
-You start on the **main board**. It has no start and done nodes, because nothing comes before or after it.
+You start on the **main board**. Like every other board it runs from a start node to a done node, with the tasks in between.
 
 ## Your first task
 
@@ -42,7 +42,7 @@ The main board is where you start. Each card on it is a task, and lists the task
 - **Double-click a card** to open its board. Press `U`, or **Main board** at the top left, to go back.
 - **Wire cards together** when one has to wait for another. You can also wire a single task on one card to a task on another.
 - **Any kind of node works here**, such as a visualiser that shows how several tasks are going.
-- Tasks without wires fill rows. Those that are wired together are laid out from left to right above them.
+- **Tasks run in parallel** between the start and done nodes, until you wire them in sequence. A faint line shows how a task without a wire fits in. The done node shows how everything together stands.
 - Press `E` to see all boards on one sheet.
 
 ## Tasks and sub-tasks
@@ -186,7 +186,7 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Descriptions | In full, two lines, or hidden on cards |
 | Show what a task needs | The unfinished work a task is waiting for |
 | Auto layout on new boards, Cards on new boards | How the board of a new task starts out. Cards line up as on the board around it, unless you choose otherwise |
-| New sub-tasks | In parallel, or one after another |
+| New tasks | In parallel, or one after another, on every board |
 | Department of new tasks | What a new task starts with |
 | New visualisers show, New notify nodes listen for | What those nodes start with |
 

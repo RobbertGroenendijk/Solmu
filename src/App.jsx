@@ -166,7 +166,7 @@ export default function App() {
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while boards are shown in place.
       const next = (expanded ? g.addBelow : g.addTask)(x, dressed(task, x));
-      if (!wire) return path.length + into.length > 0 && inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
+      if (!wire) return inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
       return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
     setSelected({ type: 'node', key: [...into, task.id].join('/') });
@@ -399,7 +399,7 @@ export default function App() {
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
-        {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Nothing here yet. Press <strong>Add node</strong> to add your first task.</span></p>}
+        {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         {message && (
           <div className="message" role="status">

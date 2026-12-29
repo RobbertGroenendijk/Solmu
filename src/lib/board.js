@@ -1,6 +1,7 @@
 // The main board: the one graph that holds everything. A board has tasks on it, and every task has a board of its own.
 // So a board on its own, as in a file, is the board of one task, with the name and the rest of that task on its start.
 import { MAIN, addBelow, addTask, addWire, emptyGraph, isEnd, makeTask, boardOf, newId, nodeOf, splitKey } from './graph.js';
+import { GRID, toGrid } from './layout.js';
 import { readGraph, withOwnKeys } from './read.js';
 
 /** The task that a board on its own is the board of. */
@@ -27,16 +28,34 @@ export const mainWith = (graphs) => graphs.reduce((board, graph) => {
   return addTask(board, asTask(isTaken ? { ...graph, id: newId() } : graph));
 }, emptyMain());
 
+/**
+ * The start and done nodes of the main board did not show at first, so in older saves they are still where they were
+ * made, behind the tasks. This puts them on either side.
+ */
+function withEndsAside(board) {
+  const [start, done] = ['start', 'done'].map((kind) => board.nodes.find((n) => n.kind === kind));
+  const others = board.nodes.filter((n) => !isEnd(n));
+  if (board.auto || !others.length || start.x || start.y || done.y || Math.abs(done.x - 800) > GRID) return board;
+  const xs = others.map((n) => n.x);
+  const ys = others.map((n) => n.y);
+  const y = toGrid((Math.min(...ys) + Math.max(...ys)) / 2);
+  const spots = { start: { x: toGrid(Math.min(...xs) - 360), y }, done: { x: toGrid(Math.max(...xs) + 360), y } };
+  return { ...board, nodes: board.nodes.map((n) => ({ ...n, ...spots[n.kind] })) };
+}
+
 /** Reads a saved main board: { board, unreadable }. Tasks that can't be read are left out and counted. */
 export function readMain(raw) {
-  const read = (nodes) => readGraph({ ...raw, id: MAIN, nodes });
+  const read = (nodes) => withEndsAside(readGraph({ ...raw, id: MAIN, nodes }));
   try { return { board: read(raw.nodes), unreadable: 0 }; } catch { /* Find out which ones. */ }
-  const ends = emptyMain().nodes;
-  const others = (Array.isArray(raw?.nodes) ? raw.nodes : []).filter((n) => !n || !isEnd(n));
+  const all = Array.isArray(raw?.nodes) ? raw.nodes : [];
+  const kindOf = (n) => (n?.kind === 'request' ? 'start' : n?.kind); // What it was called before.
+  // The ends keep their ids, because wires lead to them.
+  const ends = emptyMain().nodes.map((end) => ({ ...end, id: all.find((n) => kindOf(n) === end.kind)?.id || end.id }));
+  const others = all.filter((n) => !['start', 'done'].includes(kindOf(n)));
   const good = others.filter((n) => {
     try { return Boolean(n && readGraph({ ...emptyMain(), nodes: [...ends, n] })); } catch { return false; }
   });
-  return { board: readGraph({ ...raw, id: MAIN, nodes: [...ends, ...good], wires: Array.isArray(raw?.wires) ? raw.wires : [] }), unreadable: others.length - good.length };
+  return { board: withEndsAside(readGraph({ ...raw, id: MAIN, nodes: [...ends, ...good], wires: Array.isArray(raw?.wires) ? raw.wires : [] })), unreadable: others.length - good.length };
 }
 
 /**
@@ -46,8 +65,10 @@ export function readMain(raw) {
 export function importInto(graph, file, main = graph) {
   const other = withOwnKeys(file?.board ? readMain(file.board).board : mainWith([readGraph(file)]), [main]);
   const ids = new Map(other.nodes.filter((n) => !isEnd(n)).map((n) => [n.id, graph.nodes.some((o) => o.id === n.id) ? newId() : n.id]));
+  // What was wired to the start or the end over there, goes to the start or the end here.
+  other.nodes.filter(isEnd).forEach((n) => ids.set(n.id, graph.nodes.find((o) => o.kind === n.kind).id));
   const renamed = (end) => { const { card, sub } = splitKey(end); return sub ? `${ids.get(card)}/${sub}` : ids.get(card); };
-  let next = other.nodes.filter((n) => ids.has(n.id)).reduce((b, n) => addBelow(b, { ...n, id: ids.get(n.id) }), graph);
+  let next = other.nodes.filter((n) => !isEnd(n)).reduce((b, n) => addBelow(b, { ...n, id: ids.get(n.id) }), graph);
   next = other.wires.reduce((b, w) => addWire(b, renamed(w.from), renamed(w.to), { seen: w.seen }), next);
-  return { graph: next, added: [...ids.values()] };
+  return { graph: next, added: other.nodes.filter((n) => !isEnd(n)).map((n) => ids.get(n.id)) };
 }

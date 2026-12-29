@@ -64,7 +64,7 @@ export const GROUPS = [
       { id: 'align', name: 'Cards on new boards', asList: true, options: [{ id: 'same', name: 'As on the board around it' }, { id: 'center', name: 'Align center' }, { id: 'top', name: 'Align top' }, { id: 'bottom', name: 'Align bottom' }] },
       {
         id: 'sub-tasks',
-        name: 'New sub-tasks',
+        name: 'New tasks',
         options: [
           { id: 'parallel', name: 'In parallel', hint: 'They can all start at the same time. You add wires where one has to wait.' },
           { id: 'sequence', name: 'One after another', hint: 'Each new one gets a wire from the one before it.' },

@@ -56,7 +56,7 @@ export const subTasks = (node) => node.inside?.nodes.filter((n) => n.kind === 'w
 export const hasSubTasks = (node) => subTasks(node).length > 0;
 /** The start and done nodes, which every graph has and which always stay. */
 export const isEnd = (node) => node.kind === 'start' || node.kind === 'done';
-/** The main board has ends like any other graph, but those never show. */
+/** The main board is the only one that is not inside a task. */
 export const MAIN = 'board';
 export const isMain = (graph) => !graph.context && graph.id === MAIN;
 /** Whether what comes after a node waits for what is wired into it, as if the node was not there. */

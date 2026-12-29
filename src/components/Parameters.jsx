@@ -225,6 +225,7 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
   const next = downstreamOf(graph, id).length > 0;
   const inherited = graph.context?.department;
   const known = DEPARTMENTS.some((d) => d.id === task.department);
+  const isTask = kind === 'work' || (kind === 'start' && !g.isMain(graph)); // The start of a board stands for the task it is in.
   return (
     <>
       {isSub && <button className="part-of" onClick={() => onOpen(path.slice(0, -1), path.at(-1))}><Icon name="up" />{g.titleOf(graph)}</button>}
@@ -248,17 +249,17 @@ function TaskFields({ graph, id, path, isSub, people, editAt, onAdd, onOpen, onR
           </select>
         </label>
       )}
-      {kind !== 'done' && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
+      {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && (
         <div className="field"><span>Jira issue</span>
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
         </div>
       )}
-      {kind !== 'done' && <KeyField value={task.key} onMessage={onMessage} />}
+      {isTask && <KeyField value={task.key} onMessage={onMessage} />}
       <ChartSwitch node={task} onChange={(chart) => set({ chart })} />
       <DependsOn graph={graph} id={id} editAt={editAt} />
-      {kind !== 'done' && <MergedInto graph={graph} id={id} onGo={onGo} />}
+      {isTask && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind !== 'done' && (
         <button className="button notify-button" disabled={!next} title={next ? undefined : 'Nobody depends on this yet'} onClick={() => onNotify(path, id)}>
           <Icon name="send" />Notify downstream

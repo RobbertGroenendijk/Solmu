@@ -143,7 +143,7 @@ textarea { resize: vertical; display: block; }
 .wires { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
 .wires path { fill: none; }
 .wires-front { z-index: 3; pointer-events: none; }
-.wires .wire-loose { stroke: #4c4c4c; stroke-width: 1.5; pointer-events: none; }
+.wires .wire-loose { stroke: #626262; stroke-width: 2; pointer-events: none; }
 .wire-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
 .wire-line { stroke: #8f8f8f; stroke-width: 2.6; pointer-events: none; }
 .wire.is-met .wire-line { stroke: var(--done); }
@@ -528,5 +528,5 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .error-screen .button { color: inherit; text-decoration: none; }
 .error-screen .button.is-main { color: var(--ink); }
 
-.empty-board { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--muted); pointer-events: none; }
+.empty-board { position: absolute; inset: 50% 0 auto; display: grid; place-content: center; padding: 70px 24px 24px; text-align: center; color: var(--muted); pointer-events: none; }
 .empty-board strong { color: var(--text); }

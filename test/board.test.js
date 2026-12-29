@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asFile, asTask, mainWith, emptyMain, importInto, withBoard } from '../src/lib/board.js';
+import { asFile, asTask, mainWith, emptyMain, importInto, readMain, withBoard } from '../src/lib/board.js';
 import * as g from '../src/lib/graph.js';
-import { arrangeMain } from '../src/lib/layout.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
 import { readGraph } from '../src/lib/read.js';
 import { buildScene } from '../src/lib/scene.js';
@@ -37,25 +36,36 @@ test('messages name the board, or the board only where they must', () => {
   assert.deepEqual(g.trailOf(g.boardOf(top, 'A')), ['Task A']);
 });
 
-test('the board shows boards without a start or an end', () => {
+test('the main board has a start and a done node, with everything in parallel between them', () => {
+  const lines = (scene) => scene.loose.map((l) => `${l.from.key}>${l.to.key}`);
   const scene = buildScene(board());
-  assert.deepEqual(scene.cards.map((c) => c.key), ['A', 'B', 'C']);
-  assert.equal(scene.loose.length, 0);
-  assert.equal(scene.placed.length, 5); // The ends are there, so turning auto layout off keeps them.
+  assert.deepEqual(scene.cards.map((c) => c.key).sort(), ['A', 'B', 'C', 'done', 'start']);
+  assert.deepEqual(lines(scene), ['start>A', 'A>done', 'start>B', 'B>done', 'start>C', 'C>done']);
+  const at = new Map(scene.cards.map((c) => [c.key, c]));
+  assert.ok(at.get('start').x < at.get('A').x && at.get('A').x === at.get('C').x && at.get('C').x < at.get('done').x);
+  // In sequence.
+  assert.deepEqual(lines(buildScene(g.addWire(g.addWire(board(), 'A', 'B'), 'B', 'C'))), ['start>A', 'C>done']);
   assert.deepEqual(buildScene(board(), { expanded: true }).frames.map((f) => f.key), ['A', 'B']);
-  assert.equal(buildScene(emptyMain()).cards.length, 0);
+  assert.equal(buildScene(emptyMain()).cards.length, 2);
 });
 
-test('boards fill rows, below the ones that are wired together', () => {
-  const many = mainWith(Array.from({ length: 9 }, (_, i) => boardFor(`r${i}`, [])));
-  const nodes = many.nodes.filter((n) => !g.isEnd(n));
-  const at = (graph) => new Map(arrangeMain({ ...graph, nodes }, {}, 20).nodes.map((n) => [n.id, n]));
-  const loose = [...at(many).values()];
-  assert.equal(new Set(loose.map((n) => `${n.x} ${n.y}`)).size, 9);
-  assert.ok(new Set(loose.map((n) => n.y)).size > 1 && new Set(loose.map((n) => n.x)).size > 2);
-  const wired = at(g.addWire(many, 'r0', 'r1'));
-  assert.ok(wired.get('r0').x < wired.get('r1').x);
-  assert.ok([...wired.values()].every((n) => ['r0', 'r1'].includes(n.id) || n.y >= wired.get('r0').y + 160));
+test('the start and done nodes of an older main board are put on either side', () => {
+  const old = { ...board(), auto: false };
+  const at = (b) => Object.fromEntries(b.nodes.map((n) => [n.id, n.x]));
+  const spread = { ...old, nodes: old.nodes.map((n) => (g.isEnd(n) ? n : { ...n, x: { A: -200, B: 400, C: 900 }[n.id], y: 100 })) };
+  assert.deepEqual(at(readMain(spread).board), { start: -560, A: -200, B: 400, C: 900, done: 1260 });
+  const moved = readMain(spread).board;
+  assert.deepEqual(at(readMain(moved).board), at(moved)); // Only once.
+});
+
+test('wires to the start and done nodes survive a file, and a task that cannot be read', () => {
+  const top = g.addWire(g.addWire(board(), 'start', 'A'), 'C', 'done');
+  const old = JSON.parse(JSON.stringify(top).replaceAll('"start"', '"request"').replaceAll('"id":"done"', '"id":"end"').replaceAll('"to":"done"', '"to":"end"'));
+  const file = JSON.parse(JSON.stringify({ board: old }));
+  assert.deepEqual(wires(importInto(emptyMain(), file).graph), ['start>A', 'C>done']);
+  const broken = readMain({ ...old, nodes: [...old.nodes, { id: 'bad', kind: 'work', inside: { nodes: 1 } }] });
+  assert.equal(broken.unreadable, 1);
+  assert.equal(broken.board.wires.length, 2);
 });
 
 test('a board goes into a file and back', () => {
