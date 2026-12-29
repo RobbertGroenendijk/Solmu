@@ -4,6 +4,8 @@ import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks,
 import { issueKey } from '../lib/jira.js';
 import { displayName } from '../lib/people.js';
 import { formatTime, hoursIn, timeOf } from '../lib/time.js';
+import { ORDER } from '../lib/progress.js';
+import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 import CombinedList from './Combined.jsx';
@@ -30,7 +32,7 @@ function JiraLink({ task }) {
 }
 
 function OpenButton({ id, name, onEnter }) {
-  return <button className="task-inside" title="Open board (I)" aria-label={`Open the board of ${name}`} onClick={() => onEnter(id)}><Icon name="network" /></button>;
+  return <button className="task-inside" title="Open board (I)" aria-label={`Open the board of ${name}`} onClick={() => onEnter(id)}><Icon name="enter" /></button>;
 }
 
 /** Why something can't move on. */
@@ -45,8 +47,8 @@ function Reasons({ graph, id, className = '' }) {
   );
 }
 
-/** A sub-task in the list on a card. `graph` is the graph inside the card's task, `marked` the department to highlight. */
-function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) {
+/** A sub-task in the list on a card. `graph` is the graph inside the card's task, `marked` the department to highlight, and `isDim` fades it. */
+function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEnter }) {
   const [open, setOpen] = useState(false);
   const owner = ownerOf(graph, task.id);
   const flag = flagOf(graph, task.id);
@@ -58,7 +60,7 @@ function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) 
   const own = departmentIdsOf(graph, task.id).filter((d) => d !== graph.context.department);
   return (
     <li style={isMarked ? { '--mark': departmentOf(marked).color } : undefined}
-      className={`task${isMarked ? ' is-marked' : marked ? ' is-faded' : ''}${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
+      className={`task${isMarked ? ' is-marked' : marked ? ' is-faded' : ''}${selected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={id}>
         <Port id={id} side="in" label={name} />
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -79,7 +81,7 @@ function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) 
           {hours > 0 && <p className="estimate">Estimate: {formatTime(hours)}</p>}
           <Reasons graph={graph} id={task.id} />
           <Chart graph={graph} node={task} />
-          <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="network" />{inside ? 'Open board' : 'Break up into sub-tasks'}</button>
+          <button className="fold-inside" onClick={() => onEnter(id)}><Icon name="enter" />{inside ? 'Open board' : 'Break up into sub-tasks'}</button>
         </div>
       </div>
     </li>
@@ -134,24 +136,37 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
 const cutClass = (graph, node) => (flagOf(graph, node.id) === 'cut' ? ' is-cut' : '');
 
 /** The board of a task shown in place. The back lies under the wires, the head on top of them. */
-export const FrameBack = memo(function FrameBack({ item, selected, onAddSubTask }) {
+export const FrameBack = memo(function FrameBack({ item, selected, isDim, onAddSubTask }) {
   return (
-    <div className={`frame${selected ? ' is-selected' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
+    <div className={`frame${selected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-node={item.key} style={{ left: item.x, top: item.y, width: item.w, height: item.h }}>
       <button className="add-task" onClick={() => onAddSubTask(item.key)}>Add sub-task</button>
     </div>
   );
 });
-export const FrameHead = memo(function FrameHead({ item, ...actions }) {
+export const FrameHead = memo(function FrameHead({ item, isDim, ...actions }) {
   return (
-    <article className={`node node-work frame-head${cutClass(item.graph, item.node)}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
+    <article className={`node node-work frame-head${cutClass(item.graph, item.node)}${isDim ? ' is-dim' : ''}`} data-node={item.key} aria-label={item.node.name || 'Untitled task'}
       style={{ left: item.x, top: item.y, width: item.w }}>
       <Head graph={item.graph} node={item.node} id={item.key} isFrame {...actions} />
     </article>
   );
 });
 
-/** `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
+/** Above the sub-tasks: how many there are and how they stand, and an arrow to collapse the list. */
+function FoldRow({ id, name, flags, isFolded, found, onFold }) {
+  const done = flags.filter((f) => f === 'done').length;
+  return (
+    <button className="add-task fold-row" aria-expanded={!isFolded} aria-label={`${isFolded ? 'Show' : 'Hide'} the ${flags.length} sub-tasks of ${name}`} data-more={isFolded || undefined} onClick={() => onFold(id, !isFolded)}>
+      <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
+      <span>{flags.length} {flags.length === 1 ? 'sub-task' : 'sub-tasks'}</span>
+      {isFolded && (found ? <b>{found} found</b> : <span className="fold-done">{done} done</span>)}
+      {isFolded && <span className="fold-strip" aria-hidden="true">{ORDER.map((s) => <i key={s.id} className={`flag-${s.id}`} style={{ flexGrow: flags.filter((f) => f === s.id).length }} />)}</span>}
+    </button>
+  );
+}
+
+/** `lit` is what a search found (see litBy), or null. `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
+function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
   const ref = useRef(null);
 
   // Wires need to know where every port is. Measure after each render and while something folds.
@@ -166,7 +181,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
     const ports = {};
     for (const port of el.querySelectorAll('[data-port]')) ports[port.dataset.port] = middle(port);
     // Wires to sub-tasks that are folded away meet at the button that shows them.
-    const more = el.querySelector('.more-tasks');
+    const more = el.querySelector('[data-more], .more-tasks');
     onMeasure(id, { w: el.offsetWidth, h: el.offsetHeight, ports, more: more && middle(more).y });
   };
   const latest = useRef(measure);
@@ -186,18 +201,24 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
   const { isLong: long, limit, all, setAll } = useFold(subs.length);
   const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= limit;
   useEffect(() => { if (chosenIsHidden) setAll(true); }, [chosenIsHidden]);
+  // Whoever goes to a sub-task wants to see it.
+  useEffect(() => { if (chosen && isFolded) onFold(id, false); }, [chosen]);
   const inside = subs.length ? boardOf(graph, node.id) : null;
   const markable = subs.flatMap((s) => departmentIdsOf(inside, s.id));
   const [mark, setMark] = useState(null);
   const marked = markable.includes(mark) ? mark : null;
   const onMark = (d) => {
     setMark(d === marked ? null : d);
+    if (d !== marked && isFolded) onFold(id, false);
     if (d !== marked && subs.slice(limit).some((s) => departmentIdsOf(inside, s.id).includes(d))) setAll(true);
   };
-  const shown = long && !all ? subs.slice(0, limit) : subs;
+  // What a search found never folds away.
+  const foundHere = (s) => lit && isLit(lit, subKey(id, s.id));
+  const shown = long && !all ? subs.filter((s, i) => i < limit || foundHere(s)) : subs;
+  const dimRows = lit && subs.some(foundHere); // When only the task itself was found, its rows stay as they are.
 
   return (
-    <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
+    <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}${isFolded && subs.length ? ' is-folded' : ''}${lit && !isLit(lit, id) ? ' is-dim' : ''}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.description && <p className="node-text node-description">{node.description}</p>}
@@ -207,15 +228,16 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
       {node.kind === 'combine' && <CombinedList graph={graph} id={node.id} cardKey={id} pins={pins} onGo={onGo} />}
       {isEnd(node) && <LinkList graph={graph} cardKey={id} side={node.kind === 'start' ? 'in' : 'out'} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
-      {subs.length > 0 && (
+      {subs.length > 0 && <FoldRow id={id} name={labelOf(graph, node.id)} flags={subs.map((s) => flagOf(inside, s.id))} isFolded={isFolded} found={lit?.inside.get(id)} onFold={onFold} />}
+      {subs.length > 0 && !isFolded && (
         <ul className="tasks">
           {shown.map((s) => (
-            <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id} marked={marked}
+            <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id} marked={marked} isDim={dimRows && !foundHere(s)}
               onOpenFlag={onOpenFlag} onEnter={onEnter} />
           ))}
         </ul>
       )}
-      {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}
+      {long && !isFolded && (all || shown.length < subs.length) && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - shown.length} more`}</button>}
       {isTask && (
         <div className="card-foot">
           <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>

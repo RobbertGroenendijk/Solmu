@@ -289,7 +289,6 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .flag-mark { width: 17px; height: 17px; }
 .node-head .flag { border-left: 2px solid #1e1e1e; border-top-right-radius: 5px; }
 
-.tasks { border-top: 1px solid #333; }
 .task { border-bottom: 1px solid #383838; }
 .task-row { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #414141; }
 .task-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 14px; text-align: left; }
@@ -329,6 +328,19 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .fold .stopped { color: #ff9483; }
 .fold .waiting { color: var(--progress); }
 .more-tasks { border-bottom: 1px solid #383838; }
+/* The row above the sub-tasks, to collapse them. */
+.add-task.fold-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid #333; border-radius: 0; white-space: nowrap; }
+.fold-row .chevron { width: 10px; height: 10px; }
+.fold-row b { color: #fff; }
+.fold-strip { flex: 1; display: flex; height: 8px; margin-left: 4px; border-radius: 2px; overflow: hidden; }
+.fold-strip i { flex: 0 0 0px; }
+.is-folded .node-title .labels { flex-flow: row wrap; }
+.tasks { border-top: 1px solid #383838; }
+/* While searching, what does not match steps back. */
+.node, .frame, .task, .wires { transition: opacity .15s; }
+.node.is-dim, .frame.is-dim { opacity: .28; }
+.task.is-dim { opacity: .4; }
+.is-searching > .world > .wires:not(.wires-front) { opacity: .35; }
 .add-task { display: block; width: 100%; min-height: 32px; padding: 0 14px; text-align: left; color: var(--muted); border-radius: 0 0 5px 5px; }
 
 /* A port is drawn small, inside a larger area that is easy to hit. */
@@ -353,6 +365,7 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 
 /* Progress */
 .bars { grid-area: progress; min-width: 0; }
+.bars-toggle { display: none; }
 .progress { display: flex; align-items: center; gap: 8px 18px; padding: 8px 14px; background: var(--pane); border-top: 1px solid var(--line); white-space: nowrap; }
 .progress-track { flex: 1; display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--field); }
 .progress-track i { flex: 0 0 0px; transition: flex-grow .3s; }
@@ -562,6 +575,15 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
   .progress { flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; }
   .progress ul { flex-basis: 100%; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
   .progress li { gap: 5px; }
+  /* Thin lines until you tap them. */
+  .bars { position: relative; background: var(--pane); border-top: 1px solid var(--line); }
+  .bars-toggle { display: grid; place-items: center; width: 100%; height: 22px; color: var(--muted); }
+  .bars:not(.is-open) { padding: 9px 10px; display: grid; gap: 5px; }
+  .bars:not(.is-open) .bars-toggle { position: absolute; inset: 0; height: auto; opacity: 0; }
+  .bars:not(.is-open) .progress { padding: 0; border: 0; }
+  .bars:not(.is-open) :is(.progress > strong, .progress > ul, .time-bar.is-empty) { display: none; }
+  .bars:not(.is-open) .progress-track { height: 7px; }
+  .bars.is-open .progress:first-of-type { border-top: 0; padding-top: 0; }
   /* Many departments would take too many lines here, so they scroll sideways. */
   .time-bar ul { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
   .progress .dot { width: 18px; height: 18px; }

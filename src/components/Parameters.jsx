@@ -217,7 +217,7 @@ function Overview({ graph, path, onOpen }) {
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onGo, onMessage }) {
+function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -271,8 +271,9 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
         <>
           <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />
           <div className="pane-actions">
-            <button className="button is-quiet" onClick={() => onEnter([...path, id])}><Icon name="network" />Open board</button>
-            <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete task</button>
+            <button className="button is-quiet" onClick={() => onEnter([...path, id])}><Icon name="enter" />Open board</button>
+            <button className="button is-quiet" onClick={() => onMove(path, id)}>Move to…</button>
+            <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete</button>
           </div>
         </>
       )}

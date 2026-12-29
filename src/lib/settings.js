@@ -75,6 +75,14 @@ export const GROUPS = [
           { id: 'on', name: 'Boards', hint: 'All boards are laid out in one view.' },
         ],
       },
+      {
+        id: 'cards',
+        name: 'Lists on cards start',
+        options: [
+          { id: 'open', name: 'Open', hint: 'Collapse one with the arrow above its sub-tasks. Changing this applies to every card.' },
+          { id: 'collapsed', name: 'Collapsed', hint: 'A card shows how many sub-tasks it has. Changing this applies to every card.' },
+        ],
+      },
       { id: 'list-length', name: 'Longest list on a card', usual: '8', options: [{ id: '5', name: '5' }, { id: '8', name: '8' }, { id: '15', name: '15' }, { id: 'all', name: 'No limit' }], hint: 'The rest folds away.' },
       { id: 'descriptions', name: 'Descriptions', options: [{ id: 'full', name: 'In full' }, { id: 'short', name: 'Two lines' }, { id: 'hidden', name: 'Hidden' }] },
       { id: 'time', name: 'Time estimates', options: ON_OFF, hint: 'A field on every task, and a bar at the bottom with the time per department.' },

@@ -165,3 +165,27 @@ export function findTasks(board, text, here = board) {
   return entries(board).map((e) => ({ e, r: rank(e) })).filter(({ r }) => r !== null)
     .sort((a, b) => a.r - b.r || isElsewhere(a.e) - isElsewhere(b.e)).map(({ e }) => e);
 }
+
+/**
+ * What a search lights up on the open board: { own, inside }, or null when it says nothing yet or finds nothing at all.
+ * own has the keys of the tasks that match, and inside has how many match within a task, by its key.
+ */
+export function litBy(board, text, graph) {
+  const found = findTasks(board, text, graph);
+  if (!found.length) return null;
+  const here = pathOf(graph);
+  const own = new Set();
+  const inside = new Map();
+  for (const task of found) {
+    const path = [...pathOf(task.graph), task.id];
+    if (path.length <= here.length || !here.every((id, i) => path[i] === id)) continue;
+    const key = path.slice(here.length);
+    own.add(key.join('/'));
+    for (let i = 1; i < key.length; i += 1) {
+      const around = key.slice(0, i).join('/');
+      inside.set(around, (inside.get(around) || 0) + 1);
+    }
+  }
+  return { own, inside };
+}
+export const isLit = (lit, key) => lit.own.has(key) || lit.inside.has(key);

@@ -56,6 +56,8 @@ In `src/lib/`, without React unless noted:
 | `jira.js` | Reading Jira links |
 | `time.js` | Time estimates: reading, writing and adding up |
 | `keys.js` | Making and reading the keys of tasks |
+| `move.js` | Moving a task to another board, with its wires |
+| `folds.js` | Which cards are collapsed, kept in this browser |
 | `search.js` | Finding tasks on every board, and the patterns and filters for it |
 | `sample.js` | The example tasks |
 | `settings.js` | Preferences and their options |
@@ -74,6 +76,7 @@ In `src/components/`, the main ones:
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
+| `MoveDialog.jsx` | Picks the board a task moves to |
 | `Search.jsx`, `SearchHelp.jsx` | The search bar on a board, and its explanation |
 | `BoardTree.jsx` | The menu at the top, with all boards and tasks |
 | `ListLimit.jsx` | How long a list on a card gets before it folds |

@@ -7,9 +7,11 @@ import SearchHelp from './SearchHelp.jsx';
 
 const SHOWN = 40; // Enough to scroll through. Typing more finds the rest.
 
-/** The search bar on a board. It finds tasks on every board, and `onPick` goes to one. `inputRef` is to focus it. */
-export default function Search({ board, graph, inputRef, onPick }) {
-  const [text, setText] = useState('');
+/**
+ * The search bar on a board. It finds tasks on every board, and `onPick` goes to one. `inputRef` is to focus it.
+ * What was typed is kept outside, because the board shows it too.
+ */
+export default function Search({ board, graph, text, onText: setText, inputRef, onPick }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [help, setHelp] = useState(false);

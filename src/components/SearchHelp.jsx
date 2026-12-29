@@ -38,7 +38,7 @@ const PARTS = [
 export default function SearchHelp({ onTry }) {
   return (
     <div className="search-results search-help" role="region" aria-label="How to search">
-      <p>Press an example to try it.</p>
+      <p>Press an example to try it. Matching tasks stay bright on the board while the rest fades. Press outside the list to see it, and the cross to stop.</p>
       {PARTS.map(([title, examples]) => (
         <section key={title}>
           <h3>{title}</h3>

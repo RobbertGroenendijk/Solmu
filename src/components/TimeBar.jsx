@@ -16,7 +16,7 @@ export default function TimeBar({ graph }) {
     return { ...(id ? departmentOf(id) : NONE), hours: hoursIn(own), says: open ? `${formatTime(open)} left` : 'all done' };
   });
   return (
-    <section className="progress time-bar" aria-label="Estimated time">
+    <section className={`progress time-bar${total ? '' : ' is-empty'}`} aria-label="Estimated time">
       <strong>{total ? formatTime(total) : 'No time yet'}</strong>
       <div className="progress-track" aria-hidden="true">
         {split.map((d) => <i key={d.id} style={{ flexGrow: d.hours, background: d.color }} title={`${d.name}: ${formatTime(d.hours)}, ${d.says}`} />)}

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Breadcrumbs from './components/Breadcrumbs.jsx';
 import LayoutMenu from './components/LayoutMenu.jsx';
 import MergeDialog from './components/MergeDialog.jsx';
+import MoveDialog from './components/MoveDialog.jsx';
 import BoardView from './components/BoardView.jsx';
 import ProgressBar from './components/ProgressBar.jsx';
 import { NoticeDialog } from './components/Notify.jsx';
@@ -15,11 +16,14 @@ import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
 import { asFile, importInto, withBoard } from './lib/board.js';
+import { loadFolds, saveFolds } from './lib/folds.js';
 import * as g from './lib/graph.js';
 import { alignOf, snapAll, toGrid } from './lib/layout.js';
 import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
+import { boardsFor, moveTo } from './lib/move.js';
 import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
+import { litBy } from './lib/search.js';
 import { defaults, loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
 
@@ -41,7 +45,14 @@ export default function App() {
   const [pane, setPane] = useState(() => window.innerWidth > 760 && settings.panel === 'on');
   const [more, setMore] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const setSetting = (id, value) => { saveSetting(id, value); setSettings((s) => ({ ...s, [id]: value })); };
+  const [folds, setFolds] = useState(loadFolds); // Cards you collapsed or opened yourself, by the key of their task.
+  useEffect(() => saveFolds(folds), [folds]);
+  const setFold = useCallback((key, isFolded) => setFolds((all) => ({ ...all, [key]: isFolded })), []);
+  const setSetting = (id, value) => {
+    saveSetting(id, value);
+    setSettings((s) => ({ ...s, [id]: value }));
+    if (id === 'cards') setFolds({});
+  };
   const resetSettings = () => Object.entries(defaults()).forEach(([id, value]) => setSetting(id, value));
   const snap = settings.snap === 'on';
   const step = snap ? Number(settings['grid-size']) : 0; // What cards snap to.
@@ -49,6 +60,11 @@ export default function App() {
   const inSequence = settings['sub-tasks'] === 'sequence';
   // Whether boards are shown in place. Normally a card lists its sub-tasks, at every level.
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
+  const [query, setQuery] = useState(''); // What is in the search bar.
+  const said = useDeferredValue(query);
+  const lit = useMemo(() => (said.trim() ? litBy(board, said, graph) : null), [board, said, graph]);
+  const [barsOpen, setBarsOpen] = useState(false); // On a phone the bars at the bottom are thin lines until you tap them.
+  const [toMove, setToMove] = useState(null); // { path, id } of the task that goes to another board
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [sending, setSending] = useState(null); // 'all', or the place of one notify node
@@ -117,8 +133,7 @@ export default function App() {
   };
 
   /** Goes to a task that was searched for, and brings it close. Another board first has to be drawn. */
-  const goToFound = ({ graph: there, id }) => {
-    const at = g.pathOf(there);
+  const goToFound = ({ graph: there, id, at = g.pathOf(there) }) => {
     openTask(at, id);
     if (at.join('/') !== path.join('/')) setTimeout(() => canvas.current.frame([[...at, id].join('/'), id]), 80);
   };
@@ -194,8 +209,9 @@ export default function App() {
   }, [editAt, inSequence, newTask, dressed]);
   const addSubTask = useCallback((key) => {
     setSelected({ type: 'node', key });
+    setFold(g.find(openGraph.current, key).key, false);
     addInside([...here.current, ...key.split('/')]);
-  }, [addInside]);
+  }, [addInside, setFold]);
 
   const setDepartment = (key, department) => {
     const place = g.locate(graph, key);
@@ -258,6 +274,25 @@ export default function App() {
       setSelected(outer.length ? { type: 'node', key: outer.join('/') } : null);
     }
     say(`Deleted ${name}${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.${lost}`, true);
+  };
+
+  const askMove = (at, id) => setToMove({ path: at, id });
+  const moveTask = (to) => {
+    const { path: at, id } = toMove;
+    setToMove(null);
+    const name = g.labelOf(g.graphsAlong(board, at).at(-1), id);
+    const { board: next, path: place, lost, problem } = moveTo(board, at, id, to);
+    if (problem) { say(problem); return; }
+    // Whoever is inside the task, or on its board, stays where they are.
+    const old = [...at, id];
+    const isInside = old.every((x, i) => path[i] === x);
+    change((d) => ({ ...d, board: next, path: isInside ? [...place, ...path.slice(old.length)] : d.path }));
+    if (!isInside) setSelected(null);
+    setMessage({
+      text: `Moved “${name}” to “${g.titleOf(g.graphsAlong(next, to).at(-1))}”.${lost ? ` ${lost} ${lost === 1 ? 'wire makes' : 'wires make'} no sense there and ${lost === 1 ? 'was' : 'were'} removed.` : ''}`,
+      undo: true,
+      go: isInside ? null : place,
+    });
   };
 
   const removeWire = (at, id) => { editAt(at, (x) => g.removeWire(x, id)); setSelected(null); };
@@ -380,6 +415,7 @@ export default function App() {
               <div className="scrim" onPointerDown={() => setMore(false)} />
               <div className="menu" onClick={() => setMore(false)}>
                 {!onMain && <button onClick={exportTask}>Export this task</button>}
+                {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
                 {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
                 {!onMain && <hr />}
                 <button onClick={exportAll}>Export everything</button>
@@ -406,23 +442,25 @@ export default function App() {
 
       <main>
         <ListLimit value={settings['list-length'] === 'all' ? Infinity : Number(settings['list-length'])}>
-        <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} onSelect={setSelected}
+        <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={selected} folds={folds} lit={lit} onFold={setFold} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
-        <Search board={board} graph={graph} inputRef={search} onPick={goToFound} />
+        <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />
         {message && (
           <div className="message" role="status">
             {message.text}
+            {message.go && <button onClick={() => { const at = message.go; setMessage(null); goToFound({ at: at.slice(0, -1), id: at.at(-1) }); }}>Show</button>}
             {message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}
           </div>
         )}
       </main>
 
-      <div className="bars">
+      <div className={`bars${barsOpen ? ' is-open' : ''}`} onClick={() => { if (window.innerWidth <= 760) setBarsOpen(!barsOpen); }}>
+        <button className="bars-toggle" aria-expanded={barsOpen} aria-label={barsOpen ? 'Make the bars thin' : 'Show progress and time in full'}><Icon name="down" /></button>
         <ProgressBar key={`progress-${path.join(' ')}`} graph={graph} />
         {settings.time === 'on' && <TimeBar key={`time-${path.join(' ')}`} graph={graph} />}
       </div>
@@ -430,11 +468,12 @@ export default function App() {
       {pane && (
         <Parameters graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
-          onAdd={addInside} onRemove={removeTask} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
+          onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
+      {toMove && <MoveDialog name={g.labelOf(g.graphsAlong(board, toMove.path).at(-1), toMove.id)} boards={boardsFor(board, toMove.path, toMove.id)} onPick={moveTask} onClose={() => setToMove(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
       {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onReset={resetSettings} onClose={() => setSettingsOpen(false)} />}
       {toNotify && g.nodeOf(toNotify, notifying.id) && <NotifyDialog graph={toNotify} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, use
 import { find, flagOf, linkAt, nodeOf, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
+import { isLit } from '../lib/search.js';
 import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
@@ -51,7 +52,7 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
 });
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function BoardView({ ref, graph, expanded, settings, step, selected, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
+export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -155,6 +156,23 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     },
     cancel: () => { setWire(null); setMenu(null); setFlagMenu(null); setDepartmentMenu(null); setTriggerMenu(null); setChartMenu(null); },
   }));
+
+  // Collapsing a card makes auto layout place everything again. The card itself stays where it was on screen.
+  const anchor = useRef(null);
+  const fold = useCallback((key, isFolded) => {
+    const { scene: { cards: all } } = now.current;
+    const card = all.find((c) => c.key === key);
+    if (!card) return;
+    anchor.current = { key, x: card.x, y: card.y, until: Date.now() + 400 };
+    onFold(card.node.key, isFolded);
+  }, [onFold]);
+  useLayoutEffect(() => {
+    const was = anchor.current;
+    const card = was && scene.cards.find((c) => c.key === was.key);
+    if (!card || Date.now() > was.until || (card.x === was.x && card.y === was.y)) return;
+    anchor.current = { ...was, x: card.x, y: card.y };
+    setView((v) => ({ ...v, x: v.x + (was.x - card.x) * v.z, y: v.y + (was.y - card.y) * v.z }));
+  }, [scene]);
 
   const openFlag = useCallback((key, rect) => {
     const r = box.current.getBoundingClientRect();
@@ -380,17 +398,18 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   const middle = chosen && between(chosen);
 
   return (
-    <div ref={box} className={`board${wire ? ' is-wiring' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.time === 'off' ? ' no-time' : ''}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
+    <div ref={box} className={`board${wire ? ' is-wiring' : ''}${lit ? ' is-searching' : ''}${moving && step * view.z >= 5 ? ' is-snapping' : ''} grid-${settings.grid} descriptions-${settings.descriptions}${settings.time === 'off' ? ' no-time' : ''}${settings.needs === 'off' ? ' no-needs' : ''}`} role="application" aria-label="Tasks" tabIndex={0}
       style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * view.z}px`, '--step': `${step * view.z}px` }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
       <div className="world" style={{ '--wire': `${width}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-        {scene.frames.map((f) => <FrameBack key={f.key} item={f} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
+        {scene.frames.map((f) => <FrameBack key={f.key} item={f} isDim={Boolean(lit) && !isLit(lit, f.key)} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
         <Wires scene={scene} between={between} byStatus={settings['wire-color'] === 'status'} chosen={chosen} chosenKey={chosenKey} frames={frames} />
-        {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
+        {scene.frames.map((f) => <FrameHead key={f.key} item={f} isDim={Boolean(lit) && !isLit(lit, f.key)} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}
         {scene.cards.map((c) => (
-          <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y} pins={c.pins}
+          <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y} pins={c.pins} lit={lit}
+            isFolded={folds[c.node.key] ?? settings.cards === 'collapsed'} onFold={fold}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
             onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onGo={onGo} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}

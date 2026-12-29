@@ -51,6 +51,8 @@ The main board is where you start. Each card on it is a task, and lists the task
 Everything is a task. A task has a name, department, owner, description, Jira link and status, and can be broken up into sub-tasks, as many levels deep as you need.
 
 - A card lists its direct sub-tasks. Click one to read its description.
+- **Collapse the list** with the arrow above it. The card then shows how many sub-tasks there are, how many are done, and a small bar with their statuses. Settings decides whether cards start open or collapsed.
+- **Move a task to another board** with **Move to…** in Parameters, or **Move this task** in the `...` menu when you are inside it. It keeps its key, its sub-tasks and its wires. Wires that make no sense in the new place are removed, and a message says how many.
 - **Double-click a card** to open its board. Its sub-tasks are cards there, with wires of their own, between a start and a done node. The bar at the top left takes you back.
 - **The menu at the top** has the main board and every task on it, with their sub-tasks to fold out, and the status of each. Click a task with sub-tasks to open its board. Any other task shows on the board it is on. The bin on a row, or `Delete`, removes that task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
@@ -165,7 +167,7 @@ Solmu does not send anything by itself. For email it opens your mail app with th
 
 ## Progress
 
-The bar at the bottom shows the open board. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
+The bar at the bottom shows the open board. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
 
 ## Layout
 
@@ -193,6 +195,7 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Space between cards | How much room auto layout leaves |
 | Start with Parameters open | Whether the side panel is there when you open Solmu |
 | Tasks with sub-tasks | A list on the card, or all boards in one view |
+| Lists on cards start | Open or collapsed. Changing it applies to every card, also ones you opened or collapsed yourself |
 | Longest list on a card | How many rows show before the rest folds away |
 | Descriptions | In full, two lines, or hidden on cards |
 | Time estimates | The field on tasks, the time on cards, and the bar per department |
@@ -203,6 +206,8 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | New visualisers show, New notify nodes listen for | What those nodes start with |
 
 ## Searching
+
+While there is something in the search bar, matching tasks stay bright on the board and the rest fades. A collapsed card shows how many were found inside it. Press outside the list to see the board, and the cross to stop.
 
 The **i** in the search bar explains all of this too, with examples to click.
 
@@ -236,7 +241,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
 | Remove a task or wire | Select it, then `Delete` | Select a wire, or use Parameters for a task |
 | Show everything / the selected task | `H` / `F` | Toolbar |
-| Open the board of a task | Double-click it, or select it and press `I` | Its board icon, or Parameters |
+| Open the board of a task | Double-click it, or select it and press `I` | Its door icon, or Parameters |
 | Up one level | `U` | The bar at the top left |
 | Show all boards, or only cards | `E` | Layout menu |
 | Auto layout on or off | `L` | Layout menu |
