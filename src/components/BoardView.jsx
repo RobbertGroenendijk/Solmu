@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, use
 import { find, linkAt, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
+import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
 import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
 import AddMenu from './AddMenu.jsx';
 import { DepartmentMenu } from './Department.jsx';
@@ -15,14 +16,6 @@ const ZOOM = [0.15, 2];
 const DRAG_START = 5; // Pixels a pointer travels before a press becomes a drag.
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-/** The line of a wire: 'curved', 'straight' or 'stepped'. */
-function drawWire(a, b, shape) {
-  if (shape === 'straight') return `M${a.x} ${a.y}L${b.x} ${b.y}`;
-  if (shape === 'stepped') return `M${a.x} ${a.y}H${(a.x + b.x) / 2}V${b.y}H${b.x}`;
-  const bend = Math.max(36, Math.min(160, Math.abs(b.x - a.x) * 0.5));
-  return `M${a.x} ${a.y}C${a.x + bend} ${a.y} ${b.x - bend} ${b.y} ${b.x} ${b.y}`;
-}
-
 const isSameSize = (a, b) => {
   if (!a || a.w !== b.w || a.h !== b.h || a.more !== b.more) return false;
   const ports = Object.keys(b.ports);
@@ -34,9 +27,12 @@ const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames })
   const isNear = (key) => chosenKey && (key === chosenKey || key.startsWith(`${chosenKey}/`) || (chosenKey.startsWith(`${key}/`) && !frames.has(key)));
   return (
     <svg className="wires" aria-hidden="true">
-      {scene.loose.map((line) => <path key={line.id} className="wire-loose" d={between(line)?.d} />)}
+      {scene.loose.map((line) => {
+        const { d, arrow } = between(line) || {};
+        return d && <g key={line.id} className="is-loose"><path className="wire-line" d={d} />{arrow && <path className="wire-arrow" d={arrow} />}</g>;
+      })}
       {scene.wires.map((line) => {
-        const d = between(line)?.d;
+        const { d, arrow } = between(line) || {};
         if (!d) return null;
         const met = { done: ' is-met', cut: ' is-cut' }[statusOf(line.graph, line.wire.from)] || '';
         const near = isNear(line.from.key) || isNear(line.to.key) ? ' is-near' : '';
@@ -44,6 +40,7 @@ const Wires = memo(function Wires({ scene, between, chosen, chosenKey, frames })
           <g key={line.id} className={`wire${met}${near}${chosen === line ? ' is-selected' : ''}`} data-wire={line.id}>
             <path className="wire-hit" d={d} />
             <path className="wire-line" d={d} />
+            {arrow && <path className="wire-arrow" d={arrow} />}
           </g>
         );
       })}
@@ -371,11 +368,12 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   const landing = wire?.target && portAt(wire.target.key, wire.side === 'out' ? 'in' : 'out', wire.target.pin);
   const end = landing || wire?.at;
   const refused = wire?.target && madeBy(wire, wire.target).problem;
+  const width = WIDTHS[settings['wire-width']];
   const between = useCallback((line) => {
     const a = portAt(line.from.key, line.from.side, line.from.pin);
     const b = portAt(line.to.key, line.to.side, line.to.pin);
-    return a && b && { a, b, d: drawWire(a, b, settings.wires) };
-  }, [portAt, settings.wires]);
+    return a && b && { a, b, d: drawWire(a, b, settings.wires), arrow: settings.arrows !== 'off' && drawArrow(a, b, settings.wires, settings.arrows, arrowSize(width)) };
+  }, [portAt, settings.wires, settings.arrows, width]);
   const chosen = selected?.type === 'wire' && scene.wires.find((w) => w.id === selected.id);
   const middle = chosen && between(chosen);
 
@@ -385,7 +383,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
-      <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+      <div className="world" style={{ '--wire': `${width}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {scene.frames.map((f) => <FrameBack key={f.key} item={f} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
         <Wires scene={scene} between={between} chosen={chosen} chosenKey={chosenKey} frames={frames} />
         {scene.frames.map((f) => <FrameHead key={f.key} item={f} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}

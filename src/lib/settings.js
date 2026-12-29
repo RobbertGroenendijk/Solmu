@@ -36,9 +36,24 @@ export const GROUPS = [
           { id: 'move', name: 'Moves the canvas', hint: 'Pinch, or hold Ctrl or Cmd, to zoom. This suits a trackpad.' },
         ],
       },
-      { id: 'wires', name: 'Wires', options: [{ id: 'curved', name: 'Curved' }, { id: 'straight', name: 'Straight' }, { id: 'stepped', name: 'Stepped' }] },
       { id: 'space', name: 'Space between cards', usual: 'normal', options: [{ id: 'compact', name: 'Compact' }, { id: 'normal', name: 'Normal' }, { id: 'wide', name: 'Wide' }], hint: 'Where auto layout is on.' },
       { id: 'panel', name: 'Start with Parameters open', options: ON_OFF, hint: 'On a phone it always starts closed.' },
+    ],
+  },
+  {
+    name: 'Wires', // The dialog shows a preview with this group.
+    settings: [
+      {
+        id: 'wires',
+        name: 'Shape',
+        asList: true,
+        options: [
+          { id: 'curved', name: 'Curved' }, { id: 'rounded', name: 'Rounded corners' }, { id: 'stepped', name: 'Sharp corners' },
+          { id: 'angled', name: 'Angled' }, { id: 'straight', name: 'Straight' },
+        ],
+      },
+      { id: 'wire-width', name: 'Width', usual: 'normal', options: [{ id: 'thin', name: 'Thin' }, { id: 'normal', name: 'Normal' }, { id: 'thick', name: 'Thick' }, { id: 'bold', name: 'Bold' }] },
+      { id: 'arrows', name: 'Arrows', options: [{ id: 'off', name: 'None' }, { id: 'middle', name: 'Middle' }, { id: 'end', name: 'End' }], hint: 'They point the way the work flows.' },
     ],
   },
   {

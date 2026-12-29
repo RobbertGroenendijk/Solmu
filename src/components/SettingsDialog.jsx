@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { GROUPS, defaults, isSwitch } from '../lib/settings.js';
 import { Icon } from './Icons.jsx';
+import WirePreview from './WirePreview.jsx';
 
 function Setting({ setting, value, onChange }) {
   const { id, name, options, asList } = setting;
@@ -50,6 +51,7 @@ export default function SettingsDialog({ settings, onChange, onReset, onClose })
         {GROUPS.map((group) => (
           <section key={group.name} className="setting-group" aria-label={group.name}>
             <h3>{group.name}</h3>
+            {group.name === 'Wires' && <WirePreview settings={settings} />}
             {group.settings.map((s) => <Setting key={s.id} setting={s} value={settings[s.id]} onChange={onChange} />)}
           </section>
         ))}

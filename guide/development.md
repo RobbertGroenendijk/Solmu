@@ -48,6 +48,7 @@ In `src/lib/`, without React unless noted:
 | `layout.js` | The grid and auto layout |
 | `read.js` | Reading and cleaning saved boards and files, also from older versions |
 | `scene.js` | Which cards, frames and wires are on the canvas, and where |
+| `wires.js` | The shapes of wires and their arrows |
 | `progress.js` | What a visualiser counts |
 | `notices.js` | Notify nodes: what is news, and the message |
 | `notify.js` | Who is directly downstream, and the message for them |

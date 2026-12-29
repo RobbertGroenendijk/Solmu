@@ -143,19 +143,28 @@ textarea { resize: vertical; display: block; }
 .wires { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
 .wires path { fill: none; }
 .wires-front { z-index: 3; pointer-events: none; }
-.wires .wire-loose { stroke: #626262; stroke-width: 2; pointer-events: none; }
 .wire-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
-.wire-line { stroke: #8f8f8f; stroke-width: 2.6; pointer-events: none; }
-.wire.is-met .wire-line { stroke: var(--done); }
-.wire.is-cut .wire-line { stroke: var(--cut); }
-.wire.is-near .wire-line, .wire:hover .wire-line { stroke-width: 4; }
-.wire.is-near:not(.is-met, .is-cut) .wire-line { stroke: #cfcfcf; }
-.wire.is-selected .wire-line { stroke: var(--select); stroke-width: 4; }
-.wire-pull { stroke: var(--select); stroke-width: 3; }
+/* --wire is the width from the settings. A line and its arrow share the colour. */
+.wire { color: #8f8f8f; }
+.wire-line, .wire-arrow { pointer-events: none; }
+.wire-line { stroke: currentColor; stroke-width: var(--wire); }
+.wires .wire-arrow { fill: currentColor; }
+.is-loose { color: #626262; }
+.is-loose .wire-line { stroke-width: calc(var(--wire) * .77); }
+.wire.is-met { color: var(--done); }
+.wire.is-cut { color: var(--cut); }
+.wire.is-near .wire-line, .wire:hover .wire-line, .wire.is-selected .wire-line { stroke-width: calc(var(--wire) + 1.4px); }
+.wire.is-near:not(.is-met, .is-cut) { color: #cfcfcf; }
+.wire.is-selected.is-selected { color: var(--select); }
+.wire-pull { stroke: var(--select); stroke-width: calc(var(--wire) + .4px); }
 .wire-snap { fill: none; stroke: var(--select); stroke-width: 2.5; }
 .is-refused { stroke: var(--refuse); }
 .wire-actions { position: absolute; z-index: 4; transform: translate(-50%, -50%) scale(var(--unzoom)); display: flex; gap: 1px; border-radius: 3px; overflow: hidden; box-shadow: 0 3px 12px #0007; }
 .wire-actions button { height: 34px; padding: 0 12px; white-space: nowrap; background: #e4e4e4; color: var(--ink); font-weight: 600; }
+
+.wire-preview { position: static; display: block; width: 100%; height: auto; margin: 4px 0 10px; background: var(--canvas); border-radius: 4px; }
+.wire-preview rect { fill: var(--node); }
+.wire-preview circle { fill: #dcdcdc; stroke: #1e1e1e; stroke-width: 2; }
 
 /* Where you are, when inside a task. */
 .crumbs { position: absolute; z-index: 5; top: 10px; left: 10px; max-width: calc(100% - 310px); display: flex; align-items: center; background: var(--pane); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 3px 12px #0005; }
