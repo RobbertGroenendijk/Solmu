@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, hasSubTasks, linkGraphs, networkOf, subTasks, titleOf } from '../lib/graph.js';
-import { FlagMark } from './Icons.jsx';
+import { FlagMark, Icon } from './Icons.jsx';
 
 /**
  * The rows that show: every request, and the tasks in whatever is folded out. A request is a task with sub-tasks too,
@@ -30,7 +30,7 @@ function rowsOf(graphs, unfolded) {
   return rows;
 }
 
-function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
+function Tree({ graphs, here, unfolded, onFold, onPick, onRemove, onClose }) {
   const ref = useRef(null);
   const rows = rowsOf(linkGraphs(graphs), unfolded);
   const items = () => [...ref.current.querySelectorAll('[role=treeitem]')];
@@ -41,7 +41,19 @@ function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
     current?.scrollIntoView({ block: 'nearest' });
   }, []);
 
+  // The row that takes the place of a deleted one gets the focus.
+  const next = useRef(null);
+  const remove = (row) => { next.current = rows.indexOf(row); onRemove(row); };
+  useEffect(() => {
+    const all = items();
+    if (next.current !== null) all[Math.min(next.current, all.length - 1)]?.focus();
+    // Undo takes its own button away, and the keyboard with it.
+    else if (document.activeElement === document.body) (all.find((el) => el.getAttribute('aria-selected') === 'true') || all[0]).focus();
+    next.current = null;
+  }, [graphs]);
+
   const onKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) return; // Undo works here too.
     e.stopPropagation(); // The shortcuts of the canvas are off while this is open.
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(); return; }
     const all = items();
@@ -50,8 +62,8 @@ function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
     if (!row || e.ctrlKey || e.metaKey || e.altKey) return;
     const letter = e.key.length === 1 && e.key !== ' ' && e.key.toLowerCase();
     if (letter) {
-      const next = [...rows.keys()].map((_, k) => (i + 1 + k) % rows.length).find((k) => rows[k].name.toLowerCase().startsWith(letter));
-      if (next !== undefined) all[next].focus();
+      const found = [...rows.keys()].map((_, k) => (i + 1 + k) % rows.length).find((k) => rows[k].name.toLowerCase().startsWith(letter));
+      if (found !== undefined) all[found].focus();
       return;
     }
     const act = {
@@ -61,6 +73,8 @@ function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
       End: () => all.at(-1).focus(),
       ArrowRight: () => { if (row.isOpen) all[i + 1].focus(); else if (row.isParent) onFold(row.place); },
       ArrowLeft: () => { if (row.isOpen) onFold(row.place); else if (row.parent) focusOn(row.parent); },
+      Delete: () => remove(row),
+      Backspace: () => remove(row),
       Enter: () => onPick(row),
       ' ': () => onPick(row),
     }[e.key];
@@ -78,6 +92,8 @@ function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
           </span>
           <span className={`dot flag-${row.flag}`} title={flagName(row.flag)}><FlagMark status={row.flag} /></span>
           <span className="tree-name">{row.name}</span>
+          <button className="tree-remove" tabIndex={-1} title={`Delete ${row.level === 1 ? 'request' : 'task'} (Delete)`} aria-label={`Delete ${row.name}`}
+            onClick={(e) => { e.stopPropagation(); remove(row); }}><Icon name="trash" /></button>
         </div>
       ))}
     </div>
@@ -85,7 +101,7 @@ function Tree({ graphs, here, unfolded, onFold, onPick, onClose }) {
 }
 
 /** Where you are, and a tree of all requests with their tasks to go somewhere else. `titles` are the open networks. */
-export default function RequestTree({ graphs, current, path, titles, onOpen, onGo }) {
+export default function RequestTree({ graphs, current, path, titles, onOpen, onGo, onRemove }) {
   const [isOpen, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState(() => new Set());
   const button = useRef(null);
@@ -120,7 +136,7 @@ export default function RequestTree({ graphs, current, path, titles, onOpen, onG
       {isOpen && (
         <>
           <div className="scrim" onPointerDown={close} />
-          <Tree graphs={graphs} here={here} unfolded={unfolded} onFold={fold} onPick={pick} onClose={close} />
+          <Tree graphs={graphs} here={here} unfolded={unfolded} onFold={fold} onPick={pick} onRemove={onRemove} onClose={close} />
         </>
       )}
     </div>

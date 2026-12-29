@@ -220,18 +220,22 @@ export default function App() {
     return count ? ` ${count} merge ${count === 1 ? 'node misses' : 'nodes miss'} a task now.` : '';
   };
 
-  const removeTask = (at, id) => {
-    const level = g.graphsAlong(root, at).at(-1);
+  /** A request with links to the others, so its merge nodes and those that follow it are known. */
+  const linked = (request) => g.linkGraphs(doc.graphs).find((x) => x.id === request);
+
+  const removeTask = (at, id, request = root.id) => {
+    const level = g.graphsAlong(linked(request), at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The request and done nodes always stay.'); return; }
     const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
-    editAt(at, (x) => g.removeTask(x, id));
+    editAt(at, (x) => g.removeTask(x, id), null, request);
     // Leave the panel on the task it was in, if it showed the one that is gone.
-    const ids = [...at.slice(path.length), id];
-    const key = ids.join('/');
-    if (selected?.key === key || selected?.key?.startsWith(`${key}/`)) {
-      setSelected(ids.length > 1 ? { type: 'node', key: ids.slice(0, -1).join('/') } : null);
+    const gone = [...at, id];
+    const shown = [...path, ...(selected?.key?.split('/') || [])];
+    if (request === root.id && gone.every((x, i) => x === shown[i])) {
+      const outer = at.slice(path.length);
+      setSelected(outer.length ? { type: 'node', key: outer.join('/') } : null);
     }
     say(`Deleted ${name}${g.hasSubTasks(task) ? ' and its sub-tasks' : ''}.${lost}`, true);
   };
@@ -246,15 +250,16 @@ export default function App() {
     focusSoon('node-name');
   };
 
-  const deleteRequest = () => {
-    const title = g.titleOf(root);
-    const lost = lostMerges(g.mergesOf(root, root.nodes.find((n) => n.kind === 'request').id).filter((m) => g.rootOf(m.graph).id !== root.id), root, '');
+  const deleteRequest = (id = root.id) => {
+    const request = linked(id);
+    const title = g.titleOf(request);
+    const lost = lostMerges(g.mergesOf(request, request.nodes.find((n) => n.kind === 'request').id).filter((m) => g.rootOf(m.graph).id !== id), request, '');
     change((d) => {
-      const rest = d.graphs.filter((x) => x.id !== d.current);
+      const rest = d.graphs.filter((x) => x.id !== id);
       const graphs = rest.length ? rest : [g.emptyGraph()];
-      return { graphs, current: graphs[0].id };
+      return id === root.id ? { graphs, current: graphs[0].id } : { ...d, graphs };
     });
-    setSelected(null);
+    if (id === root.id) setSelected(null);
     say(`Deleted “${title}”.${lost}`, true);
   };
 
@@ -359,7 +364,8 @@ export default function App() {
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
         <h1>{APP_NAME}</h1>
-        <RequestTree graphs={doc.graphs} current={root.id} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace} />
+        <RequestTree graphs={doc.graphs} current={root.id} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace}
+          onRemove={(row) => (row.path.length ? removeTask(row.path.slice(0, -1), row.path.at(-1), row.request) : deleteRequest(row.request))} />
         <button className="button" onClick={newRequest}><span>New<span className="wide-only"> request</span></span></button>
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
@@ -372,7 +378,7 @@ export default function App() {
               <div className="menu" onClick={() => setMore(false)}>
                 <button onClick={exportFile}>Export request</button>
                 <button onClick={() => file.current.click()}>Import request</button>
-                <button onClick={deleteRequest}>Delete request</button>
+                <button onClick={() => deleteRequest()}>Delete request</button>
                 <hr />
                 <button onClick={() => setSettingsOpen(true)}>Settings</button>
               </div>

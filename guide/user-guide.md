@@ -31,7 +31,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 - A card lists its direct sub-tasks. Click one to read its description.
 - **Double-click a card** to open it. Its sub-tasks are then cards with wires of their own, between a request and a done node. The bar at the top left takes you back.
-- **The menu at the top** has every request, with its tasks and their sub-tasks to fold out, and the status of each. Click a request or a task with sub-tasks to open it. Any other task shows in the network it is in.
+- **The menu at the top** has every request, with its tasks and their sub-tasks to fold out, and the status of each. Click a request or a task with sub-tasks to open it. Any other task shows in the network it is in. The bin on a row, or `Delete`, removes that request or task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
 - Press `E` to see all networks at once, each in a frame.
 

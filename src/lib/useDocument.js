@@ -66,8 +66,9 @@ export function useDocument() {
   }, []);
 
   // Edits the graph at a path of task ids in the current request.
-  const editAt = useCallback((path, fn, group) => change((d) => {
-    const graph = rootOf(d);
+  /** Edits the network at a path, in the open request or in the one with id `request`. */
+  const editAt = useCallback((path, fn, group, request) => change((d) => {
+    const graph = rootOf(request ? { ...d, current: request } : d);
     const next = editInside(graph, path, fn);
     return next === graph ? d : { ...d, graphs: d.graphs.map((g) => (g.id === graph.id ? unlink(next) : g)) };
   }, group), [change]);

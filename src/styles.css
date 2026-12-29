@@ -63,6 +63,11 @@ h1 { font-size: 17px; font-weight: 700; margin-right: 8px; }
 .fold-toggle:hover { color: var(--text); }
 [aria-expanded='true'] > .fold-toggle .chevron { transform: rotate(90deg); }
 .request-tree .dot { flex: none; margin-right: 9px; }
+.menu .tree-remove { width: 30px; min-height: 0; height: 28px; margin: 0 -5px 0 auto; padding: 0; justify-content: center; flex: none; opacity: 0; }
+[role='treeitem']:is(:hover, :focus, :focus-within) > .tree-remove { opacity: 1; }
+.tree-remove:hover { background: #2b2b2b; }
+.tree-remove:hover .icon { color: var(--text); }
+@media (hover: none) { .menu .tree-remove { opacity: 1; } }
 .tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unsaved { color: var(--progress); font-size: 14px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; background: var(--raised); border-radius: 3px; white-space: nowrap; flex: none; }
@@ -291,7 +296,7 @@ a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
 }
 .is-wiring, .is-wiring * { cursor: crosshair !important; }
 
-.message { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 9px 15px; background: #e4e4e4; color: var(--ink); border-radius: 4px; box-shadow: 0 4px 18px #0007; z-index: 10; }
+.message { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 9px 15px; background: #e4e4e4; color: var(--ink); border-radius: 4px; box-shadow: 0 4px 18px #0007; z-index: 21; }
 .message button { margin-left: 12px; font-weight: 700; text-decoration: underline; }
 
 /* Progress */
@@ -482,6 +487,7 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
   .menu.request-tree { left: 10px; right: 10px; top: 54px; width: auto; }
   .request-tree [role='treeitem'] { min-height: 44px; padding-left: calc(var(--level) * 16px); }
   .fold-toggle { width: 40px; }
+  .menu .tree-remove { width: 44px; height: 44px; margin-right: -9px; }
   .bar { flex-wrap: wrap; }
   .bar, .tools { padding: 7px 10px; }
   .tools { justify-content: space-between; gap: 2px; border: 0; border-top: 1px solid var(--line); padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
