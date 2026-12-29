@@ -45,17 +45,19 @@ function Reasons({ graph, id, className = '' }) {
   );
 }
 
-/** A sub-task in the list on a card. `graph` is the graph inside the card's task. */
-function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
+/** A sub-task in the list on a card. `graph` is the graph inside the card's task, `marked` the department to highlight. */
+function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) {
   const [open, setOpen] = useState(false);
   const owner = ownerOf(graph, task.id);
   const flag = flagOf(graph, task.id);
   const inside = hasSubTasks(task);
+  const isMarked = marked && departmentIdsOf(graph, task.id).includes(marked);
   const name = task.name || 'Untitled task';
   // The card has the label for sub-tasks that are of the same department.
   const own = departmentIdsOf(graph, task.id).filter((d) => d !== graph.context.department);
   return (
-    <li className={`task${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
+    <li style={isMarked ? { '--mark': departmentOf(marked).color } : undefined}
+      className={`task${isMarked ? ' is-marked' : marked ? ' is-faded' : ''}${selected ? ' is-selected' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={id}>
         <Port id={id} side="in" label={name} />
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -83,8 +85,8 @@ function SubTaskRow({ graph, task, id, selected, onOpenFlag, onEnter }) {
   );
 }
 
-/** The top of a card or frame. */
-function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onEnter }) {
+/** The top of a card or frame. `markable` has the departments that sub-tasks on the card are of, `marked` the highlighted one. */
+function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onEnter }) {
   const isNotify = node.kind === 'notify';
   const isChart = node.kind === 'chart';
   const isCombine = node.kind === 'combine';
@@ -94,10 +96,11 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
   const departmentId = isTask ? departmentIdOf(graph, node.id) : null;
   // In a frame the sub-tasks show their own labels.
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
-  const labels = others.map((d) => <DepartmentLabel key={d} id={d} title={isTask ? 'From its sub-tasks' : undefined} />);
   const flag = flagOf(graph, node.id);
   const combined = isCombine ? sourcesOf(graph, node.id) : [];
   const name = isMerge || isNotify || isChart || isCombine ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const marking = (d) => (markable.includes(d) ? { task: name, onMark, isMarked: marked === d } : null);
+  const labels = others.map((d) => <DepartmentLabel key={d} id={d} {...marking(d)} />);
   return (
     <header className="node-head" data-key={id}>
       {['work', 'done', 'notify', 'chart'].includes(node.kind) && <Port id={id} side="in" label={name} />}
@@ -105,7 +108,7 @@ function Head({ graph, node, id, isFrame, onOpenFlag, onOpenDepartment, onOpenTr
         <button title={name}><strong>{name}</strong></button>
         {isTask && (
           <div className="labels">
-            {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} />}
+            {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} {...marking(departmentId)} />}
             {labels}
           </div>
         )}
@@ -182,12 +185,20 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
   const { isLong: long, limit, all, setAll } = useFold(subs.length);
   const chosenIsHidden = long && subs.findIndex((s) => s.id === chosen) >= limit;
   useEffect(() => { if (chosenIsHidden) setAll(true); }, [chosenIsHidden]);
+  const inside = subs.length ? boardOf(graph, node.id) : null;
+  const markable = subs.flatMap((s) => departmentIdsOf(inside, s.id));
+  const [mark, setMark] = useState(null);
+  const marked = markable.includes(mark) ? mark : null;
+  const onMark = (d) => {
+    setMark(d === marked ? null : d);
+    if (d !== marked && subs.slice(limit).some((s) => departmentIdsOf(inside, s.id).includes(d))) setAll(true);
+  };
   const shown = long && !all ? subs.slice(0, limit) : subs;
 
   return (
     <article ref={ref} className={`node node-${node.kind}${selected === id ? ' is-selected' : ''}${cutClass(graph, node)}`} data-node={id}
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
-      <Head graph={graph} node={node} id={id} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
+      <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
@@ -197,13 +208,10 @@ function TaskCard({ graph, node, id, x, y, pins, selected, onMeasure, onOpenFlag
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}
       {subs.length > 0 && (
         <ul className="tasks">
-          {shown.map((s) => {
-            const inside = boardOf(graph, node.id);
-            return (
-              <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id}
-                onOpenFlag={onOpenFlag} onEnter={onEnter} />
-            );
-          })}
+          {shown.map((s) => (
+            <SubTaskRow key={s.id} graph={inside} task={nodeOf(inside, s.id)} id={subKey(id, s.id)} selected={chosen === s.id} marked={marked}
+              onOpenFlag={onOpenFlag} onEnter={onEnter} />
+          ))}
         </ul>
       )}
       {long && <button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${subs.length - limit} more`}</button>}

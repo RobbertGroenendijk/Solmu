@@ -3,7 +3,7 @@ import { hasSubTasks, isMain, isEnd, linksOf, boardOf, passesOn, splitKey } from
 import { GRID, arrange, arrangeMain } from './layout.js';
 
 // A frame shows the board of a task in place: a head like that of a card, and the sub-tasks below it.
-export const HEAD = 52; // As high as a head with one label.
+export const HEAD = 58; // As high as a head with one label.
 const SIDE = 60; // Room for the wires between the edge of a frame and the work inside.
 const TOP = 24;
 const FOOT = 56;

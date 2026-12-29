@@ -2,10 +2,21 @@ import { DEPARTMENTS, departmentOf } from '../config.js';
 import { nodeOf } from '../lib/graph.js';
 import PopMenu from './PopMenu.jsx';
 
-/** The coloured label of a department. With `onOpen` it is a button to change it, also when there is none yet. */
-export function DepartmentLabel({ id, task, title, onOpen }) {
+/**
+ * The coloured label of a department. With `onOpen` it is a button to change it, also when there is none yet. With
+ * `onMark` it is a button that marks the sub-tasks of that department, and `isMarked` says whether it does.
+ */
+export function DepartmentLabel({ id, task, title, onOpen, onMark, isMarked }) {
   const department = id ? departmentOf(id) : null;
   const look = { className: `label${department ? '' : ' is-empty'}`, style: { background: department?.color } };
+  if (onMark) {
+    return (
+      <button {...look} aria-pressed={isMarked} title={isMarked ? 'Stop highlighting' : `Highlight the sub-tasks of ${department.name}`} aria-label={`Highlight ${department.name} in ${task}`}
+        onClick={() => onMark(id)}>
+        {department.name}
+      </button>
+    );
+  }
   if (!onOpen) return department && <span {...look} title={title}>{department.name}</span>;
   return (
     <button {...look} aria-haspopup="menu" title="Change department" aria-label={`Department of ${task}: ${department?.name || 'none'}. Change.`}
