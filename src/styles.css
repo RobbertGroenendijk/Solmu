@@ -158,13 +158,29 @@ textarea { resize: vertical; display: block; }
 .wire-actions button { height: 34px; padding: 0 12px; white-space: nowrap; background: #e4e4e4; color: var(--ink); font-weight: 600; }
 
 /* Where you are, when inside a task. */
-.crumbs { position: absolute; z-index: 5; top: 10px; left: 10px; max-width: calc(100% - 20px); display: flex; align-items: center; background: var(--pane); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 3px 12px #0005; }
+.crumbs { position: absolute; z-index: 5; top: 10px; left: 10px; max-width: calc(100% - 310px); display: flex; align-items: center; background: var(--pane); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 3px 12px #0005; }
 .crumbs ol { display: flex; overflow-x: auto; list-style: none; padding: 0; white-space: nowrap; }
 .crumbs li { display: flex; align-items: center; }
 .crumbs li:not(:last-child)::after { content: '/'; color: #7d7d7d; }
 .crumbs li > * { padding: 5px 9px; }
 .crumbs li > span { font-weight: 600; padding-right: 13px; }
 .crumbs li > button { color: var(--muted); }
+
+/* The search bar on a board */
+.search { position: absolute; z-index: 6; top: 10px; right: 10px; width: 280px; height: 34px; display: flex; align-items: center; background: var(--pane); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 3px 12px #0005; }
+.search:focus-within { border-color: #9a9a9a; }
+.search > .icon { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+.search input { flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0 6px 0 34px; background: none; border: 0; outline: none; }
+.search .icon-button { flex: none; }
+.search-results { position: absolute; top: calc(100% + 5px); right: -1px; left: -1px; max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain; padding: 5px; background: var(--pane); border: 1px solid #1f1f1f; border-radius: 4px; box-shadow: 0 8px 28px #0008; }
+.search-results ul { list-style: none; padding: 0; margin: 0; }
+.search-results li { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 8px; border-radius: 3px; cursor: pointer; line-height: 1.25; }
+.search-results li[aria-selected='true'] { background: var(--raised); }
+.search-results li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.search-results small { display: block; color: var(--muted); }
+.search-results .dot { flex: none; }
+.search-results .department-dot { margin: 0; }
+.search-results p { padding: 8px; color: var(--muted); }
 
 /* Nodes */
 .node { position: absolute; width: 264px; background: var(--node); border-radius: 5px; box-shadow: 0 0 0 1px #1e1e1e, 0 3px 10px #0004; }
@@ -516,6 +532,14 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
   .segments button, .menu button { min-height: 40px; }
   .parameters { border-left: 0; border-top: 1px solid #1f1f1f; }
   input:not([type]), select, textarea { font-size: 16px; min-height: 42px; } /* 16px stops iOS from zooming in */
+  /* On a phone only the magnifying glass shows, until it is tapped. */
+  .crumbs { max-width: calc(100% - 74px); }
+  .search { width: 44px; height: 44px; }
+  .search.is-open { width: calc(100% - 20px); }
+  .search > .icon { left: 13px; }
+  .search input { padding-left: 40px; }
+  .search:not(.is-open) input { padding: 0; opacity: 0; cursor: pointer; }
+  .search-results { max-height: 45vh; }
   .crumbs li > * { min-height: 42px; display: flex; align-items: center; }
   .more .menu { top: 46px; }
   .layout .menu { top: auto; bottom: 48px; right: auto; left: -60px; }

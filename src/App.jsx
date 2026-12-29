@@ -9,6 +9,7 @@ import NotifyDialog from './components/NotifyDialog.jsx';
 import Parameters from './components/Parameters.jsx';
 import { ListLimit } from './components/ListLimit.jsx';
 import BoardTree from './components/BoardTree.jsx';
+import Search from './components/Search.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
@@ -59,6 +60,7 @@ export default function App() {
   const [message, setMessage] = useState(() => (unreadable ? { text: 'Part of your saved work could not be read. A copy is kept in this browser.' } : null)); // { text, undo }
   const canvas = useRef(null);
   const file = useRef(null);
+  const search = useRef(null);
 
   const say = useCallback((text, canBeUndone = false) => setMessage({ text, undo: canBeUndone }), []);
   useEffect(() => {
@@ -111,6 +113,13 @@ export default function App() {
       dive(() => at);
       setSelected({ type: 'node', key: id });
     }
+  };
+
+  /** Goes to a task that was searched for, and brings it close. Another board first has to be drawn. */
+  const goToFound = ({ graph: there, id }) => {
+    const at = g.pathOf(there);
+    openTask(at, id);
+    if (at.join('/') !== path.join('/')) setTimeout(() => canvas.current.frame([[...at, id].join('/'), id]), 80);
   };
 
   const goTo = useRef(null);
@@ -317,9 +326,11 @@ export default function App() {
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       if (key === 'y') { e.preventDefault(); redo(); }
+      if (key === 'k') { e.preventDefault(); search.current.focus(); }
       return;
     }
     if (e.altKey) return;
+    if (key === '/') { e.preventDefault(); search.current.focus(); }
     // As in Houdini, Tab opens the add menu only while the pointer is over the board.
     // Everywhere else it keeps moving the keyboard focus.
     if (key === 'tab' && !e.shiftKey && canvas.current.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
@@ -401,6 +412,7 @@ export default function App() {
         </ListLimit>
         {onMain && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
+        <Search board={board} graph={graph} inputRef={search} onPick={goToFound} />
         {message && (
           <div className="message" role="status">
             {message.text}

@@ -11,6 +11,7 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 - **Shows what waits for what.** Wire tasks and sub-tasks together. A task turns to *awaiting* by itself once everything before it is done.
 - **Breaks work up as far as you like.** Every task has a board of its own, for the tasks inside it.
 - **Starts from one main board.** It works like any other board, and everything else is inside its tasks.
+- **Finds any task.** Search by name, department, owner or key, on every board at once.
 - **Connects separate boards.** A merge node waits for tasks anywhere else.
 - **Shows progress** at any point, in rings, bars, tiles or numbers.
 - **Collects updates for people** and prepares one Slack or email message, instead of one for every change.

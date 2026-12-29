@@ -54,6 +54,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 - **The menu at the top** has the main board and every task on it, with their sub-tasks to fold out, and the status of each. Click a task with sub-tasks to open its board. Any other task shows on the board it is on. The bin on a row, or `Delete`, removes that task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
 - **Click a department label** on a card with sub-tasks to highlight the ones that have work for that department. Click it again to stop. On a card without sub-tasks, the label changes the department. For a task with sub-tasks, change it in Parameters.
+- **Search tasks** at the top right of a board finds tasks on every board, by name, department, owner, key, Jira issue or description. Pick one to go to it.
 - Press `E` to see all boards at once, each in a frame.
 
 ![A board with the boards inside it in one view](images/boards.png)
@@ -195,6 +196,7 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
 | Add a node | `Tab`, or double-click the canvas | Add node |
+| Search tasks | `/` or `Ctrl+K` | The magnifying glass at the top right |
 | Connect | Drag between ports, or click one and then the other | The same |
 | Add a connected node | Pull a wire onto empty canvas | The same |
 | Move around | Drag the canvas, scroll to zoom | Drag, pinch |
