@@ -60,7 +60,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 ![A board with the boards inside it in one view](images/boards.png)
 
-**Owners** can have a link to their Slack profile. The initials on a card open it.
+**Owners** can have a link to their Slack profile. Fold out a sub-task on a card to see its owner and open that link, or select a task to see it in Parameters.
 
 **Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
 

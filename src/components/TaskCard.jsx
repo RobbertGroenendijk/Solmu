@@ -12,7 +12,6 @@ import { useFold } from './ListLimit.jsx';
 import Port from './Port.jsx';
 import { MergedList, originOf } from './Merged.jsx';
 import { NoticeBell, NotifyBody, TriggerLabels } from './Notify.jsx';
-import { OwnerMark } from './Owner.jsx';
 import { Chart, ViewLabel } from './Visualiser.jsx';
 
 function FlagButton({ id, name, flag, onOpenFlag }) {
@@ -68,7 +67,6 @@ function SubTaskRow({ graph, task, id, selected, marked, onOpenFlag, onEnter }) 
           {own.map((d) => <i key={d} className="department-dot" style={{ background: departmentOf(d).color }} title={departmentOf(d).name} />)}
         </button>
         {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
-        <OwnerMark owner={task.owner} />
         <JiraLink task={task} />
         <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />
         <Port id={id} side="out" label={name} />
@@ -122,7 +120,6 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
       </div>
       {source && <button className="task-inside" title="Go to its source (I)" aria-label={`Go to the source of ${name}`} onClick={() => onEnter(id)}><Icon name="merge" /></button>}
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
-      <OwnerMark owner={source ? source.node.owner : node.owner} />
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
       {(node.kind === 'done' || isMerge || combined.length > 0) && (

@@ -317,9 +317,6 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .task-inside .icon { width: 15px; height: 15px; }
 .fold-inside { display: flex; align-items: center; gap: 7px; min-height: 30px; margin: 0 14px 9px 32px; color: var(--muted); }
 /* Initials of an owner. */
-.owner-mark { align-self: center; flex: none; width: 24px; height: 24px; margin-right: 7px; display: grid; place-items: center; border-radius: 50%; background: #1f1f1f; color: #f0f0f0; font-size: 11px; font-weight: 700; line-height: 1; text-decoration: none; user-select: none; }
-a.owner-mark { box-shadow: 0 0 0 1.5px #a9d0f5; }
-.node-start .owner-mark { margin-right: 20px; }
 .fold a { color: #a9d0f5; }
 .task-jira { align-self: center; padding: 6px 8px 6px 2px; font-size: 13px; color: #a9d0f5; white-space: nowrap; text-underline-offset: 2px; }
 .chevron { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; transition: transform .15s; }

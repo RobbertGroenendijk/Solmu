@@ -1,15 +1,6 @@
 import { useEffect, useState } from 'react';
-import { displayName, initials, readProfile, renamed, reprofiled } from '../lib/people.js';
+import { readProfile, renamed, reprofiled } from '../lib/people.js';
 import { Icon } from './Icons.jsx';
-
-/** Initials on a node or task. Opens the Slack profile when there is one. */
-export function OwnerMark({ owner }) {
-  if (!owner) return null;
-  const text = initials(owner.name);
-  return owner.slack
-    ? <a className="owner-mark" href={owner.slack} target="_blank" rel="noreferrer" draggable={false} title={`${displayName(owner)}. Open in Slack.`} aria-label={`${displayName(owner)}, open in Slack`}>{text}</a>
-    : <span className="owner-mark" role="img" title={owner.name} aria-label={owner.name}>{text}</span>;
-}
 
 /** Name and Slack link, always both shown. */
 export function OwnerField({ id, owner, people, fallback, onChange }) {

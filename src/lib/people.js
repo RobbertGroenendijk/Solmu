@@ -73,9 +73,3 @@ export function reprofiled(owner, slack, people) {
   if (owner?.name) return { ...owner, slack };
   return slack && (people.find((p) => p.slack === slack) || { name: '', slack });
 }
-
-export function initials(name) {
-  if (!name.trim()) return '@';
-  const words = name.split(/\s+/).filter(Boolean);
-  return [words[0], words.length > 1 ? words.at(-1) : ''].map((w) => [...w][0] || '').join('').toUpperCase();
-}
