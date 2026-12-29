@@ -1,0 +1,54 @@
+import { DEPARTMENTS, FLAGS } from '../config.js';
+
+// Each example can be pressed to try it.
+const PARTS = [
+  ['Text and patterns', [
+    ['jump', 'Text anywhere in a name, department, owner, key or description'],
+    ['"final sheet"', 'Words that belong together'],
+    ['final*', 'Names that start with “final”. The * is any text'],
+    ['*sheet', 'Names that end with “sheet”'],
+    ['?ace', 'The ? is exactly one character'],
+  ]],
+  ['Where it is', [
+    ['depth:1', 'Only tasks on the main board'],
+    ['depth:2-3', 'From two to three levels deep'],
+    ['depth:3+', 'Three levels or deeper. Also depth:<3'],
+    ['in:*attack', 'Everything inside a task, however deep'],
+    ['*attack/*', 'Directly inside a task, as a path from the main board'],
+    ['*attack/**', 'The same, at any depth'],
+    ['**/final*', 'Names that start with “final”, anywhere'],
+  ]],
+  ['What it is', [
+    ['dept:audio', `Department: ${DEPARTMENTS.map((d) => d.name).join(', ')}`],
+    ['status:blocked', `Status: ${FLAGS.map((f) => f.name).join(', ')}`],
+    ['owner:anna', 'Owner. Use owner:none for tasks without one'],
+    ['jira:none', 'Jira issue, such as jira:GAME-12, or none'],
+    ['has:subtasks', 'Also has:owner, has:jira, has:department and has:description'],
+    ['name:jump', 'Only in the name. Also key: and desc:'],
+  ]],
+  ['Putting it together', [
+    ['dept:audio,vfx', 'A comma means one or the other'],
+    ['depth:2 dept:code', 'A space means both'],
+    ['depth:1 -status:done', 'A minus means not'],
+    ['dept:"game design"', 'Quotes for a value with a space'],
+  ]],
+];
+
+/** Explains what can be typed in the search bar. The rules themselves are in lib/search.js. */
+export default function SearchHelp({ onTry }) {
+  return (
+    <div className="search-results search-help" role="region" aria-label="How to search">
+      <p>Press an example to try it.</p>
+      {PARTS.map(([title, examples]) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          <ul>
+            {examples.map(([example, meaning]) => (
+              <li key={example}><button type="button" title="Try it" onClick={() => onTry(example)}><code>{example}</code><span>{meaning}</span></button></li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

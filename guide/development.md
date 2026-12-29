@@ -54,7 +54,7 @@ In `src/lib/`, without React unless noted:
 | `people.js` | Owners, recipients and Slack links |
 | `jira.js` | Reading Jira links |
 | `keys.js` | Making and reading the keys of tasks |
-| `search.js` | Finding tasks on every board |
+| `search.js` | Finding tasks on every board, and the patterns and filters for it |
 | `sample.js` | The example tasks |
 | `settings.js` | Preferences and their options |
 | `storage.js` | Loading and saving |
@@ -72,7 +72,7 @@ In `src/components/`, the main ones:
 | `Combined.jsx` | The pins of a combine node |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
-| `Search.jsx` | The search bar on a board |
+| `Search.jsx`, `SearchHelp.jsx` | The search bar on a board, and its explanation |
 | `BoardTree.jsx` | The menu at the top, with all boards and tasks |
 | `ListLimit.jsx` | How long a list on a card gets before it folds |
 | `PopMenu.jsx` | The menu that the other pop-up menus use |

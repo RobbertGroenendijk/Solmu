@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf } from '../lib/graph.js';
-import { findTasks } from '../lib/search.js';
+import { findTasks, readSearch } from '../lib/search.js';
 import { FlagMark, Icon } from './Icons.jsx';
+import SearchHelp from './SearchHelp.jsx';
 
 const SHOWN = 40; // Enough to scroll through. Typing more finds the rest.
 
@@ -11,13 +12,25 @@ export default function Search({ board, graph, inputRef, onPick }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
+  const [help, setHelp] = useState(false);
+  const box = useRef(null);
   const list = useRef(null);
   const found = useMemo(() => (open ? findTasks(board, text, graph) : []), [open, board, text, graph]);
   const shown = found.slice(0, SHOWN);
   const current = Math.min(at, shown.length - 1);
-  const isShown = open && text.trim() !== '';
+  const isShown = open && !help && text.trim() !== '';
+  const { problem } = isShown ? readSearch(text) : {};
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
+  useEffect(() => {
+    if (!help) return undefined;
+    const onPress = (e) => { if (!box.current.contains(e.target)) setHelp(false); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setHelp(false); } };
+    document.addEventListener('pointerdown', onPress, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('keydown', onKey, true); };
+  }, [help]);
 
+  const type = (value) => { setText(value); setAt(0); setHelp(false); };
   const close = () => { setText(''); setAt(0); inputRef.current.blur(); };
   const pick = (task) => { close(); onPick(task); };
   const onKeyDown = (e) => {
@@ -31,12 +44,15 @@ export default function Search({ board, graph, inputRef, onPick }) {
   };
 
   return (
-    <div className={`search${open || text ? ' is-open' : ''}`} role="search">
+    <div ref={box} className={`search${open || text || help ? ' is-open' : ''}`} role="search">
       <Icon name="search" />
-      <input ref={inputRef} value={text} placeholder="Search tasks" title="Search tasks (/)" aria-label="Search tasks" autoComplete="off" spellCheck={false}
+      <input ref={inputRef} value={text} placeholder="Search tasks" title="Search tasks (/)" aria-label="Search tasks" autoComplete="off" autoCapitalize="none" spellCheck={false}
         role="combobox" aria-expanded={isShown} aria-controls="search-results" aria-activedescendant={isShown && shown.length ? `search-${current}` : undefined}
-        onChange={(e) => { setText(e.target.value); setAt(0); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKeyDown} />
-      {text && <button className="icon-button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { setText(''); inputRef.current.focus(); }}><Icon name="close" /></button>}
+        onChange={(e) => type(e.target.value)} onFocus={() => { setOpen(true); setHelp(false); }} onBlur={() => setOpen(false)} onKeyDown={onKeyDown} />
+      {text && <button className="icon-button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { type(''); inputRef.current.focus(); }}><Icon name="close" /></button>}
+      <button className="icon-button search-info" title="How to search" aria-label="How to search" aria-expanded={help} onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { setHelp(!help); if (!help) inputRef.current.blur(); }}><Icon name="info" /></button>
+      {help && <SearchHelp onTry={(example) => { type(example); inputRef.current.focus(); }} />}
       {isShown && (
         // Pressing in the list keeps the focus in the field, so the list stays until something is picked.
         <div className="search-results" onMouseDown={(e) => e.preventDefault()}>
@@ -52,7 +68,8 @@ export default function Search({ board, graph, inputRef, onPick }) {
               );
             })}
           </ul>
-          {!found.length && <p>No tasks found. Try a name, department, owner or key.</p>}
+          {problem && <p className="waiting">{problem}</p>}
+          {!found.length && !problem && <p>No tasks found.</p>}
           {found.length > SHOWN && <p>{found.length - SHOWN} more. Keep typing to narrow it down.</p>}
         </div>
       )}

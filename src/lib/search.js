@@ -1,34 +1,157 @@
-// Finds tasks by what is written on them, on every board.
-import { departmentOf } from '../config.js';
-import { boardsOf, departmentIdOf, once, ownerOf, trailOf } from './graph.js';
-import { issueKey } from './jira.js';
+// Finds tasks on every board, by what is written on them and with patterns.
+//
+// A search is a list of words, and a task has to match all of them:
+//
+// jump          text that can be anywhere. "two words" keeps them together
+// final*        a pattern for the whole name: * is any text and ? is one character
+// a/b, a/**     a pattern for the path from the main board: ** is any number of levels
+// dept:audio    a filter, see FILTERS. Commas mean or: dept:audio,vfx
+// -word         anything but that, also for patterns and filters
+//
+// The help in the search bar (SearchHelp.jsx) explains the same to users.
+import { departmentOf, flagName } from '../config.js';
+import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, trailOf } from './graph.js';
+import { issueKey, readIssue } from './jira.js';
 
 /** Without capitals and accents, so "cafe" finds "Café". */
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Every task with the text to search in: { graph, id, name, trail, department, title, own, all }. */
+const isGlob = (text) => /[*?]/.test(text);
+const escaped = (text) => text.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+
+/** Whether text fits a pattern as a whole, or has it anywhere when there is no * or ? in it. */
+function fits(pattern, text) {
+  if (!isGlob(pattern)) return text.includes(pattern);
+  return new RegExp(`^${escaped(pattern).replace(/\*+/g, '.*').replace(/\?/g, '.')}$`, 'su').test(text);
+}
+
+/** Whether the names from the main board to a task fit the parts of a path, where ** is any number of levels. */
+function pathFits([part, ...parts], [name, ...names]) {
+  if (part === undefined) return name === undefined;
+  if (part === '**' && !parts.length) return name !== undefined; // a/** is what is inside a, not a itself.
+  if (part === '**') return pathFits(parts, name === undefined ? [] : [name, ...names]) || (name !== undefined && pathFits(['**', ...parts], names));
+  return name !== undefined && fits(part, name) && pathFits(parts, names);
+}
+
+/** Reads 2, 2-3, 2+, >1, >=2, <3 and <=3 as [lowest, highest], or null. */
+function readRange(text) {
+  const [, sign, from, rest, to] = text.match(/^(>=|<=|>|<)?(\d+)(?:(\+|-|\.\.)(\d*))?$/) || [];
+  if (!from || (sign && rest) || (rest === '+' && to)) return null;
+  const n = Number(from);
+  if (sign) return { '>': [n + 1, Infinity], '>=': [n, Infinity], '<': [0, n - 1], '<=': [0, n] }[sign];
+  if (!rest) return [n, n];
+  return [n, to ? Number(to) : Infinity];
+}
+
+/** Also without spaces, so status:todo finds To do. */
+const anyFits = (value, texts) => texts.some((t) => fits(value, t) || fits(value, t.replaceAll(' ', '')));
+const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits(value, texts));
+
+const HAS = {
+  subtasks: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
+  description: (e) => Boolean(e.node.description), department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
+};
+const hasOf = (value) => Object.keys(HAS).find((k) => k.startsWith(value.replace(/[ -]/g, ''))) || null;
+
+/** Each gives a test for one value: does this task match it? `bad` says what is wrong with a value. */
+const FILTERS = {
+  name: { test: (e, v) => fits(v, e.title) },
+  dept: { test: (e, v) => (v === 'none' ? !HAS.department(e) : Boolean(e.department) && anyFits(v, [plain(e.department.name), e.department.id])) },
+  status: { test: (e, v) => { const flag = flagOf(e.graph, e.id); return anyFits(v, [plain(flagName(flag)), flag]); } },
+  owner: { test: (e, v) => orNone(e.owner ? [plain(e.owner)] : [])(v) },
+  jira: { test: (e, v) => orNone(e.node.jira ? [plain(issueKey(e.node.jira))] : [])(v) },
+  key: { test: (e, v) => fits(v, plain(e.node.key)) },
+  desc: { test: (e, v) => orNone(e.node.description ? [plain(e.node.description)] : [])(v) },
+  in: { test: (e, v) => e.around.some((name) => fits(v, name)) },
+  depth: {
+    test: (e, v) => { const [low, high] = readRange(v); return e.around.length + 1 >= low && e.around.length + 1 <= high; },
+    bad: (v) => (readRange(v) ? null : `“${v}” is not a depth. Try depth:2, depth:2-3 or depth:3+.`),
+  },
+  has: { test: (e, v) => HAS[hasOf(v)](e), bad: (v) => (hasOf(v) ? null : `“${v}” can't be used with has. Try has:owner, has:jira, has:subtasks or has:description.`) },
+};
+const SAME = { department: 'dept', dep: 'dept', is: 'status', description: 'desc', level: 'depth' };
+
+/** The words of a search, where quotes keep words together: [{ text, colon }], with where the first : outside quotes is. */
+function wordsOf(text) {
+  const words = [];
+  let word = null;
+  let quoted = false;
+  for (const c of plain(text).replace(/[\u201c\u201d\u201e]/g, '"')) {
+    if (/\s/.test(c) && !quoted) { word = null; continue; }
+    if (!word) words.push(word = { text: '', colon: -1 });
+    if (c === '"') { quoted = !quoted; continue; }
+    if (c === ':' && !quoted && word.colon < 0) word.colon = word.text.length;
+    word.text += c;
+  }
+  return words.filter((w) => w.text);
+}
+
+/**
+ * Reads a search: { words, tests, problem }. `words` is the plain text to look for, `tests` are for everything else,
+ * and `problem` says why part of it was left out.
+ */
+export function readSearch(input) {
+  const words = [];
+  const tests = [];
+  let problem = null;
+  for (const { text: whole, colon: at } of wordsOf(input)) {
+    const not = whole.length > 1 && whole.startsWith('-');
+    const text = not ? whole.slice(1) : whole;
+    const add = (test) => tests.push(not ? (e) => !test(e) : test);
+    const colon = at - (not ? 1 : 0);
+    const said = colon > 0 ? text.slice(0, colon) : '';
+    const filter = Object.hasOwn(SAME, said) ? SAME[said] : said;
+    if (Object.hasOwn(FILTERS, filter)) {
+      const { test, bad } = FILTERS[filter];
+      const values = text.slice(colon + 1).split(',').map((v) => v.trim()).filter(Boolean);
+      const wrong = bad && values.map(bad).find(Boolean);
+      if (wrong) problem = wrong;
+      else if (values.length) add((e) => values.some((v) => test(e, v)));
+    } else if (/^https?:/.test(text)) {
+      const issue = readIssue(text);
+      add((e) => Boolean(e.node.jira) && (issue ? plain(e.node.jira) === plain(issue) : plain(e.node.jira).includes(text)));
+    } else if (text.includes('/')) {
+      // While you are still typing "attack/", it already lists what is in there.
+      const parts = text.replace(/^\//, '').replace(/\/$/, '/*').split('/').filter(Boolean);
+      add((e) => pathFits(parts, [...e.around, e.title]) || (!isGlob(text) && e.all.includes(text)));
+    } else if (isGlob(text)) add((e) => fits(text, e.title));
+    else if (not) add((e) => e.all.includes(text));
+    else {
+      words.push(text);
+      if (/^[a-z]+$/.test(said)) problem = `There is no filter called “${said}”.`;
+    }
+  }
+  return { words, tests, problem };
+}
+
+/**
+ * Every task with the text to search in: { graph, id, node, name, trail, around, department, owner, title, own, all }.
+ * around has the names of the tasks it is inside of, from the main board down.
+ */
 const entries = (board) => once(board, 'search', () => boardsOf(board).flatMap((graph) => {
   const trail = trailOf(graph);
+  const around = pathOf(graph).length ? trail.map(plain) : [];
   return graph.nodes.filter((n) => n.kind === 'work').map((node) => {
     const name = node.name || 'Untitled task';
     const departmentId = departmentIdOf(graph, node.id);
     const department = departmentId ? departmentOf(departmentId) : null;
-    const own = plain([name, node.key, department?.name, ownerOf(graph, node.id)?.name, node.jira && issueKey(node.jira)].filter(Boolean).join(' '));
-    return { graph, id: node.id, name, trail, department, title: plain(name), own, all: plain([own, node.description, ...trail].join(' ')) };
+    const owner = ownerOf(graph, node.id)?.name || null;
+    const own = plain([name, node.key, department?.name, owner, node.jira && issueKey(node.jira)].filter(Boolean).join(' '));
+    return { graph, id: node.id, node, name, trail, around, department, owner, title: plain(name), own, all: plain([own, node.description, ...trail].join(' ')) };
   });
 }));
 
 /**
- * The tasks that match every word, best first: { graph, id, name, trail, department }. A word can also be in the
+ * The tasks that match a search, best first: { graph, id, name, trail, department }. A plain word can also be in the
  * description or the names of the boards around a task, but not all of them, or a board's name would find all of it.
  * `here` is the open graph, whose tasks come before equally good ones elsewhere.
  */
 export function findTasks(board, text, here = board) {
-  const said = plain(text).trim().replace(/\s+/g, ' ');
-  if (!said) return [];
-  const words = said.split(' ');
+  const { words, tests } = readSearch(text);
+  if (!words.length && !tests.length) return [];
+  const said = words.join(' ');
   const rank = (e) => {
-    if (!words.every((w) => e.all.includes(w))) return null;
+    if (!words.every((w) => e.all.includes(w)) || !tests.every((test) => test(e))) return null;
     if (e.title.startsWith(said)) return 0;
     if (e.title.includes(` ${said}`)) return 1;
     if (words.every((w) => e.title.includes(w))) return 2;
@@ -36,7 +159,8 @@ export function findTasks(board, text, here = board) {
     const around = plain(e.trail.join(' '));
     return words.every((w) => around.includes(w)) ? null : 4;
   };
-  const isHere = (e) => (e.graph.id === here.id && (e.graph.context?.path || []).join('/') === (here.context?.path || []).join('/') ? 0 : 1);
+  const path = pathOf(here).join('/');
+  const isElsewhere = (e) => (pathOf(e.graph).join('/') === path ? 0 : 1);
   return entries(board).map((e) => ({ e, r: rank(e) })).filter(({ r }) => r !== null)
-    .sort((a, b) => a.r - b.r || isHere(a.e) - isHere(b.e)).map(({ e }) => e);
+    .sort((a, b) => a.r - b.r || isElsewhere(a.e) - isElsewhere(b.e)).map(({ e }) => e);
 }

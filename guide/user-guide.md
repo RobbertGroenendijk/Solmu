@@ -11,6 +11,7 @@
 - [Progress](#progress)
 - [Layout](#layout)
 - [Settings](#settings)
+- [Searching](#searching)
 - [Shortcuts](#shortcuts)
 - [Your data](#your-data)
 - [Problems](#problems)
@@ -54,7 +55,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 - **The menu at the top** has the main board and every task on it, with their sub-tasks to fold out, and the status of each. Click a task with sub-tasks to open its board. Any other task shows on the board it is on. The bin on a row, or `Delete`, removes that task with everything in it. **Undo** brings it back.
 - A sub-task takes over the department and owner of the task it is in, unless it has its own. When departments are mixed, the card lists all of them.
 - **Click a department label** on a card with sub-tasks to highlight the ones that have work for that department. Click it again to stop. On a card without sub-tasks, the label changes the department. For a task with sub-tasks, change it in Parameters.
-- **Search tasks** at the top right of a board finds tasks on every board, by name, department, owner, key, Jira issue or description. Pick one to go to it.
+- **Search tasks** at the top right of a board finds tasks on every board, by name, department, owner, key, Jira issue or description. Pick one to go to it. See [Searching](#searching) for patterns and filters.
 - Press `E` to see all boards at once, each in a frame.
 
 ![A board with the boards inside it in one view](images/boards.png)
@@ -190,6 +191,29 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | New tasks | In parallel, or one after another, on every board |
 | Department of new tasks | What a new task starts with |
 | New visualisers show, New notify nodes listen for | What those nodes start with |
+
+## Searching
+
+The **i** in the search bar explains all of this too, with examples to click.
+
+| Type | To find |
+| --- | --- |
+| `jump` | Text anywhere in a name, department, owner, key, Jira issue or description |
+| `"final sheet"` | Words that belong together |
+| `final*`, `*sheet`, `?ace` | A pattern for the whole name: `*` is any text, `?` is one character |
+| `depth:1`, `depth:2-3`, `depth:3+`, `depth:<3` | Tasks at that depth. The main board is depth 1 |
+| `in:*attack` | Everything inside a task, however deep |
+| `*attack/*`, `*attack/**` | A path from the main board: directly inside a task, or at any depth |
+| `dept:audio` | A department, or `dept:none` |
+| `status:blocked` | A status. `status:todo` is To do |
+| `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
+| `has:subtasks` | Also `has:owner`, `has:jira`, `has:department` and `has:description` |
+| `name:`, `key:`, `desc:` | Text in only the name, key or description |
+
+- A space means both: `depth:2 dept:code`.
+- A comma means one or the other: `dept:audio,vfx`.
+- A minus means not: `-status:done`.
+- Filters take patterns too: `owner:a*`.
 
 ## Shortcuts
 
