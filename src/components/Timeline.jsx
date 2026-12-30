@@ -181,7 +181,7 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
       )}
       {rows.length > 0 && (
         <p className="time-note">
-          The earliest that is possible, from today, without weekends.Everyone does one task at a time.{hasOvertime && ' Overtime is included.'}
+          The earliest that is possible, from today, without weekends. Everyone does one task at a time.{hasOvertime && ' Overtime is included.'}
           {done + cut > 0 && ` Not shown: ${[done && `${done} done`, cut && `${cut} cut`].filter(Boolean).join(' and ')}.`}
         </p>
       )}
