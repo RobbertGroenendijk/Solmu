@@ -16,6 +16,8 @@ import TimeBar from './components/TimeBar.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
+import { fillTimes, withoutTime } from './lib/schedule.js';
+import { DAY } from './lib/time.js';
 import { resetExamples } from './lib/examples.js';
 import { asFile, importInto, withBoard } from './lib/board.js';
 import { loadFolds, saveFolds } from './lib/folds.js';
@@ -335,6 +337,12 @@ export default function App() {
   const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download(file, g.titleOf(file)); };
   const exportAll = () => download({ board }, `${APP_NAME} main board`);
 
+  const fillEstimates = () => {
+    const count = withoutTime(graph).length;
+    editGraph((x) => fillTimes(x, DAY));
+    say(`${count} ${count === 1 ? 'task now takes' : 'tasks now take'} 1 day. Change it in Parameters.`, true);
+  };
+
   const newExamples = () => {
     editAt([], resetExamples);
     setSelected(null);
@@ -469,7 +477,7 @@ export default function App() {
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         </div>
-        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => setSelected(key && { type: 'node', key })} onEnter={enter} />}
+        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => setSelected(key && { type: 'node', key })} onEnter={enter} onFill={fillEstimates} />}
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />

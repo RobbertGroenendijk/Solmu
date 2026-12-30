@@ -3,7 +3,7 @@
 // It looks ahead from today: a task starts as soon as everything before it is ready, and takes its estimate. Nobody is
 // assumed to be busy with something else, so this is the earliest that is possible. How far someone is with a task is not
 // known, so work in progress still takes its whole estimate.
-import { boardOf, boardsOf, flagOf, flowOf, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, passesOn, placeOf, rootOf, sourcesOf } from './graph.js';
+import { boardOf, boardsOf, editInside, flagOf, flowOf, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, passesOn, pathOf, placeOf, rootOf, sourcesOf, updateNode } from './graph.js';
 import { today, toDay, workDay } from './dates.js';
 import { DAY, timeIn } from './time.js';
 
@@ -106,6 +106,14 @@ export function dueOf(graph, id, from = today()) {
 export const lateIn = (graph, from = today()) => boardsOf(graph).flatMap((g) => g.nodes
   .filter((n) => n.due && ['work', 'milestone'].includes(n.kind)).map((node) => ({ graph: g, id: node.id, node, due: dueOf(g, node.id, from) })))
   .filter((x) => x.due.isLate).sort((a, b) => a.due.day - b.due.day);
+
+/** Tasks on a board and inside it that still have to happen and have no time estimate, not even from a task around them. */
+export const withoutTime = (graph) => graph.nodes.filter((n) => n.kind === 'work' && !isOver(flagOf(graph, n.id)) && !n.estimate)
+  .flatMap((n) => (hasSubTasks(n) ? withoutTime(boardOf(graph, n.id)) : [{ graph, id: n.id }]));
+
+/** Gives all of those the same estimate, in hours. */
+export const fillTimes = (graph, hours) => withoutTime(graph).reduce((g, { graph: at, id }) => (
+  editInside(g, pathOf(at).slice(pathOf(graph).length), (x) => updateNode(x, id, { estimate: hours }))), graph);
 
 // ---- The timeline ----
 

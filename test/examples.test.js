@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mainWith } from '../src/lib/board.js';
 import { toDay, workDay } from '../src/lib/dates.js';
-import { refreshExamples, resetExamples, taskPrint } from '../src/lib/examples.js';
+import { addTimes, refreshExamples, resetExamples, taskPrint } from '../src/lib/examples.js';
 import * as g from '../src/lib/graph.js';
 import { readGraph } from '../src/lib/read.js';
 import { sampleGraphs } from '../src/lib/sample.js';
-import { dueOf, lateIn } from '../src/lib/schedule.js';
+import { dueOf, fillTimes, lateIn, withoutTime } from '../src/lib/schedule.js';
 
 const before = () => readGraph(JSON.parse(readFileSync(new URL('./examples-before-dates.json', import.meta.url))));
 const milestones = (board) => g.boardsOf(board).flatMap((x) => x.nodes).filter((n) => n.kind === 'milestone').length;
@@ -64,4 +64,25 @@ test('The examples show one task that is late, on any day of the week', () => {
   assert.ok(dueOf(g.boardOf(board, 'example-2-attack'), 'vfx').late >= 1);
   assert.ok(toDay(g.nodeOf(g.boardOf(board, 'example-3-nodes'), 'date').due) === workDay(Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5), 15));
   assert.equal(taskPrint(g.nodeOf(board, 'example-1-character')), null);
+});
+
+test('Changed examples without estimates get them, and what someone filled in stays', () => {
+  const text = readFileSync(new URL('./examples-before-dates.json', import.meta.url), 'utf8').replace(/"estimate":[\d.]+/g, '"estimate":null');
+  let board = g.addTask(readGraph(JSON.parse(text)), mine);
+  board = g.editInside(board, ['example-1-character'], (x) => g.updateNode(x, 'portrait', { status: 'progress', estimate: 99 }));
+  const next = addTimes(board);
+  assert.deepEqual(withoutTime(next).map((t) => t.id), [mine.id]);
+  const portrait = g.nodeOf(g.boardOf(next, 'example-1-character'), 'portrait');
+  assert.deepEqual([portrait.estimate, portrait.status], [99, 'progress']);
+});
+
+test('Filling in estimates reaches sub-tasks, and only what has none', () => {
+  const text = readFileSync(new URL('./examples-before-dates.json', import.meta.url), 'utf8').replace(/"estimate":[\d.]+/g, '"estimate":null');
+  const board = readGraph(JSON.parse(text));
+  const full = fillTimes(board, 8);
+  assert.ok(withoutTime(board).length > 20);
+  assert.equal(withoutTime(full).length, 0);
+  const inside = g.boardOf(board, 'example-1-character');
+  assert.equal(withoutTime(fillTimes(inside, 8)).length, 0);
+  assert.equal(fillTimes(full, 40), full);
 });

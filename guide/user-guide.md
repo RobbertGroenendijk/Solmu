@@ -201,6 +201,8 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.
 - Work that is done or cut is not shown. The line at the bottom says how much that is.
 
+If tasks have no estimate, a line at the top says how many. **Fill in 1 day for each** gives them all one, on this board and inside its tasks, so there is something to look at. You can undo it, or change them one by one.
+
 You can't drag the bars. They move when you change estimates, wires or statuses.
 
 ## Layout

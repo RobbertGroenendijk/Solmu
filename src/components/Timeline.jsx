@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { formatDate, today, weekday } from '../lib/dates.js';
 import { hasSubTasks, labelOf } from '../lib/graph.js';
-import { dueOf, linksBetween, onCalendar, readyDay, rowsOf } from '../lib/schedule.js';
+import { dueOf, linksBetween, onCalendar, readyDay, rowsOf, withoutTime } from '../lib/schedule.js';
 import { isLit } from '../lib/search.js';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 
@@ -18,7 +18,7 @@ function monthsFrom(first, last) {
 }
 
 /** The tasks of the open board on a calendar, from their estimates and wires. The rules are in lib/schedule.js. */
-export default function Timeline({ graph, selected, lit, onSelect, onEnter }) {
+export default function Timeline({ graph, selected, lit, onSelect, onEnter, onFill }) {
   const now = today();
   const box = useRef(null);
   const [opened, setOpened] = useState({}); // By key of the task, for those you opened or closed yourself.
@@ -81,11 +81,17 @@ export default function Timeline({ graph, selected, lit, onSelect, onEnter }) {
   const chosen = shown.findIndex((r) => r.key === selected);
   const months = monthsFrom(first, last + 1);
   const ticks = Array.from({ length: count }, (_, i) => first + i).filter((day) => (W >= 24 ? true : W * 7 >= 28 && weekday(day) === 0));
-  const guesses = shown.filter((r) => r.node.kind === 'work' && !r.canOpen && !(r.end > r.start)).length;
+  const missing = withoutTime(graph).length;
   const height = HEAD + rows.length * H;
 
   return (
     <section className="timeline" aria-label="Timeline" ref={box} style={{ '--names': `${names}px`, '--day': `${W}px`, '--row': `${H}px`, '--head': `${HEAD}px` }} onClick={(e) => { if (!e.target.closest('button')) onSelect(null); }}>
+      {missing > 0 && rows.length > 0 && (
+        <p className="time-missing">
+          <span>{missing} {missing === 1 ? 'task has' : 'tasks have'} no time estimate.</span>
+          <button className="button" onClick={onFill}>Fill in 1 day{missing > 1 ? ' for each' : ''}</button>
+        </p>
+      )}
       {!rows.length ? (
         <p className="empty-timeline">{done + cut ? 'Everything on this board is finished.' : 'Add tasks with a time estimate to see them on a timeline.'}</p>
       ) : (
@@ -148,7 +154,6 @@ export default function Timeline({ graph, selected, lit, onSelect, onEnter }) {
       {rows.length > 0 && (
         <p className="time-note">
           The earliest that is possible, from today, without weekends.
-          {guesses > 0 && ` ${guesses} ${guesses === 1 ? 'task has' : 'tasks have'} no estimate yet.`}
           {done + cut > 0 && ` Not shown: ${[done && `${done} done`, cut && `${cut} cut`].filter(Boolean).join(' and ')}.`}
         </p>
       )}

@@ -171,6 +171,7 @@ Everything is in the browser's `localStorage`:
 | `solmu:v3` | `{ board, path }`: the main board, and which board is open |
 | `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
 | `solmu:backup` | The last save that could not be read completely |
+| `solmu:example-times` | That older examples got time estimates |
 | `solmu:examples` | That the example of every node was added |
 | `solmu:snap`, `solmu:grid-size` and so on | Settings, one for each id in `settings.js` |
 

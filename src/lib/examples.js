@@ -1,6 +1,6 @@
 // Bringing the example tasks on someone's main board up to date.
 import { asTask } from './board.js';
-import { addTask, boardsOf, editInside, find, hasLoop, nodeOf, pathOf } from './graph.js';
+import { addTask, boardsOf, editInside, find, hasLoop, hasSubTasks, nodeOf, pathOf } from './graph.js';
 import { sampleGraphs } from './sample.js';
 
 /**
@@ -49,6 +49,22 @@ export function refreshExamples(board) {
   const old = board.nodes.filter((n) => n.kind === 'work' && EARLIER[n.id]?.includes(taskPrint(n)));
   if (!old.length) return board;
   return sampleGraphs().filter((e) => old.some((n) => n.id === e.id)).reduce((b, e) => swap(b, asTask(e)) || b, board);
+}
+
+/**
+ * Gives tasks of the examples that have no time estimate the one the example has now. For examples from before there were
+ * estimates, that someone changed, so they were not replaced.
+ */
+export function addTimes(board) {
+  const fill = (node, example) => {
+    if (node.kind !== 'work' || example?.kind !== 'work' || node.estimate) return node;
+    if (!hasSubTasks(node)) return example.estimate ? { ...node, estimate: example.estimate } : node;
+    if (!example.inside) return node;
+    const nodes = node.inside.nodes.map((n) => fill(n, example.inside.nodes.find((e) => e.id === n.id)));
+    return nodes.every((n, i) => n === node.inside.nodes[i]) ? node : { ...node, inside: { ...node.inside, nodes } };
+  };
+  const examples = sampleGraphs().map(asTask);
+  return { ...board, nodes: board.nodes.map((n) => fill(n, examples.find((e) => e.id === n.id))) };
 }
 
 /** The examples as new, with dates that count from today. Those that were deleted come back on the main board. */

@@ -1,7 +1,7 @@
 // Where the work is kept. For now that is this browser only.
 // To share boards between people, replace load() and save() with calls to a backend.
 import { mainWith, readMain } from './board.js';
-import { refreshExamples as refreshTasks } from './examples.js';
+import { addTimes, refreshExamples as refreshTasks } from './examples.js';
 import { newId } from './graph.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
@@ -67,6 +67,9 @@ function addNodesExample({ graphs, current }) {
   return { graphs: [...graphs, { ...example, nodes }], current };
 }
 
+// Whether examples from before there were time estimates got theirs.
+const TIMES_KEY = 'solmu:example-times';
+
 // A save that could not be read completely is kept here, because the next save replaces it.
 const BACKUP_KEY = 'solmu:backup';
 
@@ -112,6 +115,8 @@ export function load() {
       const raw = JSON.parse(isOld ? text : reworded(text));
       const doc = isOld ? fromSeparate(raw) : { ...readMain(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
       doc.board = refreshTasks(doc.board);
+      // Once, so an estimate you remove stays away.
+      if (!localStorage.getItem(TIMES_KEY)) doc.board = addTimes(doc.board);
       if (doc.unreadable) keepCopy(text);
       return doc;
     }
@@ -125,6 +130,7 @@ export function save(doc) {
   try {
     localStorage.setItem(KEY, JSON.stringify(doc));
     localStorage.setItem(EXAMPLES_KEY, 'nodes');
+    localStorage.setItem(TIMES_KEY, 'added');
     return true;
   } catch {
     return false;
