@@ -1,4 +1,5 @@
-import { flagOf, labelOf, ownerOf, pathOf, placeOf } from '../lib/graph.js';
+import { departmentIdOf, flagOf, labelOf, ownerOf, pathOf, placeOf } from '../lib/graph.js';
+import { departmentOf } from '../lib/departments.js';
 import { displayName } from '../lib/people.js';
 import { decidedBy } from '../lib/schedule.js';
 import { formatTime } from '../lib/time.js';
@@ -18,8 +19,8 @@ export default function Decided({ graph, id, onOpen, isShown, onShow }) {
             <li key={placeOf(c.graph, c.id)}>
               <button title="Go to it" onClick={() => onOpen(pathOf(c.graph), c.id)}>
                 <i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>
-                <span>{labelOf(c.graph, c.id)}{c.isPerson && <small>Waits for {displayName(ownerOf(c.graph, c.id))}, who is on the one before</small>}</span>
-                <b>{formatTime(c.end - c.start)}</b>
+                <span>{labelOf(c.graph, c.id)}{c.isPerson && <small>Waits for {ownerOf(c.graph, c.id) ? displayName(ownerOf(c.graph, c.id)) : `someone in ${departmentOf(departmentIdOf(c.graph, c.id)).name}`}, who is on the one before</small>}</span>
+                <b>{formatTime(Math.round((c.end - c.start) * 2) / 2)}</b>
               </button>
             </li>
           );

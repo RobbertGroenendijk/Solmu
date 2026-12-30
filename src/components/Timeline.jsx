@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flagName } from '../config.js';
+import { departmentsVersion } from '../lib/departments.js';
 import { formatDate, today, weekday } from '../lib/dates.js';
 import { hasSubTasks, labelOf } from '../lib/graph.js';
-import { dayLength, dueOf, linksBetween, onCalendar, readyDay, rowsOf, withoutTime } from '../lib/schedule.js';
-import { DAY, formatHours, hoursIn, timeOf, timeParts } from '../lib/time.js';
+import { dueOf, linksBetween, onCalendar, readyDay, rowsOf, withoutTime } from '../lib/schedule.js';
+import { hoursIn, timeOf, timeParts } from '../lib/time.js';
 import { isLit } from '../lib/search.js';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
-import Overtime from './Overtime.jsx';
 import PopMenu from './PopMenu.jsx';
 
 const ZOOMS = [2, 4, 8, 14, 24, 40]; // The width of a day.
@@ -26,21 +26,20 @@ const optionsFor = ({ node, canOpen }) => (node.kind === 'milestone'
   : [[['details', 'Parameters'], ['open', canOpen ? 'Open its board' : 'Break up into sub-tasks'], ['show', 'Show on the board']], [['inside', 'Add a sub-task'], ['after', 'Add a task after it']], [['move', 'Move to…'], ['delete', 'Delete task']]]);
 
 /** The tasks of the open board on a calendar, from their estimates and wires. The rules are in lib/schedule.js. */
-export default function Timeline({ graph, selected, lit, withTime, onSelect, onEnter, onFill, onAct, overtime, onOvertime, sideBySide, onSideBySide }) {
+export default function Timeline({ graph, selected, lit, withTime, onSelect, onEnter, onFill, onAct, hasOvertime, onOvertime, onHours }) {
   const now = today();
-  const length = dayLength(graph);
   const box = useRef(null);
   const [menu, setMenu] = useState(null); // { x, y, row } of the open menu
   const [opened, setOpened] = useState({}); // By key of the task, for those you opened or closed yourself.
   const many = graph.nodes.filter((n) => n.kind === 'work' && hasSubTasks(n)).length > 6;
-  const { rows, done, cut } = useMemo(() => rowsOf(graph, (node, depth) => opened[node.key] ?? (depth === 0 && !many)), [graph, opened, many]);
+  const { rows, done, cut } = useMemo(() => rowsOf(graph, (node, depth) => opened[node.key] ?? (depth === 0 && !many)), [graph, opened, many, departmentsVersion()]);
   const links = useMemo(() => linksBetween(rows), [rows]);
   const shown = rows.map((row) => ({ ...row, due: dueOf(row.graph, row.node.id, now), name: labelOf(row.graph, row.node.id), time: withTime && row.node.kind === 'work' ? hoursIn(timeOf(row.graph, row.node.id).parts) : 0 }));
 
   const dues = shown.filter((r) => r.due).map((r) => r.due.day);
   const early = Math.max(Math.min(now, ...dues), now - 28); // A date from long ago would push today off the screen.
   const first = early - weekday(early);
-  const last = Math.min(first + LONGEST, Math.max(now + 13, ...dues, ...shown.map((r) => readyDay(r.end, now, length))) + 5);
+  const last = Math.min(first + LONGEST, Math.max(now + 13, ...dues, ...shown.map((r) => readyDay(r.end, now))) + 5);
   const count = last - first + 1;
 
   const [zoom, setZoom] = useState(null);
@@ -80,12 +79,12 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
   const bars = shown.map((r, i) => {
     const middle = HEAD + i * H + H / 2;
     if (r.node.kind === 'milestone') {
-      const x = at((r.due ? r.due.day : readyDay(r.end, now, length)) + 1);
+      const x = at((r.due ? r.due.day : readyDay(r.end, now)) + 1);
       return { left: x, right: x, middle };
     }
-    const left = at(onCalendar(r.start, now, length).start);
+    const left = at(onCalendar(r.start, now).start);
     // Without an estimate there is no length to draw, only a place to start.
-    const right = r.end > r.start ? at(onCalendar(r.end, now, length).end) : left + Math.max(10, W * 0.7);
+    const right = r.end > r.start ? at(onCalendar(r.end, now).end) : left + Math.max(10, W * 0.7);
     return { left, right: Math.max(right, left + 4), middle };
   });
   const chosen = shown.findIndex((r) => r.key === selected);
@@ -107,8 +106,10 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
     <section className="timeline" aria-label="Timeline" ref={box} style={{ '--names': `${names}px`, '--day': `${W}px`, '--row': `${H}px`, '--head': `${HEAD}px` }} onClick={(e) => { if (!e.target.closest('button')) onSelect(null); }}>
       {rows.length > 0 && (
         <div className="time-options">
-          <Overtime overtime={overtime} onChange={onOvertime} />
-          <div className="overtime"><button className="switch" role="switch" aria-checked={!sideBySide} title="Tasks with the same owner come after each other" onClick={() => onSideBySide(!sideBySide)}>One task at a time per person<i /></button></div>
+          <div className="overtime">
+            <button className="switch" role="switch" aria-checked={hasOvertime} title="Show the dates with overtime included" onClick={() => onOvertime(!hasOvertime)}>Overtime<i /></button>
+            <button className="button is-quiet" title="How many people each department has, and how long they work" onClick={onHours}>People and hours</button>
+          </div>
           {missing > 0 && (
             <p>
               <span>{missing} {missing === 1 ? 'task has' : 'tasks have'} no time estimate.</span>
@@ -142,7 +143,7 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
             {shown.map((r, i) => {
               const isMilestone = r.node.kind === 'milestone';
               const isGuess = !isMilestone && !(r.end > r.start);
-              const when = isGuess ? 'no estimate yet' : isMilestone ? '' : `${formatDate(Math.floor(onCalendar(r.start, now, length).start), 'long')} to ${formatDate(readyDay(r.end, now, length), 'long')}${r.isGuess ? ' or later' : ''}`;
+              const when = isGuess ? 'no estimate yet' : isMilestone ? '' : `${formatDate(Math.floor(onCalendar(r.start, now).start), 'long')} to ${formatDate(readyDay(r.end, now), 'long')}${r.isGuess ? ' or later' : ''}`;
               const due = r.due ? `${isMilestone ? '' : ', due '}${formatDate(r.due.day, 'long')}${r.due.isLate ? `, ${r.due.late} ${r.due.late === 1 ? 'day' : 'days'} late` : ''}` : '';
               const time = r.time > 0 ? timeParts(r.time) : [];
               const said = `${r.name}${time.length ? `, ${time.join(' ')} of work` : ''}: ${when}${due}${isMilestone && !due ? 'no date yet' : ''}`;
@@ -180,7 +181,7 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
       )}
       {rows.length > 0 && (
         <p className="time-note">
-          The earliest that is possible, from today, without weekends.{!sideBySide && ' Everyone does one task at a time.'}{length > DAY && ` With overtime, a day has ${formatHours(length)} of work.`}
+          The earliest that is possible, from today, without weekends.Everyone does one task at a time.{hasOvertime && ' Overtime is included.'}
           {done + cut > 0 && ` Not shown: ${[done && `${done} done`, cut && `${cut} cut`].filter(Boolean).join(' and ')}.`}
         </p>
       )}

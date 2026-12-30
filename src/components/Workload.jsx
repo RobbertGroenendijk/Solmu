@@ -1,7 +1,7 @@
 import { departmentOf } from '../lib/departments.js';
 import { formatDate, today } from '../lib/dates.js';
 import { displayName } from '../lib/people.js';
-import { dayLength, readyDay, workloadOf } from '../lib/schedule.js';
+import { readyDay, workloadOf } from '../lib/schedule.js';
 import { comparedIn, formatTime } from '../lib/time.js';
 
 /** How much work each person has left. */
@@ -17,7 +17,7 @@ export function Workload({ graph }) {
           <li key={p.owner ? displayName(p.owner).toLowerCase() : ''}>
             <p><span>{p.owner ? displayName(p.owner) : 'Nobody yet'}</span><b>{formatTime(p.hours)}</b></p>
             <div><i style={{ width: `${(p.hours / most) * 100}%` }} className={p.owner ? '' : 'is-nobody'} /></div>
-            <small>{p.count} {p.count === 1 ? 'task' : 'tasks'}{p.owner && p.hours > 0 && `, done ${formatDate(readyDay(p.end, today(), dayLength(graph)))}${p.unknown ? ' or later' : ''}`}{p.unknown > 0 && `, ${p.unknown} without a known length`}</small>
+            <small>{p.count} {p.count === 1 ? 'task' : 'tasks'}{p.owner && p.hours > 0 && `, done ${formatDate(readyDay(p.end, today()))}${p.unknown ? ' or later' : ''}`}{p.unknown > 0 && `, ${p.unknown} without a known length`}</small>
           </li>
         ))}
       </ul>

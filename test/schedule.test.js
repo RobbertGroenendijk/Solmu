@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
 import { asFile, asTask, readMain } from '../src/lib/board.js';
 import { readDate, toDate, toDay, workDay } from '../src/lib/dates.js';
-import { dayLength, dueOf, lateIn, linksBetween, onCalendar, readyOf, rowsOf, spanOf } from '../src/lib/schedule.js';
+import { dueOf, lateIn, linksBetween, onCalendar, readyOf, rowsOf, spanOf } from '../src/lib/schedule.js';
 import { findTasks } from '../src/lib/search.js';
 import { flags, graph, levelOf, onMain, t } from './helpers.js';
 
@@ -113,18 +113,14 @@ test('A milestone passes on what comes before it, and a file keeps due dates', (
   assert.deepEqual([back.due, back.priority], ['2027-01-08', 'high']);
 });
 
-test('Overtime makes days longer, on every board, and is saved with the boards', () => {
-  const x = graph([box('a', [task('a1', 5, { due: '2027-01-07' })])]);
+test('Overtime brings dates forward on every board, and is saved with them', () => {
+  const x = graph([box('a', [task('a1', 6, { due: '2027-01-08' })])]);
   const [, inside] = onMain([{ ...x, id: 'x' }, { ...graph([t('z')]), id: 'z' }]);
-  const main = { ...inside.context.root, overtime: { isOn: true, hours: 10 } };
+  const main = { ...inside.context.root, overtime: true };
   const at = (board) => dueOf(g.boardOf(g.boardOf(board, 'x'), 'a'), 'a1', MONDAY);
-  assert.equal(at(inside.context.root).late, 1); // 40 hours, so Friday
-  assert.equal(at(main).isLate, false); // 10 hours a day, so Thursday
-  assert.equal(at({ ...main, overtime: { isOn: false, hours: 10 } }).late, 1);
-  const saved = readMain(JSON.parse(JSON.stringify(main))).board;
-  assert.deepEqual(saved.overtime, { isOn: true, hours: 10 });
-  assert.equal(dayLength(g.setFlag(saved, 'x/a', 'done')), 10);
-  for (const wrong of [{ isOn: true, hours: 'x' }, { isOn: true, hours: -1 }, { isOn: true, hours: 500 }, { isOn: true, hours: null }, 5]) {
-    assert.equal(readMain(JSON.parse(JSON.stringify({ ...main, overtime: wrong }))).board.overtime, undefined);
-  }
+  assert.equal(at(inside.context.root).late, 3); // 48 hours, so the next Monday
+  assert.equal(at(main).isLate, false); // 48 hours a week, so Friday
+  const read = (overtime) => readMain(JSON.parse(JSON.stringify({ ...main, overtime }))).board.overtime;
+  assert.deepEqual([read(true), read({ isOn: true, hours: 10 })], [true, true]); // It used to have the hours too.
+  for (const off of [false, { isOn: false, hours: 10 }, 5, null]) assert.equal(read(off), undefined);
 });

@@ -45,6 +45,7 @@ In `src/lib/`, without React unless noted:
 | --- | --- |
 | `graph.js` | The rules: statuses, dependencies, loops, merge nodes, and edits |
 | `projects.js` | The list of projects, and where each keeps its boards |
+| `crew.js` | How many people a department has, and how many hours they work |
 | `departments.js` | The list of departments, and which the open project uses |
 | `files.js` | Projects to and from files |
 | `board.js` | The main board, and tasks to and from files |
@@ -101,7 +102,6 @@ In `src/components/`, the main ones:
 | `Root.jsx` | Shows the open project, or the page to manage them |
 | `Manage.jsx` | The page to manage projects and departments |
 | `Timeline.jsx` | The open board on a calendar |
-| `Overtime.jsx` | Turns overtime on, and how much |
 | `Due.jsx` | Due dates in Parameters and on cards |
 | `Decided.jsx` | The tasks that decide a date |
 | `Workload.jsx` | Work per person, and estimates next to time spent, in Overview |
@@ -132,8 +132,7 @@ graph = {
   align,   // 'top', 'center', 'bottom', or null for the same as the graph it is in
   nodes: [node],
   wires: [{ id, from, to }],
-  overtime,    // Only on the main board: { isOn, hours }
-  sideBySide,  // Only on the main board: true when one person can do several tasks at a time
+  overtime,    // Only on the main board: true when dates include overtime
 }
 
 node = {
@@ -189,7 +188,7 @@ The tests also use a graph without a context that is not the main board. That wo
 
 **Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other boards.
 
-**The schedule.** `plan()` in `schedule.js` walks through the same flow that finds loops, and adds up estimates in working hours from now. It also hands out tasks to their owners, one at a time (`plan()`). Only the last step turns hours into dates, so what is remembered stays right when the day changes.
+**The schedule.** `plan()` in `schedule.js` walks through the same flow that finds loops, and adds up how long work takes, in hours of ordinary days from now. It hands out tasks to people, one at a time: to their owner, or to anyone who is free in a department that says how many people it has. `crew.js` says who that is and how many hours they work. Its answers are remembered per board and version of the departments. Only the last step turns hours into dates, so what is remembered stays right when the day changes.
 
 ## From an edit to the screen
 
@@ -210,7 +209,7 @@ Everything is in the browser's `localStorage`:
 | `solmu:projects` | `{ open, projects }`: each project has an `id`, `name` and `departments`, which is null for all of them |
 | `solmu:v3` | `{ board, path }` of the first project: its main board, and which board is open |
 | `solmu:v3:<id>` | The same for every other project |
-| `solmu:departments` | The list of departments, once someone changed it |
+| `solmu:departments` | The list of departments with their people and hours, once someone changed it |
 | `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
 | `solmu:templates` | The list of templates |
 | `solmu:me` | Your id and name |

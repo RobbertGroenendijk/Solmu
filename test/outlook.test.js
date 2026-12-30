@@ -49,7 +49,8 @@ test('Without estimates or a date', () => {
 });
 
 test('Overtime makes room', () => {
-  const [board] = onMain([plan('2027-01-05')]);
-  const root = { ...g.rootOf(board), overtime: { isOn: true, hours: 20 } };
-  assert.deepEqual(look(g.boardOf(root, board.context.id)), ['tight', 0, 0]);
+  const [board] = onMain([plan('2027-01-05', 2, 0.25)]);
+  assert.equal(look(board)[0], 'short');
+  const root = { ...g.rootOf(board), overtime: true };
+  assert.deepEqual(look(g.boardOf(root, board.context.id)), ['tight', 0.125, 0]);
 });

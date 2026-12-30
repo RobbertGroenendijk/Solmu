@@ -124,7 +124,7 @@ const untidy = (graph) => ({
 const attack = () => dated({
   // The effects can't be ready in time, to show what that looks like.
   vfx: { due: inDays(3), priority: 'urgent', comments: [said('c1', 'Ben', ago(1), 'This can’t make the date. See “What decides the date” below.')] }, code: { due: inDays(8), priority: 'high' }, 'audio/impact': { priority: 'low' }, qa: { due: inDays(12) },
-}, untidy(example('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks, or press Timeline to see why the effects will be late.', 'The attack is in the game.', [
+}, untidy(example('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks, or press Timeline to see why the effects will be late. People and hours, above the timeline, is where you say who works in each department and for how long.', 'The attack is in the game.', [
   task('design', 'design', 'Attack design', 'How the attack works and feels.', 'todo', holds([
     sub('rules', 'Damage and range', 'done', 'Numbers to start testing with.'),
     sub('timing', 'Timing', 'done', 'Length of the wind-up, hit and recovery.'),

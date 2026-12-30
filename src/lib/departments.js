@@ -1,5 +1,6 @@
 // The departments a task can be given: one list for all projects, kept in this browser. A project can use a part of it.
 import { DEPARTMENTS } from '../config.js';
+import { readCrew } from './crew.js';
 import { newId } from './graph.js';
 import { readShared, writeShared } from './shared.js';
 
@@ -11,11 +12,11 @@ export const COLORS = ['#a76aea', '#ae7d52', '#f66280', '#76acff', '#ef7dde', '#
 const EARLIER = ['#b9a7dc', '#cbb99e', '#dd9f90', '#8fb6dc', '#d9a1c3', '#a5b8a0', '#a4a3e4', '#7fc2bf', '#9fcbe3', '#d3a878', '#bdbdbd', '#e0c56e', '#9ccf9a', '#e59aa8', '#b8cf73', '#c2a6e8'];
 const renewed = (color) => COLORS[EARLIER.indexOf(color.toLowerCase())] || color;
 
-/** A department as saved: { id, name, color, isRemoved }, or null when it is something else. */
+/** A department as saved: { id, name, color, isRemoved } and who works there (see crew.js), or null when it is something else. */
 function read(raw) {
   if (!raw || typeof raw.id !== 'string' || !/^[\w-]+$/.test(raw.id) || typeof raw.name !== 'string') return null;
   const color = /^#[0-9a-f]{6}$/i.test(raw.color) ? renewed(raw.color) : COLORS[10];
-  return { id: raw.id, name: raw.name, color, ...(raw.isRemoved === true ? { isRemoved: true } : {}) };
+  return { id: raw.id, name: raw.name, color, ...readCrew(raw), ...(raw.isRemoved === true ? { isRemoved: true } : {}) };
 }
 function readList() {
   try {
@@ -26,10 +27,12 @@ function readList() {
 }
 
 let list = readList();
+let version = 0; // Goes up when the list changes, for what is worked out with it.
 let used = null; // The ids that the open project uses, or null for all.
 
 /** Every department, also those that were removed while tasks still had them. */
 export const allDepartments = () => list;
+export const departmentsVersion = () => version;
 /** Those to choose from in the open project. */
 export const departments = () => currentDepartments().filter((d) => !used || used.includes(d.id));
 /** Those that exist, whatever the project. */
@@ -45,9 +48,10 @@ export const departmentRank = (id) => (id ? list.findIndex((d) => d.id === id) +
 
 export function setDepartments(next) {
   list = next;
+  version += 1;
   try { writeShared(KEY, JSON.stringify(list)); } catch { /* Forgotten after this visit. */ }
 }
-export const reloadDepartments = () => { list = readList(); };
+export const reloadDepartments = () => { list = readList(); version += 1; };
 /** Says which departments the open project uses. */
 export const useOnly = (ids) => { used = ids; };
 

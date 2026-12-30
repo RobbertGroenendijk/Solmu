@@ -17,8 +17,6 @@ test('One person does one task at a time, others go on', () => {
   const x = graph([task('a', 2, ANNA), task('b', 3, ANNA), task('c', 4, BEN), task('d', 1)]);
   assert.deepEqual([span(x, 'c'), span(x, 'd')], [[0, 4], [0, 1]]);
   assert.deepEqual([span(x, 'b'), span(x, 'a')], [[2, 5], [0, 2]]);
-  const off = { ...x, sideBySide: true };
-  assert.deepEqual([span(off, 'a'), span(off, 'b')], [[0, 2], [0, 3]]);
 });
 
 test('What is started or urgent goes first, and then what holds up the most', () => {

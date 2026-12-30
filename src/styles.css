@@ -702,8 +702,6 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .time-links path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
 .time-options p, .overtime { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .overtime .switch { width: auto; }
-.overtime label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.overtime input { width: 58px; text-align: right; }
 .time-options { position: sticky; left: 0; width: 100%; padding: 6px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; background: var(--pane); border-bottom: 1px solid var(--line); }
 .time-note { position: sticky; left: 0; width: fit-content; max-width: 100%; padding: 12px 14px 20px; color: var(--muted); }
 .empty-timeline { padding: 16vh 24px 0; text-align: center; color: var(--muted); }
@@ -752,6 +750,18 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .department-list li { padding: 5px 0; }
 .department-row > input { flex: 1; min-width: 0; }
 .department-row > .hint { width: 190px; }
+.is-crewed { margin-top: 14px; }
+.is-crewed > li { padding: 12px 0 8px; border-top: 1px solid #474747; }
+.crew { padding: 8px 0 0 40px; }
+.crew-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
+.crew-row label span { display: block; margin-bottom: 3px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.crew input.amount { width: 104px; }
+.crew input[aria-invalid='true'] { box-shadow: 0 0 0 2px var(--blocked); }
+.crew-people { margin: 10px 0 8px; padding: 12px; background: var(--pane); border-radius: 4px; }
+.crew-people li { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px 32px; gap: 8px; align-items: center; padding: 3px 0; }
+.crew-people .crew-head { padding: 0; color: var(--muted); font-size: 14px; }
+.crew-people input.amount { width: 100%; }
+.crew-people .hint { margin: 8px 0 10px; }
 .swatch { flex: none; width: 30px; height: 30px; border-radius: 4px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 8px; }
 .swatches [aria-pressed='true'] { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px #fff; }
@@ -784,6 +794,10 @@ input[type='date'] { color-scheme: dark; appearance: none; }
   .manage-page { padding: 18px 14px 80px; }
   .department-row > .hint { width: 74px; font-size: 13px; line-height: 1.2; }
   .swatch { width: 38px; height: 38px; }
+  .crew { padding-left: 0; }
+  .crew-row label { flex: 1 1 90px; }
+  .crew input.amount { width: 100%; }
+  .crew-people li { grid-template-columns: minmax(0, 1fr) 62px 74px 38px; gap: 6px; }
   .project-list button { min-height: 42px; }
   .project-departments .label { min-height: 38px; }
   .project-actions .button { padding: 0 10px; }

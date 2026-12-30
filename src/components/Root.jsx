@@ -9,6 +9,7 @@ import Manage from './Manage.jsx';
 export default function Root() {
   const [all, setAll] = useState(loadProjects);
   const [page, setPage] = useState(null); // 'projects', 'departments', or null for the boards
+  const [fromTimeline, setFromTimeline] = useState(false); // So that you come back to it.
   // Another tab can change the lists. The project that is open here stays open.
   useEffect(() => {
     return listenShared((key) => {
@@ -24,10 +25,11 @@ export default function Root() {
     now.current = changeProjects((stored) => fn({ ...stored, open: now.current.open }));
     setAll(now.current);
   };
-  const open = (id) => { change((a) => ({ ...a, open: id })); setPage(null); };
+  const open = (id) => { change((a) => ({ ...a, open: id })); setFromTimeline(false); setPage(null); };
+  const manage = (which, isOnTimeline = false) => { setFromTimeline(isOnTimeline); setPage(which); };
   const project = all.projects.find((p) => p.id === all.open) || all.projects[0];
   useOnly(project.departments);
 
   if (page) return <Manage page={page} onPage={setPage} all={all} onChange={change} onOpen={open} onClose={() => setPage(null)} />;
-  return <App key={project.id} project={project} projects={all.projects} onOpenProject={open} onManage={setPage} />;
+  return <App key={project.id} project={project} projects={all.projects} onOpenProject={open} onManage={manage} startOnTimeline={fromTimeline} />;
 }

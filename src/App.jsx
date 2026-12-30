@@ -50,7 +50,7 @@ const focusSoon = (id) => setTimeout(() => {
   el?.select();
 }, 30);
 
-export default function App({ project, projects, onOpenProject, onManage }) {
+export default function App({ project, projects, onOpenProject, onManage, startOnTimeline = false }) {
   const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id, () => setTimeout(() => say('You can view this, but not change it.'), 0));
   const { board } = doc;
   const graph = graphs.at(-1); // The open graph: the main board, or that of a task
@@ -87,7 +87,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     }
     return said.trim() ? litBy(board, said, graph) : null;
   }, [board, said, graph, isTraced, traced]);
-  const [onTimeline, setOnTimeline] = useState(false);
+  const [onTimeline, setOnTimeline] = useState(startOnTimeline);
   const [barsOpen, setBarsOpen] = useState(false); // On a phone the bars at the bottom are thin lines until you tap them.
   const [toMove, setToMove] = useState(null); // { path, id } of the task that goes to another board
   const [picking, setPicking] = useState(null); // { at, wire } for the template that is chosen
@@ -631,7 +631,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onApprove={approve} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         </div>
-        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} sideBySide={Boolean(doc.board.sideBySide)} onSideBySide={(isOn) => editAt([], (b) => { const { sideBySide, ...rest } = b; return isOn ? { ...rest, sideBySide: true } : rest; })} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
+        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} hasOvertime={doc.board.overtime === true} onOvertime={(isOn) => editAt([], (b) => { const { overtime, ...rest } = b; return isOn ? { ...rest, overtime: true } : rest; })} onHours={() => onManage('departments', true)} />}
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />

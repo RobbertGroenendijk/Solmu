@@ -40,12 +40,6 @@ export function formatTime(hours) {
   return [d && `${d}d`, h && `${h}h`, m && `${m}min`].filter(Boolean).join(' ') || '0h';
 }
 
-/** The same without days, such as 9h 36min. */
-export function formatHours(hours) {
-  const minutes = Math.round(hours * 60);
-  return `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}min` : ''}`;
-}
-
 /** The same with weeks of 5 days and months of 4 weeks, as separate parts, the longest first: ['1m', '2w', '3d']. */
 export function timeParts(hours) {
   const long = [[MONTH, 'm'], [WEEK, 'w']];

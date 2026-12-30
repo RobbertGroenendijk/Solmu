@@ -1,18 +1,26 @@
 // When work can be ready, and whether that is in time.
 //
 // It looks ahead from today: a task starts as soon as everything before it is ready and its owner is free, and takes its
-// estimate, less the time that was spent on it. Overtime makes days longer: it is kept on the main board as
-// overtime: { isOn, hours }, in hours a week, and spread over five days.
+// estimate, less the time that was spent on it. How long that is, depends on the hours that people work in a week (see crew.js).
+// These are spread over five days. Overtime only counts when the main board says overtime: true.
+//
+// All moments are in hours from now of ordinary days, 8 to a day. Someone who works 20 hours a week needs two of those for each
+// hour of work.
 import { PRIORITIES } from '../config.js';
-import { boardOf, boardsOf, editInside, flagOf, flowOf, graphsAlong, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, ownerOf, passesOn, pathOf, placeOf, priorityOf, rootOf, sourcesOf, updateNode } from './graph.js';
+import { crewOf, nameKey, weekOf, workerId } from './crew.js';
+import { allDepartments, departmentsVersion } from './departments.js';
+import { boardOf, boardsOf, departmentIdOf, editInside, flagOf, flowOf, graphsAlong, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, ownerOf, passesOn, pathOf, placeOf, priorityOf, rootOf, sourcesOf, updateNode } from './graph.js';
 import { today, toDay, workDay } from './dates.js';
 import { DAY, spentOn, timeIn } from './time.js';
 
 const SLACK = 1e-6; // Estimates in minutes don't add up to exact hours.
+const WEEK = 5 * DAY;
+/** Remembers an answer for as long as the departments stay the same too. */
+const planned = (graph, question, answer) => once(graph, `${question} ${departmentsVersion()}`, answer);
 const isOver = (flag) => flag === 'done' || flag === 'cut';
 
 /**
- * What every unfinished task still adds, by its place: { hours, isGuess, owner, rank }. A guess has no estimate, or took all of
+ * What every unfinished task still adds, by its place: { hours, isGuess, owner, department, rank }. A guess has no estimate, or took all of
  * it already, so how long it still takes is not known and counts as no time at all. owner is who does it, see workerOf().
  */
 function loads(graph, isCovered = false, found = new Map()) {
@@ -30,6 +38,7 @@ function loads(graph, isCovered = false, found = new Map()) {
       isGuess: !isCovered && (estimate ? !left : !inside),
       isOverrun: estimate > 0 && !left,
       owner: workerOf(ownerOf(graph, node.id)),
+      department: departmentIdOf(graph, node.id),
       order: found.size,
       // What someone does first: what is started, and then what is urgent.
       rank: (['progress', 'review'].includes(flag) ? 0 : 10) + PRIORITIES.findIndex((p) => p.id === priorityOf(graph, node.id)),
@@ -39,17 +48,19 @@ function loads(graph, isCovered = false, found = new Map()) {
   return found;
 }
 /** One name for the same person, whatever its capitals, or null. */
-const workerOf = (owner) => (owner ? (owner.name || owner.slack).toLowerCase() : null);
+const workerOf = (owner) => (owner ? nameKey(owner.name || owner.slack) : null);
 
 /**
- * The earliest time of every place in the flow, in working hours from now: { at, starts, load }.
- * at is a Map of { hours, isGuess, from }, where from is the place that decided it. starts has when each task with an owner
- * begins, by its place: { hours, after }, where after is the task its owner has to finish first, if that is what it waits for.
+ * The earliest time of every place in the flow: { at, starts, load, takes }.
+ * at is a Map of { hours, isGuess, from }, where from is the place that decided it. starts has when each task
+ * begins that waits for someone to do it, by its place: { hours, after }, where after is the task they have to finish first, if
+ * that is what it waits for. takes has how long tasks take, by their place.
  *
- * Someone does one task at a time, unless the main board says sideBySide. Of what can start, they do the one that was started
+ * Someone does one task at a time. Work without an owner is done by anyone in its department who is free, or all at once when
+ * the department doesn't say how many people it has. Of what can start, people do the one that was started
  * already or is most urgent, and then the one with the most work behind it. This is a good order, but not always the best.
  */
-const plan = (graph) => once(rootOf(graph), 'plan', () => {
+const plan = (graph) => planned(rootOf(graph), 'plan', () => {
   const root = rootOf(graph);
   const { next } = flowOf(root);
   const load = loads(root);
@@ -60,12 +71,23 @@ const plan = (graph) => once(rootOf(graph), 'plan', () => {
   }
   const own = (place, to) => (to === `${place}:out` && load.get(place)) || null;
   const taskAt = (here) => here.slice(0, here.lastIndexOf(':'));
-  const behind = root.sideBySide ? new Map() : workBehind(next, waits, (here, to) => own(taskAt(here), to)?.hours || 0);
+  const all = allDepartments();
+  const timeFor = (task, who) => (task.hours * WEEK) / weekOf(all, task.department, who, root.overtime === true);
+  const behind = workBehind(next, waits, (here, to) => { const task = own(taskAt(here), to); return task?.hours ? timeFor(task, task.owner) : 0; });
+  const crews = new Map(); // Who can do the work of a department that has no owner.
+  const owners = new Map();
+  for (const task of load.values()) if (task?.owner && task.hours) owners.set(task.department, (owners.get(task.department) || new Set()).add(task.owner));
+  const crewFor = ({ owner, department }) => {
+    if (owner) return [{ id: workerId(owner), who: owner }];
+    if (!crews.has(department)) crews.set(department, crewOf(all, department, [...(owners.get(department) || [])]));
+    return crews.get(department);
+  };
 
   const at = new Map([...waits.keys()].map((place) => [place, { hours: 0, isGuess: false, from: null }]));
   const starts = new Map();
+  const takes = new Map();
   const free = [...waits.keys()].filter((place) => !waits.get(place));
-  const queues = new Map(); // What each person can start: { tasks: [{ place, since, load }], soonest }
+  const queues = new Map(); // What can start, for each owner or department: { crew, tasks: [{ place, since, load }], soonest }
   const busy = new Map(); // { until, place } by person
   const deliver = (from, to, hours, isGuess) => {
     const then = at.get(to);
@@ -82,38 +104,51 @@ const plan = (graph) => once(rootOf(graph), 'plan', () => {
       const now = at.get(here);
       for (const to of next.get(here) || []) {
         const task = own(place, to);
-        if (task?.hours && task.owner && !root.sideBySide) {
-          if (!queues.has(task.owner)) queues.set(task.owner, { tasks: [], soonest: Infinity });
-          const queue = queues.get(task.owner);
+        const crew = task?.hours ? crewFor(task) : null;
+        if (crew) {
+          const name = task.owner ? workerId(task.owner) : task.department;
+          if (!queues.has(name)) queues.set(name, { crew, tasks: [], soonest: Infinity });
+          const queue = queues.get(name);
           queue.tasks.push({ place, since: now.hours, load: task });
           queue.soonest = Math.min(queue.soonest, now.hours);
         }
-        else deliver(here, to, now.hours + (task?.hours || 0), now.isGuess || Boolean(task?.isGuess));
+        else {
+          if (task?.hours) takes.set(place, timeFor(task, task.owner));
+          deliver(here, to, now.hours + (task?.hours ? takes.get(place) : 0), now.isGuess || Boolean(task?.isGuess));
+        }
       }
     }
     // Whoever can start first goes first. Anything that is still to come, can only start later than that.
-    let turn = null;
-    for (const [owner, queue] of queues) {
-      if (!queue.tasks.length) continue;
-      const start = Math.max(busy.get(owner)?.until || 0, queue.soonest);
-      if (!turn || start < turn.start) turn = { owner, start };
-    }
-    if (!turn) break;
-    const queue = queues.get(turn.owner);
+    let soonest = Infinity;
+    const canStart = (worker, queue) => Math.max(busy.get(worker.id)?.until || 0, queue.soonest);
+    const open = [...queues.values()].filter((queue) => queue.tasks.length);
+    for (const queue of open) for (const worker of queue.crew) soonest = Math.min(soonest, canStart(worker, queue));
+    if (soonest === Infinity) break;
+    // One person can choose from their own work and that of the department.
     const isBefore = (a, b) => (a.load.rank - b.load.rank || behind.get(`${b.place}:out`) - behind.get(`${a.place}:out`) || a.since - b.since || a.load.order - b.load.order) < 0;
-    const first = queue.tasks.reduce((best, t) => (t.since <= turn.start + SLACK && (!best || isBefore(t, best)) ? t : best), null);
+    let turn = null;
+    for (const queue of open) {
+      const worker = queue.crew.find((w) => canStart(w, queue) <= soonest + SLACK);
+      if (!worker) continue;
+      const task = queue.tasks.reduce((best, t) => (t.since <= soonest + SLACK && (!best || isBefore(t, best)) ? t : best), null);
+      if (!turn || isBefore(task, turn.task)) turn = { queue, worker, task };
+    }
+    const { queue, worker, task: first } = turn;
+    const start = canStart(worker, queue);
     queue.tasks = queue.tasks.filter((t) => t !== first);
     queue.soonest = queue.tasks.reduce((least, t) => Math.min(least, t.since), Infinity);
-    starts.set(first.place, { hours: turn.start, after: turn.start > first.since + SLACK ? busy.get(turn.owner).place : null });
-    const until = turn.start + first.load.hours;
-    busy.set(turn.owner, { until, place: first.place });
+    const begin = Math.max(start, first.since);
+    starts.set(first.place, { hours: begin, after: begin > first.since + SLACK ? busy.get(worker.id).place : null });
+    takes.set(first.place, timeFor(first.load, worker.who));
+    const until = begin + takes.get(first.place);
+    busy.set(worker.id, { until, place: first.place });
     deliver(`${first.place}:in`, `${first.place}:out`, until, at.get(`${first.place}:in`).isGuess);
   }
-  return { at, starts, load };
+  return { at, starts, load, takes };
 });
 const NOW = { hours: 0, isGuess: false };
 
-/** The most hours of work that still come after each place, one after another. */
+/** The most time that work takes that still come after each place, one after another. */
 function workBehind(next, waits, hoursOf) {
   const left = new Map(waits);
   const order = [...left.keys()].filter((place) => !left.get(place));
@@ -126,10 +161,10 @@ function workBehind(next, waits, hoursOf) {
 }
 
 /**
- * When a task can start and be ready, in working hours from now: { start, end, isGuess }. isGuess means that something
+ * When a task can start and be ready: { start, end, isGuess }. isGuess means that something
  * has no estimate, so it will be later. A task with sub-tasks starts with the first of them that is not done.
  */
-export const spanOf = (graph, id) => once(graph, `span ${id}`, () => {
+export const spanOf = (graph, id) => planned(graph, `span ${id}`, () => {
   const place = placeOf(graph, id);
   const { at, starts } = plan(graph);
   const { hours: end, isGuess } = at.get(`${place}:out`) || NOW;
@@ -145,7 +180,7 @@ function taskFrom(graph, place) {
   const path = place.split('/').slice(1);
   return { graph: graphsAlong(rootOf(graph), path.slice(0, -1)).at(-1), id: path.at(-1) };
 }
-/** The task that the owner of this one has to finish before it can start, or null: { graph, id }. */
+/** The task that someone has to finish before they can start on this one, or null: { graph, id }. */
 export function heldUpBy(graph, id) {
   const after = plan(graph).starts.get(placeOf(graph, id))?.after;
   return after ? taskFrom(graph, after) : null;
@@ -153,10 +188,10 @@ export function heldUpBy(graph, id) {
 
 /**
  * The row of tasks that decides when something is ready, the first one first: [{ graph, id, start, end, isPerson }]. If one of
- * them takes longer, so does everything. isPerson means that it waits for its owner, who is busy with the one before it.
+ * them takes longer, so does everything. isPerson means that it waits for someone who is busy with the one before it.
  */
-export const decidedBy = (graph, id) => once(graph, `decided ${id}`, () => {
-  const { at, starts, load } = plan(graph);
+export const decidedBy = (graph, id) => planned(graph, `decided ${id}`, () => {
+  const { at, starts, takes } = plan(graph);
   const chain = [];
   const seen = new Set();
   let here = `${placeOf(graph, id)}:out`;
@@ -164,7 +199,7 @@ export const decidedBy = (graph, id) => once(graph, `decided ${id}`, () => {
     seen.add(here);
     const place = here.slice(0, here.lastIndexOf(':'));
     const { from, hours } = at.get(here) || {};
-    const own = here.endsWith(':out') && from === `${place}:in` && load.get(place)?.hours;
+    const own = here.endsWith(':out') && from === `${place}:in` && takes.get(place);
     const after = own ? starts.get(place)?.after : null;
     if (own) chain.unshift({ ...taskFrom(graph, place), start: hours - own, end: hours, isPerson: Boolean(after) });
     here = after ? `${after}:out` : from;
@@ -174,10 +209,10 @@ export const decidedBy = (graph, id) => once(graph, `decided ${id}`, () => {
 
 /**
  * The work that is left on a board and inside it for each person, the busiest first:
- * [{ owner, count, hours, unknown, end }]. end is when all of it can be ready, in working hours from now. Without an owner,
+ * [{ owner, count, hours, unknown, end }]. end is when all of it can be ready, and hours how much work it is. Without an owner,
  * owner is null and that one is last.
  */
-export const workloadOf = (graph) => once(graph, 'workload', () => {
+export const workloadOf = (graph) => planned(graph, 'workload', () => {
   const { at, load } = plan(graph);
   const people = new Map();
   boardsOf(graph).forEach((g) => g.nodes.forEach((n) => {
@@ -197,27 +232,18 @@ export const workloadOf = (graph) => once(graph, 'workload', () => {
 /** Whether a task took all of its estimate and is still not done. */
 export const isOverrun = (graph, id) => Boolean(plan(graph).load.get(placeOf(graph, id))?.isOverrun);
 
-export const MOST_OVERTIME = 80;
-/** Overtime as saved, or null when there never was any. */
-export function readOvertime(value) {
-  const hours = Number(value?.hours);
-  return hours >= 0 && hours <= MOST_OVERTIME && value.hours !== null ? { isOn: value.isOn === true, hours } : null;
-}
-/** How many hours are worked in a day, with overtime. */
-export function dayLength(graph) {
-  const { overtime } = rootOf(graph);
-  return DAY + (overtime?.isOn ? overtime.hours / 5 : 0);
-}
+/** Whether the plan has the overtime of each department in it. */
+export const hasOvertime = (graph) => rootOf(graph).overtime === true;
 
 /** Where a moment is on the calendar, as a day with a part of it: { start, end } for work that starts or ends then. */
-export function onCalendar(hours, from = today(), length = DAY) {
-  const days = hours / length;
+export function onCalendar(hours, from = today()) {
+  const days = hours / DAY;
   const first = Math.floor(days + SLACK);
   const last = Math.max(0, Math.ceil(days - SLACK) - 1);
   return { start: workDay(from, first) + Math.max(0, days - first), end: workDay(from, last) + Math.min(1, days - last) };
 }
 /** The day on which work that takes until then is ready. */
-export const readyDay = (hours, from = today(), length = DAY) => workDay(from, Math.max(0, Math.ceil(hours / length - SLACK) - 1));
+export const readyDay = (hours, from = today()) => workDay(from, Math.max(0, Math.ceil(hours / DAY - SLACK) - 1));
 
 /** Whether there is anything to be in time for: a milestone without wires has nothing before it. */
 const isWaitingFor = (graph, id) => !isOver(flagOf(graph, id)) && (nodeOf(graph, id).kind === 'work' || sourcesOf(graph, id).length > 0);
@@ -226,7 +252,7 @@ const isWaitingFor = (graph, id) => !isOver(flagOf(graph, id)) && (nodeOf(graph,
 export function readyOf(graph, id, from = today()) {
   if (!isWaitingFor(graph, id)) return null;
   const { end, isGuess } = spanOf(graph, id);
-  return { day: readyDay(end, from, dayLength(graph)), isGuess };
+  return { day: readyDay(end, from), isGuess };
 }
 
 /**

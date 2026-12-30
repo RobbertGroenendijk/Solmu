@@ -28,7 +28,7 @@ You start on the **main board**. Like every other board it runs from a start nod
 
 ## Projects
 
-A project is a main board with everything in it. Tasks, wires and merge nodes stay inside their project, and so do [overtime](#timeline) and undo.
+A project is a main board with everything in it. Tasks, wires and merge nodes stay inside their project, and so do the [overtime](#timeline) switch and undo.
 
 **Switch** in the menu at the top left: your projects are listed above the boards. **Manage** opens the page where you can:
 
@@ -44,6 +44,22 @@ What you had before there were projects is in the first one, *My project*.
 All projects share one list of departments. **Manage departments** in the `...` menu opens it, to add departments, rename them, change their colour or remove them. When you remove one that tasks still have, those tasks keep it, but you can't choose it any more. **Bring back** undoes that.
 
 A project uses all departments, unless you turn some off. After that, new departments are off in that project until you turn them on.
+
+### People and hours
+
+Each department says how many people it has and how long they work. The dates in the timeline, on cards and at milestones follow from that.
+
+| Field | When it is empty | What it does |
+| --- | --- | --- |
+| People | No limit | As many tasks without an owner can happen at the same time. The owners of tasks in the department are some of these people |
+| Hours a week | 40 | How long everyone works, spread over five days |
+| Overtime a week | 8 | Comes on top of that, only while [Overtime](#timeline) is on |
+
+An estimate of 1 day is always 8 hours of work. Someone who works 20 hours a week needs two days for it.
+
+**Per person** is for people with other hours than the rest. Add them with the name they have as owner of tasks. What you leave empty is the same as the department. If they own a task of another department, they work their own hours there too.
+
+These settings are for all projects, but every project is planned by itself: someone who works on two projects is not shared between them. They are in a [backup](#your-data), and not in the file of a single project. For tasks without a department, a week has 40 hours, and 8 of overtime.
 
 ## Your first task
 
@@ -295,9 +311,9 @@ The bar at the bottom shows the open board. On a phone the bars are thin lines: 
 
 How Solmu works out when something can be ready:
 
-- It starts from today, and skips weekends. A day is 8 hours, or longer with [overtime](#timeline).
+- It starts from today, and skips weekends. How much gets done in a day depends on the [hours people work](#people-and-hours).
 - A task starts as soon as everything before it is ready and its owner is free.
-- Someone does one task at a time. First what they started, then what is most urgent, and then what has the most work waiting behind it. Tasks without an owner can all happen at the same time. Sub-tasks have the owner of the task around them, unless they have their own.
+- Someone does one task at a time. First what they started, then what is most urgent, and then what has the most work waiting behind it. Tasks without an owner are done by whoever is free in their department. If it doesn't say how many people it has, they can all happen at the same time. Sub-tasks have the owner of the task around them, unless they have their own.
 - Work in progress takes its estimate, less the [time spent](#tasks-and-sub-tasks). Once that is all used, nobody knows how long it still takes, and the date says *or later*.
 - A task without an estimate counts as no time at all. The date then says *or later*.
 
@@ -318,9 +334,9 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.
 - Work that is done or cut is not shown. The line at the bottom says how much that is.
 
-**Overtime**: turn it on above the timeline and type the hours a week, up to 80. They are spread over the five working days, so 10 hours a week makes every day 10 hours long. All dates move along, also the ones on cards. Estimates stay the same, because the work doesn't change. It counts for everyone and for all boards, and is saved with them.
+**Overtime** shows the dates with overtime included. How much that is, you set for each department or person. **People and hours** next to it takes you there, and **Back** brings you to the timeline again. The switch counts for the whole project, so dates on cards and milestones always say the same as the timeline. Estimates stay the same, because the work doesn't change.
 
-**One task at a time per person** is next to it, and is on to start with. Tasks with the same owner then come after each other, on all boards of the project. Turn it off if owners are people in charge rather than the ones who do the work. **Work per person** in Overview shows how much each of them has left, and when that can be done.
+**Work per person** in Overview shows how much each owner has left, and when that can be done.
 
 If tasks have no estimate, a line at the top says how many. **Fill in 1 day for each** gives them all one, on this board and inside its tasks, so there is something to look at. You can undo it, or change them one by one.
 

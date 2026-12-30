@@ -5,8 +5,10 @@ import { backupName, browserBackup, isBackup, makeBackup, noteBackup, readBackup
 import { loadTemplates, saveTemplates } from '../lib/templates.js';
 import { momentOf } from './Talk.jsx';
 import { download, projectFile, readProjectFile } from '../lib/files.js';
-import { boardsOf, leafTasks } from '../lib/graph.js';
+import { LIMITS, USUAL, readAmount } from '../lib/crew.js';
+import { boardsOf, leafTasks, newId } from '../lib/graph.js';
 import { ORDER } from '../lib/progress.js';
+import { peopleIn } from '../lib/people.js';
 import { loadProjects, makeProject, nameOf, toggleDepartment } from '../lib/projects.js';
 import { canChange, isTeam } from '../lib/shared.js';
 import { forget, load, save } from '../lib/storage.js';
@@ -21,7 +23,7 @@ function statsOf(id) {
   const flags = leafTasks(board).map((t) => t.flag);
   const used = new Map();
   boardsOf(board).forEach((g) => g.nodes.forEach((n) => { if (n.department && n.kind === 'work') used.set(n.department, (used.get(n.department) || 0) + 1); }));
-  return { total: flags.length, done: flags.filter((f) => f === 'done').length, parts: ORDER.map((s) => ({ id: s.id, count: flags.filter((f) => f === s.id).length })), used };
+  return { people: peopleIn([board]), total: flags.length, done: flags.filter((f) => f === 'done').length, parts: ORDER.map((s) => ({ id: s.id, count: flags.filter((f) => f === s.id).length })), used };
 }
 
 function Project({ project, stats, isOpen, isOnly, team, onOpen, onChange, onDuplicate, onDelete, onMessage }) {
@@ -184,6 +186,69 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
   );
 }
 
+const AMOUNTS = { size: ['People', 'people'], hours: ['Hours a week', 'hours a week'], overtime: ['Overtime a week', 'hours of overtime a week'] };
+
+/** A number of people or hours. What can't be read is left alone until it can. `usual` is what counts while it is empty. */
+function Amount({ field, whose, value, usual, onChange }) {
+  const [text, setText] = useState(null); // Only while typing.
+  const [least, most] = LIMITS[field];
+  const type = (said) => {
+    setText(said);
+    const read = readAmount(field, said);
+    if (read !== undefined || !said.trim()) onChange({ [field]: read });
+  };
+  const isWrong = Boolean(text?.trim()) && readAmount(field, text) === undefined;
+  return (
+    <input className="amount" inputMode={field === 'size' ? 'numeric' : 'decimal'} autoComplete="off" value={text ?? value ?? ''} placeholder={String(usual)} aria-label={`${whose}: ${AMOUNTS[field][1]}`} aria-invalid={isWrong} title={`From ${least} to ${most}`}
+      onChange={(e) => type(e.target.value)} onFocus={(e) => e.target.select()} onBlur={() => setText(null)} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }} />
+  );
+}
+
+/** How many people a department has and how long they work, and those who work something else. */
+function Crew({ department, onPatch }) {
+  const [isOpen, setOpen] = useState(false);
+  const { people = [] } = department;
+  const whose = departmentName(department);
+  const usual = (field) => department[field] ?? USUAL[field];
+  const setPeople = (next) => onPatch({ people: next.length ? next : undefined });
+  const patchPerson = (id, values) => setPeople(people.map((p) => (p.id === id ? { ...p, ...values } : p)));
+  const add = () => {
+    const made = { id: `p-${newId()}`, name: '' };
+    setPeople([...people, made]);
+    setTimeout(() => document.getElementById(`person-${made.id}`)?.focus(), 30);
+  };
+  return (
+    <div className="crew">
+      <div className="crew-row">
+        {Object.entries(AMOUNTS).map(([field, [name]]) => (
+          <label key={field}><span>{name}</span><Amount field={field} whose={whose} value={department[field]} usual={USUAL[field] ?? 'Any'} onChange={onPatch} /></label>
+        ))}
+        <button className="button is-quiet" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+          <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>Per person{people.length > 0 && ` (${people.length})`}
+        </button>
+      </div>
+      {isOpen && (
+        <div className="crew-people">
+          {people.length > 0 && (
+            <ul>
+              <li className="crew-head" aria-hidden="true"><span>Name</span><span>Hours</span><span>Overtime</span></li>
+              {people.map((p) => (
+                <li key={p.id}>
+                  <input id={`person-${p.id}`} list="all-people" autoComplete="off" aria-label="Name of the person" placeholder="Name" value={p.name} onChange={(e) => patchPerson(p.id, { name: e.target.value })} />
+                  {['hours', 'overtime'].map((field) => <Amount key={field} field={field} whose={p.name || 'New person'} value={p[field]} usual={usual(field)} onChange={(values) => patchPerson(p.id, values)} />)}
+                  <button className="icon-button" title="Remove" aria-label={`Remove ${p.name || 'this person'} from ${whose}`} onClick={() => setPeople(people.filter((o) => o.id !== p.id))}><Icon name="close" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="hint">For people with other hours than the rest of {whose}. Use the name they have as owner of tasks. What you leave empty is the same as the department.</p>
+          <button className="button" onClick={add}><Icon name="plus" />Add a person</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Departments({ all, stats, onMessage }) {
   const [, redraw] = useState(0);
   const list = allDepartments(); // Someone else can change it too.
@@ -207,7 +272,9 @@ function Departments({ all, stats, onMessage }) {
   return (
     <>
       <p className="hint">All projects share this list. In Projects you choose which of them a project uses.</p>
-      <ul className="department-list">
+      <p className="hint">Set how many people work there and for how long, and dates follow. Without a number of people, tasks that have no owner can all happen at the same time. Overtime only counts when it is on in the timeline.</p>
+      <datalist id="all-people">{[...new Set([...stats.values()].flatMap((s) => s.people.map((p) => p.name)))].sort((a, b) => a.localeCompare(b)).map((name) => <option key={name} value={name} />)}</datalist>
+      <ul className="department-list is-crewed">
         {list.filter((d) => !d.isRemoved).map((d) => (
           <li key={d.id}>
             <div className="department-row">
@@ -221,6 +288,7 @@ function Departments({ all, stats, onMessage }) {
                 {COLORS.map((c, i) => <button key={c} className="swatch" style={{ background: c }} aria-label={`Colour ${i + 1}`} aria-pressed={c === d.color} onClick={() => { patch(d.id, { color: c }); setColouring(null); }} />)}
               </div>
             )}
+            <Crew department={d} onPatch={(values) => patch(d.id, values)} />
           </li>
         ))}
       </ul>

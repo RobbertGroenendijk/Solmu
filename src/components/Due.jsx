@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { formatDate, readDate } from '../lib/dates.js';
-import { dayLength, dueOf, heldUpBy, readyOf } from '../lib/schedule.js';
-import { labelOf, nodeOf, ownerOf } from '../lib/graph.js';
+import { dueOf, hasOvertime, heldUpBy, readyOf } from '../lib/schedule.js';
+import { departmentIdOf, labelOf, nodeOf, ownerOf } from '../lib/graph.js';
+import { departmentOf } from '../lib/departments.js';
 import { displayName } from '../lib/people.js';
 import { Icon } from './Icons.jsx';
 
@@ -39,8 +40,8 @@ export function DueField({ graph, id, label = 'Due date', hasOutlook, onChange }
         <input id="node-due" type="date" min="2000-01-01" max="2999-12-31" value={text} onChange={(e) => type(e.target.value)} />
         {due && <button className="icon-button" title="Remove the date" aria-label="Remove the date" onClick={() => onChange(null)}><Icon name="close" /></button>}
       </div>
-      {hasOutlook ? null : dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{dayLength(graph) > 8 ? ', with overtime' : ''}.</p>}
-      {held && <p className="hint">It starts after “{labelOf(held.graph, held.id)}”, because {displayName(ownerOf(graph, id))} does that first.</p>}
+      {hasOutlook ? null : dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{hasOvertime(graph) ? ', with overtime' : ''}.</p>}
+      {held && <p className="hint">It starts after “{labelOf(held.graph, held.id)}”, because {ownerOf(graph, id) ? `${displayName(ownerOf(graph, id))} does that first` : `everyone in ${departmentOf(departmentIdOf(graph, id)).name} is busy until then`}.</p>}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { flagOf, once, placeOf, rootOf, sourcesOf } from './graph.js';
 import { today, workDaysTo } from './dates.js';
 import { tasksAt } from './progress.js';
-import { dayLength, dueOf, isOverrun, readyOf, spanOf, withoutTime } from './schedule.js';
+import { dueOf, isOverrun, readyOf, spanOf, withoutTime } from './schedule.js';
 import { DAY } from './time.js';
 
 const SLACK = 1e-6; // Estimates in minutes don't add up to exact hours.
@@ -14,7 +14,7 @@ export const withoutEstimate = (graph, id) => tasksAt(graph, id, 'before').filte
 /**
  * How a milestone stands, or null when nothing is wired into it: { state, takes, has, spare, day, ready, unknown, over, open }.
  * state is 'done', 'undated', 'unknown' (no estimates at all), 'short', 'tight' (less than a day to spare) or 'fine'.
- * takes, has and spare are in hours of an ordinary working day of 8 hours, so with overtime a day holds more work. takes is
+ * takes, has and spare are in hours of ordinary days, see schedule.js. takes is
  * the longest row of tasks that wait for each other, or for a person who does both. over is the number of tasks that took
  * their whole estimate and are not done. unknown is the number of tasks without an estimate,
  * out of the open ones: those that are not done or cut.
@@ -23,7 +23,7 @@ export function outlookOf(graph, id, from = today()) {
   if (!sourcesOf(graph, id).length) return null;
   if (['done', 'cut'].includes(flagOf(graph, id))) return { state: 'done' };
   const { isGuess, end } = spanOf(graph, id);
-  const takes = end * (DAY / dayLength(graph));
+  const takes = end;
   const open = tasksAt(graph, id, 'before').filter((t) => !['done', 'cut'].includes(t.flag)).length;
   const over = tasksAt(graph, id, 'before').filter((t) => isOverrun(t.graph, t.id)).length;
   const unknown = Math.max(isGuess && !over ? 1 : 0, withoutEstimate(graph, id).length);
