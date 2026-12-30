@@ -69,7 +69,12 @@ In `src/lib/`, without React unless noted:
 | `sample.js` | The example tasks |
 | `examples.js` | Bringing the examples on someone's main board up to date |
 | `settings.js` | Preferences and their options |
-| `storage.js` | Loading and saving |
+| `shared.js` | Where everything is kept that a team will share. The place to connect a database |
+| `storage.js` | Loading and saving the work of a project, also from earlier versions |
+| `history.js` | Comments, and what changed on a task |
+| `me.js` | Who you are |
+| `templates.js` | Tasks to use again |
+| `backups.js` | Everything in one file, and when to ask for it |
 | `useDocument.js` | React hook with the main board and the undo history |
 
 In `src/components/`, the main ones:
@@ -88,6 +93,10 @@ In `src/components/`, the main ones:
 | `Timeline.jsx` | The open board on a calendar |
 | `Overtime.jsx` | Turns overtime on, and how much |
 | `Due.jsx` | Due dates in Parameters and on cards |
+| `Decided.jsx` | The tasks that decide a date |
+| `Workload.jsx` | Work per person, and estimates next to time spent, in Overview |
+| `Talk.jsx` | Comments and history in the side panel |
+| `TemplateDialog.jsx` | Picks a template, and manages them |
 | `Outlook.jsx` | Whether a milestone will be made, on its card and in Parameters |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
@@ -111,6 +120,8 @@ graph = {
   align,   // 'top', 'center', 'bottom', or null for the same as the graph it is in
   nodes: [node],
   wires: [{ id, from, to }],
+  overtime,    // Only on the main board: { isOn, hours }
+  sideBySide,  // Only on the main board: true when one person can do several tasks at a time
 }
 
 node = {
@@ -124,6 +135,9 @@ node = {
   status,      // 'todo', 'ready', 'progress', 'review', 'blocked', 'done' or 'cut'
   x, y,
   inside,      // A graph with sub-tasks, or null
+  spent,       // Optional time spent, in hours
+  comments,    // Optional [{ id, at, by: { id, name }, text }]
+  history,     // Optional [{ id, at, by, what, from, to }], see history.js
   charts,      // Optional [{ view, scope }], the visualisers on the card
 }
 ```
@@ -161,13 +175,13 @@ The tests also use a graph without a context that is not the main board. That wo
 
 **Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other boards.
 
-**The schedule.** `times()` in `schedule.js` walks through the same flow that finds loops, and adds up estimates in working hours from now. Only the last step turns hours into dates, so what is remembered stays right when the day changes.
+**The schedule.** `plan()` in `schedule.js` walks through the same flow that finds loops, and adds up estimates in working hours from now. It also hands out tasks to their owners, one at a time (`plan()`). Only the last step turns hours into dates, so what is remembered stays right when the day changes.
 
 ## From an edit to the screen
 
 1. A component calls an action in `App.jsx`, such as `setFlag`.
 2. The action calls a function from `graph.js` that returns a new graph. `editInside()` does this for a graph deeper inside.
-3. `useDocument.change()` stores it, adds the old one to the undo history, and runs `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
+3. `useDocument.change()` compares it with the one before and adds what changed to the history of each task (`withHistory()`). Then it stores it, adds the old one to the undo history, and runs `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
 4. `buildScene()` works out the cards, frames and wires, and `BoardView` draws them.
 5. The document is saved 200 ms later, or right away when the page closes.
 
@@ -184,6 +198,9 @@ Everything is in the browser's `localStorage`:
 | `solmu:v3:<id>` | The same for every other project |
 | `solmu:departments` | The list of departments, once someone changed it |
 | `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
+| `solmu:templates` | The list of templates |
+| `solmu:me` | Your id and name |
+| `solmu:backups` | When the last backup was, and the first change after it |
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:example-times` | That older examples got time estimates |
 | `solmu:examples` | That the example of every node was added |
@@ -193,11 +210,7 @@ A tab saves only when it has a change of its own, and takes over what other tabs
 
 ### Connecting a backend
 
-`load()`, `save()` and `onOtherTab()` in `storage.js` are the only places that touch the saved work. To share boards between people, replace those. Three things to plan for:
-
-- `load()` answers right away now, and a server does not. `useDocument` needs a state for loading.
-- Everything is saved as one document. With several people, save per task or per change, or they overwrite each other's work.
-- Sending Slack messages and email needs a secret, so it belongs on the server and never in this code. `noticeText()` and `messageFor()` already make the messages.
+See [Sharing](sharing.md) for the plan, and what is ready for it.
 
 ## Changing things
 

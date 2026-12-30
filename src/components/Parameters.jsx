@@ -2,18 +2,21 @@ import { PRIORITIES, flagName, priorityName } from '../config.js';
 import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
-import EstimateField from './EstimateField.jsx';
+import Decided from './Decided.jsx';
+import EstimateField, { SpentField } from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueField } from './Due.jsx';
 import { formatDate } from '../lib/dates.js';
-import { lateIn } from '../lib/schedule.js';
+import { dueOf, lateIn } from '../lib/schedule.js';
 import Dependencies, { Departments } from './Dependencies.jsx';
 import Outlook from './Outlook.jsx';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
+import Talk from './Talk.jsx';
+import { Compared, Workload } from './Workload.jsx';
 import { Visualisers, VisualiserFields } from './Visualiser.jsx';
 
 function DescriptionField({ node, onChange }) {
@@ -193,7 +196,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
 }
 
 /** A milestone: its date, and what has to be done by then. */
-function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
+function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, onOpen }) {
   const node = g.nodeOf(graph, id);
   const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const flag = g.flagOf(graph, id);
@@ -206,12 +209,14 @@ function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
       </label>
       <DueField key={node.due} graph={graph} id={id} label="Date" hasOutlook onChange={(due) => set({ due })} />
       <Outlook graph={graph} id={id} className="field" onOpen={onOpen} />
+      <Decided graph={graph} id={id} onOpen={onOpen} isShown={isTraced} onShow={onTrace} />
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <Visualisers node={node} onChange={(patch) => set(patch)} />
       <Dependencies graph={graph} id={id} before="Has to be done by then" editAt={editAt} onOpen={onOpen} />
+      <Talk key={`talk ${path.join('/')}/${id}`} node={node} onChange={(patch) => set(patch)} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete milestone</button></div>
     </>
   );
@@ -248,7 +253,7 @@ function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
   );
 }
 
-function Overview({ graph, path, onOpen }) {
+function Overview({ graph, path, withTime, onOpen }) {
   const rank = (p) => PRIORITIES.findIndex((x) => x.id === p);
   const tasks = g.awaitingTasks(graph).map((t) => ({ ...t, priority: g.priorityOf(g.graphsAlong(graph, t.path).at(-1), t.task.id) })).sort((a, b) => rank(a.priority) - rank(b.priority));
   const late = lateIn(graph);
@@ -284,12 +289,14 @@ function Overview({ graph, path, onOpen }) {
           </li>
         ))}
       </ul>
+      {withTime && <Workload graph={graph} />}
+      {withTime && <Compared graph={graph} />}
     </>
   );
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage }) {
+function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -334,6 +341,8 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
+      {kind === 'work' && withTime && <SpentField key={`spent ${path.join('/')}/${id}`} graph={graph} task={task} onChange={(spent) => set({ spent }, 'spent')} />}
+      {kind === 'work' && withTime && dueOf(graph, id)?.isLate && <Decided graph={graph} id={id} onOpen={onOpen} isShown={isTraced} onShow={onTrace} />}
       {kind === 'work' && (
         <div className="field"><span>Jira issue</span>
           <JiraField graph={graph} task={task} onChange={(jira) => set({ jira })} />
@@ -346,6 +355,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
       {kind === 'work' && <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />}
       {kind === 'work' && <Dependencies graph={graph} id={id} editAt={editAt} onOpen={onOpen} />}
       {kind === 'start' && graph.context && <Dependencies graph={graph.context.outer} id={graph.context.id} editAt={editAt} onOpen={onOpen} />}
+      {kind === 'work' && <Talk key={`talk ${path.join('/')}/${id}`} node={task} onChange={set} />}
       {kind !== 'done' && (
         <button className="button notify-button" disabled={!next} title={next ? undefined : 'Nobody depends on this yet'} onClick={() => onNotify(path, id)}>
           <Icon name="send" />Notify downstream
@@ -358,6 +368,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
             <button className="button is-quiet" onClick={() => onMove(path, id)}>Move to…</button>
             <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete</button>
           </div>
+          <button className="button is-quiet" onClick={() => onTemplate(path, id)}><Icon name="template" />Save as template</button>
         </>
       )}
     </>
@@ -378,7 +389,7 @@ export default function Parameters({ graph, selected, onClose, ...rest }) {
       <div className="pane-body" key={place ? [...path, place.id].join(' ') : 'overview'}>
         {Fields ? <Fields graph={place.graph} id={place.id} path={path} {...rest} /> : place
           ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={selected.key.includes('/')} {...rest} />
-          : <Overview graph={graph} path={path} onOpen={rest.onOpen} />}
+          : <Overview graph={graph} path={path} withTime={rest.withTime} onOpen={rest.onOpen} />}
       </div>
     </aside>
   );

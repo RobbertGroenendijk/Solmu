@@ -80,3 +80,25 @@ export const timeOf = (graph, id) => once(graph, `time ${id}`, () => {
 });
 
 export const hoursIn = (parts) => parts.reduce((sum, p) => sum + p.hours, 0);
+
+/** The time that was spent on a task and everything inside it, in hours. */
+export const spentOn = (node) => (node.spent || 0) + (node.inside ? node.inside.nodes.reduce((sum, n) => sum + spentOn(n), 0) : 0);
+
+/**
+ * How estimates turned out, for finished tasks on a board and inside it that have both an estimate and time spent:
+ * [{ department, count, estimate, spent }]. A task whose sub-tasks have estimates counts as those.
+ */
+export function comparedIn(graph) {
+  const found = new Map();
+  const visit = (g) => g.nodes.filter((n) => n.kind === 'work').forEach((n) => {
+    const inside = hasSubTasks(n) ? boardOf(g, n.id) : null;
+    if (inside && timeIn(inside).parts.length) { visit(inside); return; }
+    const spent = spentOn(n);
+    if (flagOf(g, n.id) !== 'done' || !n.estimate || !spent) return;
+    const id = departmentIdOf(g, n.id);
+    const sum = found.get(id) || { department: id, count: 0, estimate: 0, spent: 0 };
+    found.set(id, { ...sum, count: sum.count + 1, estimate: sum.estimate + n.estimate, spent: sum.spent + spent });
+  });
+  visit(graph);
+  return [...found.values()];
+}

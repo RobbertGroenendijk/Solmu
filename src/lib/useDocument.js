@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { editInside, graphsAlong } from './graph.js';
+import { noteChange } from './backups.js';
+import { withHistory } from './history.js';
+import { me } from './me.js';
 import { settle } from './notices.js';
 import { isSameWork, load, onOtherTab, save } from './storage.js';
 
@@ -28,6 +31,7 @@ export function useDocument(project) {
   // What the browser has now. Without a change there is nothing to save, so a tab that closes leaves the work of
   // another tab alone.
   const stored = useRef(null);
+  const edited = useRef(false); // Whether there is a change that no backup has.
   const latest = useRef(doc);
   latest.current = doc;
   useEffect(() => {
@@ -35,6 +39,7 @@ export function useDocument(project) {
       if (stored.current === doc) return;
       const ok = save(doc, project);
       if (ok) stored.current = doc;
+      if (ok && edited.current) { noteChange(); edited.current = false; }
       setSaved(ok);
     };
     const timer = setTimeout(store, 200);
@@ -61,22 +66,24 @@ export function useDocument(project) {
     setState((s) => ({ ...s, doc: next, past: [], future: [], group: null }));
   }, project), [project]);
 
-  // Edits in the same group (typing in one field) become a single undo step.
-  const change = useCallback((fn, group = null) => {
+  // Edits in the same group (typing in one field) become a single undo step. What changed goes into the history of each
+  // task, unless it is quiet.
+  const change = useCallback((fn, group = null, { isQuiet = false } = {}) => {
+    edited.current = true;
     setState((s) => {
       let next = fn(s.doc);
       if (next === s.doc) return s;
-      if (next.board !== s.doc.board) next = { ...next, board: settle(next.board) };
+      if (next.board !== s.doc.board) next = { ...next, board: settle(isQuiet ? next.board : withHistory(s.doc.board, next.board, me())) };
       const past = group && group === s.group ? s.past : [...s.past, s.doc].slice(-LIMIT);
       return { ...s, doc: next, past, future: [], group };
     });
   }, []);
 
   /** Edits the board at a path of task ids from the main board. */
-  const editAt = useCallback((path, fn, group) => change((d) => {
+  const editAt = useCallback((path, fn, group, options) => change((d) => {
     const board = editInside(d.board, path, fn);
     return board === d.board ? d : { ...d, board };
-  }, group), [change]);
+  }, group, options), [change]);
 
   const undo = useCallback(() => setState((s) => (s.past.length
     ? { ...s, doc: s.past.at(-1), past: s.past.slice(0, -1), future: [s.doc, ...s.future], group: null } : s)), []);

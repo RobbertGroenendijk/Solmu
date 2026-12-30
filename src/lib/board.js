@@ -4,17 +4,23 @@ import { MAIN, addBelow, addTask, addWire, emptyGraph, isEnd, makeTask, boardOf,
 import { GRID, toGrid } from './layout.js';
 import { readGraph, withOwnKeys } from './read.js';
 
+// What only a task has and a board does not. In a file they are on the start node.
+const OWN = ['jira', 'status', 'estimate', 'due', 'priority', 'spent', 'comments', 'history'];
+const own = (node) => Object.fromEntries(OWN.filter((field) => node[field] !== undefined).map((field) => [field, node[field]]));
+
 /** The task that a board on its own is the board of. */
 export function asTask(graph) {
-  const { key, name, description, owner, department, jira, status, estimate, due, priority } = graph.nodes.find((n) => n.kind === 'start');
-  return { ...makeTask(), id: graph.id, key, name, description, owner, department, jira, status, estimate: estimate ?? null, due: due ?? null, priority: priority ?? null, inside: graph };
+  const start = graph.nodes.find((n) => n.kind === 'start');
+  const { key, name, description, owner, department } = start;
+  // They stay on the task only, or they would come back when the board is changed.
+  const inside = { ...graph, nodes: graph.nodes.map((n) => { if (n !== start) return n; const { spent, comments, history, ...rest } = n; return rest; }) };
+  return { ...makeTask(), id: graph.id, key, name, description, owner, department, ...own(start), inside };
 }
 
 /** The other way around: a task on a board, to put in a file. */
 export function asFile(graph, id) {
   const { context, ...inside } = boardOf(graph, id);
-  const { jira, status, estimate, due, priority } = nodeOf(graph, id);
-  return { ...inside, id, nodes: inside.nodes.map((n) => (n.kind === 'start' ? { ...n, jira, status, estimate, due, priority } : n)) };
+  return { ...inside, id, nodes: inside.nodes.map((n) => (n.kind === 'start' ? { ...n, ...own(nodeOf(graph, id)) } : n)) };
 }
 
 /** A task whose own board starts out as the settings say. */

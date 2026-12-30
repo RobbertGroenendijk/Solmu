@@ -10,6 +10,7 @@ const TYPES = [
   { id: 'milestone', name: 'Milestone node', hint: 'A date that everything before it has to make' },
   { id: 'chart', name: 'Visualiser node', hint: 'Shows progress at this point' },
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
+  { id: 'template', name: 'From a template', hint: 'A task you saved, with everything in it' },
 ];
 
 export default function AddMenu({ side, onPick, ...place }) {

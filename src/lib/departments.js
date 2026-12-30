@@ -1,8 +1,10 @@
 // The departments a task can be given: one list for all projects, kept in this browser. A project can use a part of it.
 import { DEPARTMENTS } from '../config.js';
 import { newId } from './graph.js';
+import { readShared, writeShared } from './shared.js';
 
-const KEY = 'solmu:departments';
+export const DEPARTMENTS_KEY = 'solmu:departments';
+const KEY = DEPARTMENTS_KEY;
 export const COLORS = ['#b9a7dc', '#cbb99e', '#dd9f90', '#8fb6dc', '#d9a1c3', '#a5b8a0', '#a4a3e4', '#7fc2bf', '#9fcbe3', '#d3a878', '#bdbdbd', '#e0c56e', '#9ccf9a', '#e59aa8', '#b8cf73', '#c2a6e8'];
 
 /** A department as saved: { id, name, color, isRemoved }, or null when it is something else. */
@@ -13,7 +15,7 @@ function read(raw) {
 }
 function readList() {
   try {
-    const list = JSON.parse(localStorage.getItem(KEY));
+    const list = JSON.parse(readShared(KEY));
     if (Array.isArray(list)) return list.map(read).filter((d, i, all) => d && all.findIndex((o) => o?.id === d.id) === i);
   } catch { /* Storage is unavailable, or has something else. */ }
   return DEPARTMENTS;
@@ -39,7 +41,7 @@ export const departmentRank = (id) => (id ? list.findIndex((d) => d.id === id) +
 
 export function setDepartments(next) {
   list = next;
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* Forgotten after this visit. */ }
+  try { writeShared(KEY, JSON.stringify(list)); } catch { /* Forgotten after this visit. */ }
 }
 export const reloadDepartments = () => { list = readList(); };
 /** Says which departments the open project uses. */

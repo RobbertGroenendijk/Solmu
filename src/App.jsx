@@ -13,14 +13,18 @@ import { ListLimit } from './components/ListLimit.jsx';
 import BoardTree from './components/BoardTree.jsx';
 import Search from './components/Search.jsx';
 import TimeBar from './components/TimeBar.jsx';
+import TemplateDialog from './components/TemplateDialog.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
+import { askLater, backupName, backupState, isBackup, isBackupDue, makeBackup, noteBackup } from './lib/backups.js';
 import { download, projectFile } from './lib/files.js';
+import { fromTemplate, loadTemplates, makeTemplate, saveTemplates } from './lib/templates.js';
 import { departments, departmentsFor, learnDepartments } from './lib/departments.js';
 import { nameOf } from './lib/projects.js';
-import { fillTimes, withoutTime } from './lib/schedule.js';
+import { decidedBy, fillTimes, withoutTime } from './lib/schedule.js';
 import { DAY } from './lib/time.js';
+import { formatDate } from './lib/dates.js';
 import { resetExamples } from './lib/examples.js';
 import { asFile, importInto, withBoard } from './lib/board.js';
 import { loadFolds, saveFolds } from './lib/folds.js';
@@ -31,7 +35,7 @@ import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices
 import { boardsFor, moveTo } from './lib/move.js';
 import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
-import { litBy } from './lib/search.js';
+import { litBy, litWith } from './lib/search.js';
 import { defaults, loadSettings, saveSetting } from './lib/settings.js';
 import { useDocument } from './lib/useDocument.js';
 
@@ -70,10 +74,22 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   const expanded = settings['all-networks'] === 'on' && hasNested(graph);
   const [query, setQuery] = useState(''); // What is in the search bar.
   const said = useDeferredValue(query);
-  const lit = useMemo(() => (said.trim() ? litBy(board, said, graph) : null), [board, said, graph]);
+  const [traced, setTraced] = useState(null); // The key of the task or milestone whose deciding tasks light up, while it is selected.
+  const isTraced = Boolean(traced) && selected?.type === 'node' && selected.key === traced;
+  const lit = useMemo(() => {
+    if (isTraced && g.find(graph, traced)) {
+      const place = g.locate(graph, traced);
+      return litWith([...decidedBy(place.graph, place.id), place], graph);
+    }
+    return said.trim() ? litBy(board, said, graph) : null;
+  }, [board, said, graph, isTraced, traced]);
   const [onTimeline, setOnTimeline] = useState(false);
   const [barsOpen, setBarsOpen] = useState(false); // On a phone the bars at the bottom are thin lines until you tap them.
   const [toMove, setToMove] = useState(null); // { path, id } of the task that goes to another board
+  const [picking, setPicking] = useState(null); // { at, wire } for the template that is chosen
+  const [backup, setBackup] = useState(backupState);
+  useEffect(() => { const timer = setTimeout(() => setBackup(backupState()), 1000); return () => clearTimeout(timer); }, [doc]); // After it is saved.
+  const isDue = isBackupDue(backup, Number(settings.remind));
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [sending, setSending] = useState(null); // 'all', or the place of one notify node
@@ -160,6 +176,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   const dressed = useCallback((task, level) => (task.kind !== 'work' || department === 'none' || level.context?.department || !departments().some((d) => d.id === department) ? task : { ...task, department }), [department]);
 
   const addNode = (type, at, wire) => {
+    if (type === 'template') { setPicking({ at, wire }); return; }
     if (type === 'merge') {
       const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
       setMerging({ graph: place.graph, before: place.id, at, wire });
@@ -181,6 +198,24 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     setMerging(null);
     if (id) editAt(g.pathOf(level), (x) => g.setSources(x, id, sources));
     else placeNew(g.makeMerge(sources), at, wire);
+  };
+
+  const pickTemplate = (template) => {
+    const { at, wire } = picking;
+    setPicking(null);
+    const task = fromTemplate(template);
+    if (at) placeNew(task, at, wire);
+    else { editAt(path, (x) => g.addBelow(x, task)); startOn(path, task.id); }
+    say(`Added “${task.name || template.name}” from a template.`, true);
+  };
+  const saveTemplate = (at, id) => {
+    const template = makeTemplate(g.nodeOf(g.graphsAlong(board, at).at(-1), id));
+    say(saveTemplates([...loadTemplates(), template]) ? `Saved “${template.name}” as a template. Find it under Add node.` : 'There is no room left in this browser for a template.');
+  };
+  const backUp = () => {
+    download(makeBackup({ id: project.id, board }), backupName());
+    noteBackup();
+    setBackup(backupState());
   };
 
   const placeNew = (made, at, wire) => {
@@ -392,7 +427,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   };
 
   const newExamples = () => {
-    editAt([], resetExamples);
+    editAt([], resetExamples, null, { isQuiet: true });
     setSelected(null);
     say('The examples on the main board are new again. Your other tasks stay as they are.', true);
   };
@@ -403,6 +438,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     if (!picked) return;
     try {
       const said = JSON.parse(await picked.text());
+      if (isBackup(said)) { say('That is a backup of everything. Restore it with Manage projects in this menu.'); return; }
       const { graph: next, added } = importInto(graph, said, board);
       learnDepartments(said.departments);
       editGraph(() => next);
@@ -493,9 +529,11 @@ export default function App({ project, projects, onOpenProject, onManage }) {
                 {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
                 {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
                 {!onMain && <hr />}
+                <button onClick={backUp}>Back up everything</button>
                 <button onClick={exportAll}>Export this project</button>
                 <button onClick={() => file.current.click()}>Import a file</button>
                 <hr />
+                <button onClick={() => setPicking({})}>Templates</button>
                 <button onClick={newExamples}>Reset the examples</button>
                 <hr />
                 <button onClick={() => onManage('projects')}>Manage projects</button>
@@ -529,10 +567,17 @@ export default function App({ project, projects, onOpenProject, onManage }) {
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         </div>
-        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
+        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} sideBySide={Boolean(doc.board.sideBySide)} onSideBySide={(isOn) => editAt([], (b) => { const { sideBySide, ...rest } = b; return isOn ? { ...rest, sideBySide: true } : rest; })} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />
+        {isDue && !message && (
+          <div className="message is-backup" role="status">
+            {backup.last ? `Your last backup is from ${formatDate(Math.floor(Date.parse(backup.last) / 864e5))}.` : 'You have no backup yet.'} Your work is only in this browser.
+            <button onClick={backUp}>Back up now</button>
+            <button onClick={() => { askLater(); setBackup(backupState()); }}>Later</button>
+          </div>
+        )}
         {message && (
           <div className="message" role="status">
             {message.text}
@@ -549,12 +594,13 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       </div>
 
       {pane && (
-        <Parameters graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} editAt={editAt}
+        <Parameters graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
+      {picking && <TemplateDialog onPick={pickTemplate} onClose={() => setPicking(null)} />}
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {toMove && <MoveDialog name={g.labelOf(g.graphsAlong(board, toMove.path).at(-1), toMove.id)} boards={boardsFor(board, toMove.path, toMove.id)} onPick={moveTask} onClose={() => setToMove(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}

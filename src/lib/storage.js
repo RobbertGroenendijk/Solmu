@@ -1,11 +1,11 @@
-// Where the work is kept. For now that is this browser only.
-// To share boards between people, replace load() and save() with calls to a backend.
+// The work of a project: reading it, also from earlier versions, and saving it. Where it is kept is up to shared.js.
 import { emptyMain, mainWith, readMain } from './board.js';
 import { addTimes, refreshExamples as refreshTasks } from './examples.js';
 import { newId } from './graph.js';
 import { FIRST, boardKey, loadProjects } from './projects.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
+import { listenShared, readShared, removeShared, writeShared } from './shared.js';
 
 // From when every board was a request apart from the others, and from when nodes held tasks. They are read once and never
 // changed, so they stay behind as a copy.
@@ -108,7 +108,7 @@ const reworded = (text) => REWORDED.reduce((said, [from, to]) => said.replaceAll
 export function load(project = FIRST) {
   let text = null;
   try {
-    text = localStorage.getItem(boardKey(project));
+    text = readShared(boardKey(project));
     if (!text && project !== FIRST) return { board: emptyMain(), path: [], unreadable: 0 };
     const isOld = !text;
     if (isOld) text = OLD_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) || null;
@@ -130,7 +130,7 @@ export function load(project = FIRST) {
 export function save(doc, project = FIRST) {
   try {
     if (!loadProjects().projects.some((p) => p.id === project)) return false;
-    localStorage.setItem(boardKey(project), JSON.stringify(doc));
+    writeShared(boardKey(project), JSON.stringify(doc));
     localStorage.setItem(EXAMPLES_KEY, 'nodes');
     localStorage.setItem(TIMES_KEY, 'added');
     return true;
@@ -141,9 +141,7 @@ export function save(doc, project = FIRST) {
 
 /** Calls back when another tab saved its work. Returns a function that stops listening. */
 export function onOtherTab(callback, project = FIRST) {
-  const listen = (e) => { if (e.key === boardKey(project) && e.newValue) callback(); };
-  window.addEventListener('storage', listen);
-  return () => window.removeEventListener('storage', listen);
+  return listenShared((key, text) => { if (key === boardKey(project) && text) callback(); });
 }
 
 /** Whether two main boards say the same, however they were made. */
@@ -151,10 +149,10 @@ export const isSameWork = (a, b) => JSON.stringify(readGraph(a)) === JSON.string
 
 /** Deletes the boards of a project. */
 export function forget(project) {
-  try { localStorage.removeItem(boardKey(project)); } catch { /* Nothing was stored either. */ }
+  try { removeShared(boardKey(project)); } catch { /* Nothing was stored either. */ }
 }
 
 /** The saved work of the open project as it is stored, for a copy. */
 export function savedText() {
-  try { return localStorage.getItem(boardKey(loadProjects().open)); } catch { return null; }
+  try { return readShared(boardKey(loadProjects().open)); } catch { return null; }
 }

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '../config.js';
 import { COLORS, allDepartments, currentDepartments, departmentOf, learnDepartments, makeDepartment, nameOf as departmentName, setDepartments } from '../lib/departments.js';
+import { backupName, isBackup, makeBackup, noteBackup, readBackup } from '../lib/backups.js';
+import { loadTemplates, saveTemplates } from '../lib/templates.js';
+import { momentOf } from './Talk.jsx';
 import { download, projectFile, readProjectFile } from '../lib/files.js';
 import { boardsOf, leafTasks } from '../lib/graph.js';
 import { ORDER } from '../lib/progress.js';
@@ -76,6 +79,24 @@ function Project({ project, stats, isOpen, isOnly, onOpen, onChange, onDuplicate
 
 function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
   const file = useRef(null);
+  const [restoring, setRestoring] = useState(null); // A backup that was opened, until you choose what to do with it.
+  /** Puts back what is in a backup. Projects that are not in it stay. As copies, everything in it is added next to what is here. */
+  const restore = (asCopies) => {
+    learnDepartments(restoring.departments);
+    const templates = loadTemplates();
+    saveTemplates([...templates, ...restoring.templates.filter((t) => !templates.some((o) => o.id === t.id))]);
+    const list = restoring.projects.map((p) => (asCopies ? { ...p, id: makeProject('').id, name: `${nameOf(p)} (backup)` } : p));
+    onChange((a) => ({
+      ...a,
+      projects: [...a.projects.map((o) => { const p = list.find((x) => x.id === o.id); return p ? { id: p.id, name: p.name, departments: p.uses } : o; }),
+        ...list.filter((p) => !a.projects.some((o) => o.id === p.id)).map((p) => ({ id: p.id, name: p.name, departments: p.uses }))],
+    }));
+    const failed = list.filter((p) => !save({ board: p.board, path: [] }, p.id));
+    setRestoring(null);
+    onRefresh();
+    onMessage(failed.length ? `There was no room in this browser for ${failed.map((p) => `“${nameOf(p)}”`).join(', ')}.` : `Restored ${count(list.length, 'project')}.`);
+  };
+  const backUp = () => { download(makeBackup(), backupName()); noteBackup(); };
   const focusName = (id) => setTimeout(() => { const el = document.getElementById(`name-${id}`); el?.focus(); el?.select(); }, 30);
   const add = (project, board) => {
     onChange((a) => ({ ...a, projects: [...a.projects, project] }));
@@ -93,7 +114,9 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
     e.target.value = '';
     if (!picked) return;
     try {
-      const { name, board, departments, uses } = readProjectFile(JSON.parse(await picked.text()));
+      const said = JSON.parse(await picked.text());
+      if (isBackup(said)) { setRestoring(readBackup(said)); return; }
+      const { name, board, departments, uses } = readProjectFile(said);
       learnDepartments(departments);
       add(makeProject(name, uses), board);
     } catch {
@@ -120,9 +143,18 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       </ul>
       <div className="manage-add">
         <button className="button is-main" onClick={() => add(makeProject('New project'))}><Icon name="plus" />New project</button>
-        <button className="button" onClick={() => file.current.click()}>Import a project</button>
+        <button className="button" onClick={() => file.current.click()}>Import a project or backup</button>
+        <button className="button" onClick={backUp}>Back up everything</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
       </div>
+      {restoring && (
+        <div className="project-ask" role="alert">
+          <p>This backup{restoring.at ? ` from ${momentOf(restoring.at)}` : ''} has {restoring.projects.map((p) => `“${nameOf(p)}”`).join(', ')}. {restoring.projects.some((p) => all.projects.some((o) => o.id === p.id)) ? 'Restoring replaces the projects that are here too, and you can’t undo that.' : 'None of them are here now.'}</p>
+          <button className="button is-main" onClick={() => restore(false)}>Restore</button>
+          {restoring.projects.some((p) => all.projects.some((o) => o.id === p.id)) && <button className="button" onClick={() => restore(true)}>Add as copies</button>}
+          <button className="button is-quiet" onClick={() => setRestoring(null)}>Cancel</button>
+        </div>
+      )}
     </>
   );
 }

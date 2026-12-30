@@ -12,7 +12,10 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 - **Breaks work up as far as you like.** Every task has a board of its own, for the tasks inside it.
 - **Starts from one main board.** It works like any other board, and everything else is inside its tasks.
 - **Adds up time estimates** per department, for every board.
-- **Warns about dates.** Set due dates and milestones, and see on a timeline what won't be ready in time.
+- **Plans per person.** Tasks with the same owner come after each other, and you see how much work everyone has left.
+- **Learns from what work really took**, next to the estimates.
+- **Remembers what was said and changed** on every task, and keeps templates for work that comes back.
+- **Warns about dates.** Set due dates and milestones, and see on a timeline what won't be ready in time, and which tasks decide that.
 - **Finds any task.** Search by name, department, owner, priority or due date, on every board at once.
 - **Connects separate boards.** A merge node waits for tasks anywhere else.
 - **Shows progress** at any point, in rings, bars, tiles or numbers.
@@ -25,13 +28,14 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 | --- | --- |
 | [User guide](guide/user-guide.md) | Nodes, statuses, wires, layout, shortcuts and where your data is |
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
+| [Sharing](guide/sharing.md) | The plan for shared projects and a database, and what is ready for it |
 | [Contributing](CONTRIBUTING.md) | Setting up, checks before a change, and publishing |
 
 The task *How every node works* in the app shows each kind of node in use.
 
 ## Good to know
 
-- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export this project** in the `...` menu for a copy, or **Export this task** to pass one on.
+- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Back up everything** in the `...` menu for a copy, or **Export this task** to pass one on.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.
 

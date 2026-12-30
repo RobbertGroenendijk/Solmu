@@ -61,6 +61,7 @@ const finalSheet = holds([
 
 // Four departments can work side by side once the concept and the controls are there.
 const characterModel = () => dated({
+  design: { spent: 20 }, 'concept/shape': { spent: 14 }, 'concept/sheet/views/front': { spent: 11 }, 'controls/move': { spent: 15 },
   'concept/sheet': { due: inDays(4), priority: 'high' }, model: { due: inDays(12), priority: 'high' }, portrait: { priority: 'low' }, 'sounds/voice': { due: inDays(6) },
 }, example('example-1-character', 'Make a character model', 'A playable character, from first sketch to working in the game.', 'The character can be played.', [
   task('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', 'done'),
@@ -139,7 +140,9 @@ const attack = () => dated({
 
 /** Every kind of node, each explaining itself. */
 export const NODES_ID = 'example-3-nodes';
-const everyNode = () => dated({ 'build/props': { priority: 'high' }, place: { priority: 'high' }, test: { due: inDays(13) } }, example(NODES_ID, 'How every node works', 'Shows every kind of node. Follow the wires to the right to see what each one does.', 'The end of a board. It is done once everything before it is.', [
+const [ANNA, BEN] = ['Anna', 'Ben'].map((name) => ({ name, slack: null })); // Made up. They show how work is planned per person.
+const everyNode = () => dated({
+  layout: { spent: 7 }, 'build/blockout': { spent: 21 }, 'build/props': { priority: 'high', spent: 6 }, 'build/sound': { owner: BEN }, mix: { owner: BEN }, routes: { owner: ANNA }, place: { priority: 'high', owner: ANNA }, test: { due: inDays(13) } }, example(NODES_ID, 'How every node works', 'Shows every kind of node. Follow the wires to the right to see what each one does.', 'The end of a board. It is done once everything before it is.', [
   task('layout', 'level', 'Plan the level', 'Task node: one piece of work. Click its label to change the department, or the square on the right to change the status.', 'done'),
   task('build', 'art3d', 'Build the level', 'Task node with sub-tasks. It follows their status and lists their departments. Double-click its name to look inside.', 'todo', holds([
     sub('blockout', 'Blockout', 'done', 'Simple shapes to walk around in.', null, 'level'),

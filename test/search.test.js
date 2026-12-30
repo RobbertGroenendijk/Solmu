@@ -69,7 +69,7 @@ test('filters can be combined, listed and turned around', () => {
   assert.deepEqual(names('dept:gamedesign'), names('dept:"game design"'));
   assert.ok(names('status:progress').includes('Props') && !names('status:progress').includes('Lighting'));
   assert.ok(names('is:todo').includes('Lighting') && !names('is:todo').includes('Blockout done'));
-  assert.equal(names('owner:none').length, all);
+  assert.equal(names('owner:none').length + names('owner:anna,ben').length, all);
   assert.equal(names('has:subtasks').length + names('-has:sub').length, all);
   assert.deepEqual(names('jump dept:code').length, 1);
   assert.equal(names('dept:').length, 0); // Not finished typing.

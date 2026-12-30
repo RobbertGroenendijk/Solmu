@@ -95,6 +95,10 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 - The second bar at the bottom shows the total for the open board and what is left, split by department. Cut tasks don't count.
 - You can turn this off in Settings. Your estimates are kept.
 
+**Time spent**: type how long a task really took under its estimate, or press **+ 1h**, **+ 4h** or **+ 1d** while you go. What you spent comes off the estimate, so dates count only what is left. **Overview**, which Parameters shows when nothing is selected, compares estimates with time spent per department, for finished tasks that have both.
+
+**Comments and history** are at the bottom of Parameters. Write a comment and press **Add comment**, or `Ctrl+Enter`. The first time you fill in your name; you can change it in Settings. The card shows how many comments there are, and you can delete your own. **History** lists what changed, when and by whom: the 40 latest changes for each task, from when this was added. Changes to the same field within ten minutes count as one.
+
 **Keys**: every task has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
 
 ## Statuses
@@ -187,13 +191,21 @@ From the time estimates, it also says whether you will make the date:
 | Tight | There is less than a day to spare |
 | Running short | The work takes longer than the time there is. The white line in the bar is the date |
 
-It compares the working days until the date, today included, with the longest row of tasks that wait for each other. Tasks next to each other count as done at the same time, so it does not know when one person has to do both. While tasks have no estimate it says *so far*. A yellow line then shows how many of the open tasks that is, and Parameters lists them: click one to go there and fill it in. See [Due dates](#due-dates-and-priorities) for how it counts.
+It compares the working days until the date, today included, with the longest row of tasks that wait for each other. Tasks next to each other count as done at the same time, unless they have the same owner. While tasks have no estimate it says *so far*. A yellow line then shows how many of the open tasks that is, and Parameters lists them: click one to go there and fill it in. See [Due dates](#due-dates-and-priorities) for how it counts.
+
+**What decides the date** in Parameters lists the tasks that set the date, in order, with the time each still takes. Making one of these shorter is what gets you there sooner. **Highlight them** fades everything else, on the board and on the timeline, as long as the milestone is selected. Tasks that will miss their due date show the same list.
 
 ### Visualiser node
 
 Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.
 
 Any other node can show the same charts on its own card. In Parameters, pick one from **Add a visualiser**. You can add as many as you like, also to a visualiser node, and change or remove each of them there. With sub-tasks or wires coming in, every chart has its own choice of what it counts.
+
+### From a template
+
+Not a kind of node, but a task you saved before. Select a task and press **Save as template** at the bottom of Parameters. It keeps the task with everything inside: sub-tasks, wires, departments, owners and estimates. Statuses, dates, Jira links, time spent and comments are left out. Then pick **From a template** when you add a node, as often as you like.
+
+**Templates** in the `...` menu is where you rename or delete them. All projects share them.
 
 ### Notify node
 
@@ -230,8 +242,9 @@ The bar at the bottom shows the open board. On a phone the bars are thin lines: 
 How Solmu works out when something can be ready:
 
 - It starts from today, and skips weekends. A day is 8 hours, or longer with [overtime](#timeline).
-- A task starts as soon as everything before it is ready. Nobody is assumed to be busy with something else, so this is the earliest that is possible.
-- Work in progress still takes its whole estimate, because Solmu doesn't know how far it is.
+- A task starts as soon as everything before it is ready and its owner is free.
+- Someone does one task at a time. First what they started, then what is most urgent, and then what has the most work waiting behind it. Tasks without an owner can all happen at the same time. Sub-tasks have the owner of the task around them, unless they have their own.
+- Work in progress takes its estimate, less the [time spent](#tasks-and-sub-tasks). Once that is all used, nobody knows how long it still takes, and the date says *or later*.
 - A task without an estimate counts as no time at all. The date then says *or later*.
 
 **Priority**: urgent, high, normal or low. Sub-tasks follow the task they are in, unless you choose another one. Cards show an arrow for every priority but normal, and the Awaiting list in Overview puts the most urgent first.
@@ -252,6 +265,8 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 - Work that is done or cut is not shown. The line at the bottom says how much that is.
 
 **Overtime**: turn it on above the timeline and type the hours a week, up to 80. They are spread over the five working days, so 10 hours a week makes every day 10 hours long. All dates move along, also the ones on cards. Estimates stay the same, because the work doesn't change. It counts for everyone and for all boards, and is saved with them.
+
+**One task at a time per person** is next to it, and is on to start with. Tasks with the same owner then come after each other, on all boards of the project. Turn it off if owners are people in charge rather than the ones who do the work. **Work per person** in Overview shows how much each of them has left, and when that can be done.
 
 If tasks have no estimate, a line at the top says how many. **Fill in 1 day for each** gives them all one, on this board and inside its tasks, so there is something to look at. You can undo it, or change them one by one.
 
@@ -286,7 +301,9 @@ Open **Settings** in the `...` menu. Changes apply right away, and **Reset to de
 | Lists on cards start | Open or collapsed. Changing it applies to every card, also ones you opened or collapsed yourself |
 | Longest list on a card | How many rows show before the rest folds away |
 | Descriptions | In full, two lines, or hidden on cards |
-| Time estimates | The field on tasks, the time on cards, and the bar per department |
+| Time estimates | The fields on tasks, the time on cards, the bar per department, and work per person in Overview |
+| Your name | Shows with your comments and changes |
+| Remind me to make a backup | Every day, week or month that something changed, or never |
 | Show what a task needs | The unfinished work a task is waiting for |
 | Auto layout on new boards, Cards on new boards | How the board of a new task starts out. Cards line up as on the board around it, unless you choose otherwise |
 | New tasks | In parallel, or one after another, on every board |
@@ -314,7 +331,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `due:today`, `due:week`, `due:month` | Due today, or not finished and due within a week or month. `due:none` is without a due date |
 | `due:<2027-03-01` | Due before a date. Also `>`, `<=` and `>=` |
 | `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
-| `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:due`, `has:department` and `has:description` |
+| `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:spent`, `has:comments`, `has:due`, `has:department` and `has:description` |
 | `name:`, `key:`, `desc:` | Text in only the name, key or description |
 
 - A space means both: `depth:2 dept:code`.
@@ -350,7 +367,9 @@ Your work is saved in the browser you use, after every change. That means:
 - Clearing the browser's data for the site removes them.
 - Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
 
-In the `...` menu, **Export this project** saves the open project as a file, with its departments. That is the best backup. Do it for each project, because there is no file for all of them together. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
+**Back up everything** in the `...` menu saves all projects, departments and templates in one file. Solmu reminds you when there are changes that no backup has: after a week, or as you choose in Settings. To put a backup back, open **Manage projects** and choose **Import a project or backup**. **Restore** replaces the projects that are here too, and leaves others alone. **Add as copies** keeps both.
+
+**Export this project** saves only the open project, with its departments. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 
 **Reset the examples** in the `...` menu makes the three example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 

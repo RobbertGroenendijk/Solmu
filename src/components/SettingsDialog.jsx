@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { me, setMyName } from '../lib/me.js';
 import { GROUPS, defaults, isSwitch } from '../lib/settings.js';
 import { Icon } from './Icons.jsx';
 import WirePreview from './WirePreview.jsx';
@@ -35,6 +36,21 @@ function Setting({ setting, value, onChange }) {
   );
 }
 
+/** Your name, for comments and history. */
+function You() {
+  const [name, setName] = useState(me().name);
+  return (
+    <section className="setting-group" aria-label="You">
+      <h3>You</h3>
+      <section className="setting">
+        <h4><label htmlFor="my-name">Your name</label></h4>
+        <input id="my-name" value={name} autoComplete="name" onChange={(e) => { setName(e.target.value); setMyName(e.target.value.trim()); }} />
+        <p className="hint">Shows with your comments and changes.</p>
+      </section>
+    </section>
+  );
+}
+
 export default function SettingsDialog({ settings, onChange, onReset, onClose }) {
   const dialog = useRef(null);
   useEffect(() => { dialog.current.showModal(); }, []);
@@ -48,6 +64,7 @@ export default function SettingsDialog({ settings, onChange, onReset, onClose })
           <h2 id="settings-title">Settings</h2>
           <button className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>
+        <You />
         {GROUPS.map((group) => (
           <section key={group.name} className="setting-group" aria-label={group.name}>
             <h3>{group.name}</h3>

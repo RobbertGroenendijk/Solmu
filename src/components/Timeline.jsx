@@ -26,7 +26,7 @@ const optionsFor = ({ node, canOpen }) => (node.kind === 'milestone'
   : [[['details', 'Parameters'], ['open', canOpen ? 'Open its board' : 'Break up into sub-tasks'], ['show', 'Show on the board']], [['inside', 'Add a sub-task'], ['after', 'Add a task after it']], [['move', 'Move to…'], ['delete', 'Delete task']]]);
 
 /** The tasks of the open board on a calendar, from their estimates and wires. The rules are in lib/schedule.js. */
-export default function Timeline({ graph, selected, lit, withTime, onSelect, onEnter, onFill, onAct, overtime, onOvertime }) {
+export default function Timeline({ graph, selected, lit, withTime, onSelect, onEnter, onFill, onAct, overtime, onOvertime, sideBySide, onSideBySide }) {
   const now = today();
   const length = dayLength(graph);
   const box = useRef(null);
@@ -108,6 +108,7 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
       {rows.length > 0 && (
         <div className="time-options">
           <Overtime overtime={overtime} onChange={onOvertime} />
+          <div className="overtime"><button className="switch" role="switch" aria-checked={!sideBySide} title="Tasks with the same owner come after each other" onClick={() => onSideBySide(!sideBySide)}>One task at a time per person<i /></button></div>
           {missing > 0 && (
             <p>
               <span>{missing} {missing === 1 ? 'task has' : 'tasks have'} no time estimate.</span>
@@ -179,7 +180,7 @@ export default function Timeline({ graph, selected, lit, withTime, onSelect, onE
       )}
       {rows.length > 0 && (
         <p className="time-note">
-          The earliest that is possible, from today, without weekends.{length > DAY && ` With overtime, a day has ${formatHours(length)} of work.`}
+          The earliest that is possible, from today, without weekends.{!sideBySide && ' Everyone does one task at a time.'}{length > DAY && ` With overtime, a day has ${formatHours(length)} of work.`}
           {done + cut > 0 && ` Not shown: ${[done && `${done} done`, cut && `${cut} cut`].filter(Boolean).join(' and ')}.`}
         </p>
       )}

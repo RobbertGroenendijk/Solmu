@@ -91,6 +91,12 @@ export const GROUPS = [
     ],
   },
   {
+    name: 'Backups',
+    settings: [
+      { id: 'remind', name: 'Remind me to make a backup', usual: '7', asList: true, options: [{ id: '1', name: 'Every day' }, { id: '7', name: 'Every week' }, { id: '30', name: 'Every month' }, { id: '0', name: 'Never', hint: 'Clearing this browser’s data deletes all your work.' }], hint: 'Only when something changed since the last one.' },
+    ],
+  },
+  {
     name: 'New boards and nodes',
     settings: [
       { id: 'auto', name: 'Auto layout on new boards', options: ON_OFF },

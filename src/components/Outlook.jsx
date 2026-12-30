@@ -30,9 +30,10 @@ export default function Outlook({ graph, id, className = '', onOpen }) {
       )}
     </>
   );
+  const isOpen = o.unknown + o.over > 0;
   if (o.state === 'unknown') return <>{some}<p className={`${className} outlook-note`}>Can’t tell yet if it will be on time.</p></>;
-  const ready = `Ready ${formatDate(o.ready)}${o.unknown ? ' or later' : ''}`;
-  if (o.state === 'undated') return <>{some}<p className={`${className} outlook-note`}>Needs {time(o.takes)} of work. {ready}{o.unknown ? '' : ' at the earliest'}.</p></>;
+  const ready = `Ready ${formatDate(o.ready)}${o.unknown + o.over ? ' or later' : ''}`;
+  if (o.state === 'undated') return <>{some}<p className={`${className} outlook-note`}>Needs {time(o.takes)} of work. {ready}{isOpen ? '' : ' at the earliest'}.</p></>;
   const { name, flag } = STATES[o.state];
   const left = `${o.has / DAY} working ${o.has === DAY ? 'day' : 'days'}`;
   const most = Math.max(o.takes, o.has);
@@ -40,12 +41,12 @@ export default function Outlook({ graph, id, className = '', onOpen }) {
   return (
     <>
     <div className={`${className} outlook`}>
-      <p><span className={`label flag-${flag}`}>{name}{o.unknown > 0 && o.state !== 'short' ? ' so far' : ''}</span><b>{spare}</b></p>
+      <p><span className={`label flag-${flag}`}>{name}{isOpen && o.state !== 'short' ? ' so far' : ''}</span><b>{spare}</b></p>
       <div className="outlook-bar" role="img" aria-label={`Needs ${time(o.takes)} of ${left}`}>
         <i className={`flag-${flag}`} style={{ width: `${(o.takes / most) * 100}%` }} />
         {o.spare < 0 && <s style={{ left: `${(o.has / most) * 100}%` }} />}
       </div>
-      <p className="outlook-note">Needs {time(o.takes)} of work, with {o.has ? `${left} left` : 'no working days left'}. {ready}.</p>
+      <p className="outlook-note">Needs {time(o.takes)} of work, with {o.has ? `${left} left` : 'no working days left'}. {ready}.{o.over > 0 && ` ${o.over} ${o.over === 1 ? 'task' : 'tasks'} took the whole estimate and ${o.over === 1 ? 'is' : 'are'} not done.`}</p>
     </div>
     {some}
     </>

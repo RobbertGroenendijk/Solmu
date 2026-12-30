@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { formatDate, readDate } from '../lib/dates.js';
-import { dayLength, dueOf, readyOf } from '../lib/schedule.js';
-import { nodeOf } from '../lib/graph.js';
+import { dayLength, dueOf, heldUpBy, readyOf } from '../lib/schedule.js';
+import { labelOf, nodeOf, ownerOf } from '../lib/graph.js';
+import { displayName } from '../lib/people.js';
 import { Icon } from './Icons.jsx';
 
 const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -26,6 +27,7 @@ export function DueField({ graph, id, label = 'Due date', hasOutlook, onChange }
   const { due } = nodeOf(graph, id);
   const [text, setText] = useState(due || '');
   const ready = readyOf(graph, id);
+  const held = nodeOf(graph, id).kind === 'work' && ready ? heldUpBy(graph, id) : null;
   const type = (value) => {
     setText(value);
     if (readDate(value) && value !== due) onChange(value);
@@ -38,6 +40,7 @@ export function DueField({ graph, id, label = 'Due date', hasOutlook, onChange }
         {due && <button className="icon-button" title="Remove the date" aria-label="Remove the date" onClick={() => onChange(null)}><Icon name="close" /></button>}
       </div>
       {hasOutlook ? null : dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{dayLength(graph) > 8 ? ', with overtime' : ''}.</p>}
+      {held && <p className="hint">It starts after “{labelOf(held.graph, held.id)}”, because {displayName(ownerOf(graph, id))} does that first.</p>}
     </div>
   );
 }

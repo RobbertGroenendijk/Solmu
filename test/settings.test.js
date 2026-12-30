@@ -14,7 +14,7 @@ test('every setting has an id of its own and a default that exists', () => {
   assert.equal(new Set(SETTINGS.map((s) => s.id)).size, SETTINGS.length);
   assert.ok(SETTINGS.every((s) => s.options.some((o) => o.id === usual[s.id])));
   // These hold the work itself.
-  assert.ok(!SETTINGS.some((s) => ['v1', 'v2', 'backup', 'examples'].includes(s.id)));
+  assert.ok(!SETTINGS.some((s) => ['v1', 'v2', 'v3', 'backup', 'backups', 'examples', 'projects', 'departments', 'templates', 'me', 'folds', 'example-times'].includes(s.id)));
 });
 
 test('stored settings are used, and unknown ones ignored', () => {

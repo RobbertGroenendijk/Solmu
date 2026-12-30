@@ -262,6 +262,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {isTask && (
         <div className="card-foot">
           <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>
+          {node.comments?.length > 0 && <span className="talk-count" title={`${node.comments.length} ${node.comments.length === 1 ? 'comment' : 'comments'}`}><Icon name="comment" />{node.comments.length}</span>}
           {due && <DueMark due={due} />}
           {hours > 0 && <span className="estimate" title={subs.length ? 'Estimated time, with its sub-tasks' : 'Estimated time'}>{formatTime(hours)}</span>}
         </div>

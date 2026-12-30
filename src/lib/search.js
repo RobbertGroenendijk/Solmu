@@ -15,7 +15,7 @@ import { readDate, today, toDay } from './dates.js';
 import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, priorityOf, trailOf } from './graph.js';
 import { issueKey, readIssue } from './jira.js';
 import { dueOf } from './schedule.js';
-import { timeOf } from './time.js';
+import { spentOn, timeOf } from './time.js';
 
 /** Without capitals and accents, so "cafe" finds "Café". */
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -54,7 +54,7 @@ const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits
 const HAS = {
   subtasks: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
   description: (e) => Boolean(e.node.description), estimate: (e) => timeOf(e.graph, e.id).parts.length > 0, department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
-  due: (e) => Boolean(e.node.due),
+  due: (e) => Boolean(e.node.due), comments: (e) => Boolean(e.node.comments?.length), spent: (e) => spentOn(e.node) > 0,
 };
 const hasOf = (value) => Object.keys(HAS).find((k) => k.startsWith(value.replace(/[ -]/g, ''))) || null;
 
@@ -197,7 +197,10 @@ export function findTasks(board, text, here = board) {
  */
 export function litBy(board, text, graph) {
   const found = findTasks(board, text, graph);
-  if (!found.length) return null;
+  return found.length ? litWith(found, graph) : null;
+}
+/** The same for a list of tasks: [{ graph, id }]. */
+export function litWith(found, graph) {
   const here = pathOf(graph);
   const own = new Set();
   const inside = new Map();

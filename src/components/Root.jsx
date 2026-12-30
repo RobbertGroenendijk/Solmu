@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import App from '../App.jsx';
-import { reloadDepartments, useOnly } from '../lib/departments.js';
-import { changeProjects, loadProjects } from '../lib/projects.js';
+import { DEPARTMENTS_KEY, reloadDepartments, useOnly } from '../lib/departments.js';
+import { PROJECTS_KEY, changeProjects, loadProjects } from '../lib/projects.js';
+import { listenShared } from '../lib/shared.js';
 import Manage from './Manage.jsx';
 
 /** Shows the boards of the open project, or the page to manage projects and departments. */
@@ -10,12 +11,10 @@ export default function Root() {
   const [page, setPage] = useState(null); // 'projects', 'departments', or null for the boards
   // Another tab can change the lists. The project that is open here stays open.
   useEffect(() => {
-    const listen = (e) => {
-      if (e.key === 'solmu:departments') { reloadDepartments(); setAll((a) => ({ ...a })); }
-      if (e.key === 'solmu:projects') setAll((a) => { const next = loadProjects(); return { ...next, open: next.projects.some((p) => p.id === a.open) ? a.open : next.open }; });
-    };
-    window.addEventListener('storage', listen);
-    return () => window.removeEventListener('storage', listen);
+    return listenShared((key) => {
+      if (key === DEPARTMENTS_KEY) { reloadDepartments(); setAll((a) => ({ ...a })); }
+      if (key === PROJECTS_KEY) setAll((a) => { const next = loadProjects(); return { ...next, open: next.projects.some((p) => p.id === a.open) ? a.open : next.open }; });
+    });
   }, []);
 
   // Right away, because boards are only saved for a project that is in the list.
