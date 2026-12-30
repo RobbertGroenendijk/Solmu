@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatDate, readDate } from '../lib/dates.js';
-import { dueOf, readyOf } from '../lib/schedule.js';
+import { dayLength, dueOf, readyOf } from '../lib/schedule.js';
 import { nodeOf } from '../lib/graph.js';
 import { Icon } from './Icons.jsx';
 
@@ -37,7 +37,7 @@ export function DueField({ graph, id, label = 'Due date', onChange }) {
         <input id="node-due" type="date" min="2000-01-01" max="2999-12-31" value={text} onChange={(e) => type(e.target.value)} />
         {due && <button className="icon-button" title="Remove the date" aria-label="Remove the date" onClick={() => onChange(null)}><Icon name="close" /></button>}
       </div>
-      {dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}.</p>}
+      {dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{dayLength(graph) > 8 ? ', with overtime' : ''}.</p>}
     </div>
   );
 }

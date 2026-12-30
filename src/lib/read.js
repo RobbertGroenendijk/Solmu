@@ -2,6 +2,7 @@
 import { CHARTS, FLAGS, PRIORITIES, SCOPES, TRIGGERS } from '../config.js';
 import { addWire, hasLoop, linkEnds, newId, sharedTask, splitKey } from './graph.js';
 import { readDate } from './dates.js';
+import { readOvertime } from './schedule.js';
 import { readHours } from './time.js';
 import { readIssue } from './jira.js';
 import { keyFor, newKey, readKey } from './keys.js';
@@ -90,7 +91,8 @@ export function readGraph(input, place = null) {
   for (const kind of ['start', 'done']) {
     if (nodes.filter((n) => n.kind === kind).length !== 1) throw new Error(`Needs exactly one ${kind} node`);
   }
-  const empty = { id: graphId, auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [] };
+  const overtime = readOvertime(raw.overtime); // Only on the main board.
+  const empty = { id: graphId, ...(overtime ? { overtime } : {}), auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [] };
   const wires = raw.wires.filter(Boolean).map((w) => ({ id: ownId(w.id), from: text(w.from), to: text(w.to), seen: FLAGS.find((f) => f.id === w.seen)?.id }));
   // Checking every wire for loops takes long on a large board, so first see whether they are fine together.
   const all = { ...empty, wires: wires.map(({ seen, ...w }) => (seen ? { ...w, seen } : w)) };

@@ -182,7 +182,7 @@ The bar at the bottom shows the open board. On a phone the bars are thin lines: 
 
 How Solmu works out when something can be ready:
 
-- It starts from today, and skips weekends. A day is 8 hours.
+- It starts from today, and skips weekends. A day is 8 hours, or longer with [overtime](#timeline).
 - A task starts as soon as everything before it is ready. Nobody is assumed to be busy with something else, so this is the earliest that is possible.
 - Work in progress still takes its whole estimate, because Solmu doesn't know how far it is.
 - A task without an estimate counts as no time at all. The date then says *or later*.
@@ -201,6 +201,8 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 - Click a task to select it. Lines show what it waits for and what waits for it. Double-click to open its board.
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.
 - Work that is done or cut is not shown. The line at the bottom says how much that is.
+
+**Overtime**: turn it on above the timeline and type the hours a week, up to 80. They are spread over the five working days, so 10 hours a week makes every day 10 hours long. All dates move along, also the ones on cards. Estimates stay the same, because the work doesn't change. It counts for everyone and for all boards, and is saved with them.
 
 If tasks have no estimate, a line at the top says how many. **Fill in 1 day for each** gives them all one, on this board and inside its tasks, so there is something to look at. You can undo it, or change them one by one.
 

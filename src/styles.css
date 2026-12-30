@@ -623,7 +623,11 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .time-due.is-late { background: var(--blocked); }
 .time-links { position: absolute; top: 0; z-index: 2; pointer-events: none; }
 .time-links path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
-.time-missing { position: sticky; left: 0; width: 100%; padding: 8px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: var(--pane); border-bottom: 1px solid var(--line); }
+.time-options p, .overtime { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.overtime .switch { width: auto; }
+.overtime label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.overtime input { width: 58px; text-align: right; }
+.time-options { position: sticky; left: 0; width: 100%; padding: 6px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; background: var(--pane); border-bottom: 1px solid var(--line); }
 .time-note { position: sticky; left: 0; width: fit-content; max-width: 100%; padding: 12px 14px 20px; color: var(--muted); }
 .empty-timeline { padding: 16vh 24px 0; text-align: center; color: var(--muted); }
 @media (hover: hover) { .time-title:hover { color: #fff; background: var(--raised); } }

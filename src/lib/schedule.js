@@ -2,7 +2,8 @@
 //
 // It looks ahead from today: a task starts as soon as everything before it is ready, and takes its estimate. Nobody is
 // assumed to be busy with something else, so this is the earliest that is possible. How far someone is with a task is not
-// known, so work in progress still takes its whole estimate.
+// known, so work in progress still takes its whole estimate. Overtime makes days longer: it is kept on the main board as
+// overtime: { isOn, hours }, in hours a week, and spread over five days.
 import { boardOf, boardsOf, editInside, flagOf, flowOf, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, passesOn, pathOf, placeOf, rootOf, sourcesOf, updateNode } from './graph.js';
 import { today, toDay, workDay } from './dates.js';
 import { DAY, timeIn } from './time.js';
@@ -68,16 +69,28 @@ export const spanOf = (graph, id) => once(graph, `span ${id}`, () => {
   return { start: Math.min(start, end), end, isGuess };
 });
 
+export const MOST_OVERTIME = 80;
+/** Overtime as saved, or null when there never was any. */
+export function readOvertime(value) {
+  const hours = Number(value?.hours);
+  return hours >= 0 && hours <= MOST_OVERTIME && value.hours !== null ? { isOn: value.isOn === true, hours } : null;
+}
+/** How many hours are worked in a day, with overtime. */
+export function dayLength(graph) {
+  const { overtime } = rootOf(graph);
+  return DAY + (overtime?.isOn ? overtime.hours / 5 : 0);
+}
+
 const SLACK = 1e-6; // Estimates in minutes don't add up to exact hours.
 /** Where a moment is on the calendar, as a day with a part of it: { start, end } for work that starts or ends then. */
-export function onCalendar(hours, from = today()) {
-  const days = hours / DAY;
+export function onCalendar(hours, from = today(), length = DAY) {
+  const days = hours / length;
   const first = Math.floor(days + SLACK);
   const last = Math.max(0, Math.ceil(days - SLACK) - 1);
   return { start: workDay(from, first) + Math.max(0, days - first), end: workDay(from, last) + Math.min(1, days - last) };
 }
 /** The day on which work that takes until then is ready. */
-export const readyDay = (hours, from = today()) => workDay(from, Math.max(0, Math.ceil(hours / DAY - SLACK) - 1));
+export const readyDay = (hours, from = today(), length = DAY) => workDay(from, Math.max(0, Math.ceil(hours / length - SLACK) - 1));
 
 /** Whether there is anything to be in time for: a milestone without wires has nothing before it. */
 const isWaitingFor = (graph, id) => !isOver(flagOf(graph, id)) && (nodeOf(graph, id).kind === 'work' || sourcesOf(graph, id).length > 0);
@@ -86,7 +99,7 @@ const isWaitingFor = (graph, id) => !isOver(flagOf(graph, id)) && (nodeOf(graph,
 export function readyOf(graph, id, from = today()) {
   if (!isWaitingFor(graph, id)) return null;
   const { end, isGuess } = spanOf(graph, id);
-  return { day: readyDay(end, from), isGuess };
+  return { day: readyDay(end, from, dayLength(graph)), isGuess };
 }
 
 /**
