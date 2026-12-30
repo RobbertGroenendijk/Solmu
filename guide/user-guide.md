@@ -204,6 +204,10 @@ In Parameters you choose:
 - **Who approves**: one or more people.
 - **How many have to approve**: all of them, or at least the number you choose.
 
+**Which tasks are up for approval** you choose on the tasks themselves: tick **Include in approval process** in their Parameters. The node then lists every ticked task before it, however far back, with its status. It stops at an earlier approval node, because what comes before that was approved there. Click a task to go to it. Sub-tasks count one by one, so tick the ones that people have to look at.
+
+The tick only decides what the list shows. The node waits for everything before it, ticked or not.
+
 Once the work before it is done, the node shows as awaiting. Everyone who can approve then sees an **Approve** button on the card and in Parameters. Others don't get that button, and nobody can set the status by hand. The card shows who approved and when. **Overview** lists everything that waits for approval, with what waits for you at the top.
 
 - **Take back my approval** undoes your own approval.

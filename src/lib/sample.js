@@ -142,7 +142,7 @@ const attack = () => dated({
 export const NODES_ID = 'example-3-nodes';
 const [ANNA, BEN] = ['Anna', 'Ben'].map((name) => ({ name, slack: null })); // Made up. They show how work is planned per person.
 const everyNode = () => dated({
-  layout: { spent: 7 }, 'build/blockout': { spent: 21 }, 'build/props': { priority: 'high', spent: 6 }, 'build/sound': { owner: BEN }, mix: { owner: BEN }, routes: { owner: ANNA }, place: { priority: 'high', owner: ANNA }, test: { due: inDays(13) } }, example(NODES_ID, 'How every node works', 'Shows every kind of node. Follow the wires to the right to see what each one does.', 'The end of a board. It is done once everything before it is.', [
+  layout: { spent: 7, forApproval: true }, 'build/blockout': { spent: 21 }, 'build/props': { priority: 'high', spent: 6 }, 'build/sound': { owner: BEN }, mix: { owner: BEN }, routes: { owner: ANNA }, place: { priority: 'high', owner: ANNA }, test: { due: inDays(13) } }, example(NODES_ID, 'How every node works', 'Shows every kind of node. Follow the wires to the right to see what each one does.', 'The end of a board. It is done once everything before it is.', [
   task('layout', 'level', 'Plan the level', 'Task node: one piece of work. Click its label to change the department, or the square on the right to change the status.', 'done'),
   task('build', 'art3d', 'Build the level', 'Task node with sub-tasks. It follows their status and lists their departments. Double-click its name to look inside.', 'todo', holds([
     sub('blockout', 'Blockout', 'done', 'Simple shapes to walk around in.', null, 'level'),
@@ -157,7 +157,7 @@ const everyNode = () => dated({
   { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. From the estimates it says whether that will work out. See Timeline at the top for all dates.' },
   {
     id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', at: '2026-12-01T09:00:00.000Z' }],
-    description: 'Approval node: what comes after it waits until the right people approve. You choose who, and whether all of them have to. Everyone can only approve for themselves.',
+    description: 'Approval node: what comes after it waits until the right people approve. You choose who, and whether all of them have to. Everyone can only approve for themselves. It lists the tasks before it that are ticked for approval.',
   },
   { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
   task('routes', 'design', 'Try the routes', 'Only waits for the blockout, through the split node. So it can start before the level is ready.', 'todo'),

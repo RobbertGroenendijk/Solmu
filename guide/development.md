@@ -61,6 +61,7 @@ In `src/lib/`, without React unless noted:
 | `time.js` | Time estimates: reading, writing and adding up |
 | `dates.js` | Dates without a time, and working days |
 | `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
+| `approval-tasks.js` | Which tasks an approval node lists |
 | `approval.js` | Approval nodes: who can approve, and whether enough people did |
 | `outlook.js` | Whether a milestone will be made |
 | `keys.js` | Making and reading the keys of tasks |
@@ -145,6 +146,7 @@ node = {
   x, y,
   inside,      // A graph with sub-tasks, or null
   spent,       // Optional time spent, in hours
+  forApproval, // Optional, true to show the task on the next approval node
   comments,    // Optional [{ id, at, by: { id, name }, text }]
   history,     // Optional [{ id, at, by, what, from, to }], see history.js
   charts,      // Optional [{ view, scope }], the visualisers on the card

@@ -71,3 +71,42 @@ test('The history has who approves and who approved', () => {
   const told = [...changesBetween(main(before), main(approve(g.updateNode(before, 'ok', { approvers: [ANNA, BEN] }), 'anna'))).values()].flat();
   assert.deepEqual(told.map((c) => [c.what, c.from, c.to]), [['approvers', 'Anna has to approve this.', 'Anna and Ben both have to approve this.'], ['approvals', null, 'Anna']]);
 });
+
+// ---- The tasks it is about ----
+const { tasksFor } = await import('../src/lib/approval-tasks.js');
+const tick = (n) => ({ ...n, forApproval: true });
+const ap = (id) => ({ ...node([ANNA]), id });
+/** The ids of the tasks on an approval node, on a board or inside a task on it. */
+const about = (x, id = 'ok') => { const at = g.locate(x, id); return tasksFor(at.graph, at.id).map((p) => p.path.join('/')); };
+const wired = (nodes, wires) => { const base = graph(nodes.filter((n) => !n.kind), []); return wires.reduce((x, [from, to]) => g.addWire(x, from, to), { ...base, nodes: [...base.nodes, ...nodes.filter((n) => n.kind)] }); };
+
+test('An approval shows the ticked tasks before it, back to the approval before that', () => {
+  const x = wired([tick(t('a')), t('b'), tick(t('c')), tick(t('d')), tick(t('after')), ap('first'), ap('ok'), { ...g.makeCombine(), id: 'both' }],
+    [['a', 'first'], ['first', 'b'], ['b', 'c'], ['c', 'both'], ['d', 'both'], ['both', 'ok'], ['ok', 'after']]);
+  assert.deepEqual(about(x), ['c', 'd']);
+  assert.deepEqual(about(x, 'first'), ['a']);
+  assert.deepEqual(about(g.addWire(x, 'a', 'd')).sort(), ['a', 'c', 'd']); // There is also a way around the first one.
+  assert.deepEqual(about(g.updateNode(x, 'c', { forApproval: undefined })), ['d']);
+});
+
+test('Sub-tasks count one by one, and what was approved inside a task is left out', () => {
+  const inside = wired([tick(t('x')), tick(t('y')), t('z'), ap('in')], [['x', 'in'], ['in', 'y'], ['y', 'z']]);
+  const x = wired([tick(t('before')), { ...tick(t('big')), inside: { ...inside, id: 'big' } }, tick(t('small', [t('p'), tick(t('q'))])), ap('ok')], [['before', 'big'], ['big', 'ok'], ['small/q', 'ok']]);
+  assert.deepEqual(about(x), ['before', 'big', 'big/y', 'small/q']);
+  // Inside, the first approval looks further than its own board, and one after it does not.
+  assert.deepEqual(about(x, 'big/in'), ['before', 'big/x']);
+  const more = g.editInside(x, ['big'], (b) => g.addWire({ ...b, nodes: [...b.nodes, ap('later')] }, 'z', 'later'));
+  assert.deepEqual(about(more, 'big/later'), ['big/y']);
+});
+
+test('It looks through merge nodes, and the tick is kept', () => {
+  const far = tick(t('far', [tick(t('deep'))]));
+  const base = wired([far, ap('ok')], []);
+  const { key } = g.nodeOf(base, 'far');
+  const x = g.addWire({ ...base, nodes: [...base.nodes, { ...g.makeMerge([key]), id: 'm' }] }, 'm', 'ok');
+  assert.deepEqual(about(x), ['far', 'far/deep']);
+  assert.deepEqual(about(readGraph(JSON.parse(JSON.stringify(x)))), ['far', 'far/deep']);
+  const main = { ...x, id: g.MAIN };
+  const told = [...changesBetween(main, g.updateNode(main, 'far', { forApproval: undefined })).values()].flat();
+  assert.deepEqual(told, [{ what: 'forApproval', from: 'yes', to: null }]);
+});

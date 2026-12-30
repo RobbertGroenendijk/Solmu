@@ -6,7 +6,7 @@ import { ApprovalFields, WaitingForApproval } from './Approval.jsx';
 import Decided from './Decided.jsx';
 import EstimateField, { SpentField } from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
-import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
+import { Check, FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueField } from './Due.jsx';
 import { formatDate } from '../lib/dates.js';
 import { dueOf, lateIn } from '../lib/schedule.js';
@@ -224,7 +224,7 @@ function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, 
 }
 
 /** An approval node: who has to approve, and who did. */
-function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, onOpen }) {
+function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, onOpen, onGo }) {
   const node = g.nodeOf(graph, id);
   const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const reason = g.cutReason(graph, id);
@@ -233,7 +233,7 @@ function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, o
       <label className="field"><span>Name</span>
         <input id="node-name" placeholder="Approval" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </label>
-      <ApprovalFields graph={graph} id={id} people={people} set={set} onApprove={onApprove} />
+      <ApprovalFields graph={graph} id={id} people={people} set={set} onApprove={onApprove} onGo={onGo} />
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <Visualisers node={node} onChange={(patch) => set(patch)} />
@@ -362,6 +362,12 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       )}
       {kind === 'work' && <DueField key={`due ${path.join('/')}/${id} ${task.due}`} graph={graph} id={id} onChange={(due) => set({ due })} />}
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
+      {kind === 'work' && (
+        <div className="field">
+          <button type="button" role="checkbox" aria-checked={Boolean(task.forApproval)} className={`tick${task.forApproval ? ' is-on' : ''}`} onClick={() => set({ forApproval: task.forApproval ? undefined : true })}><Check on={Boolean(task.forApproval)} />Include in approval process</button>
+          <p className="hint">Shows it on the next approval node.</p>
+        </div>
+      )}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
       {kind === 'work' && withTime && <SpentField key={`spent ${path.join('/')}/${id}`} graph={graph} task={task} onChange={(spent) => set({ spent }, 'spent')} />}

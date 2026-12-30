@@ -8,7 +8,7 @@ import { approvedBy, ruleOf } from './approval.js';
 import { find, graphsAlong, labelOf, newId, nodeOf, titleOf } from './graph.js';
 
 /** The fields of a task whose changes are kept. Of a description only that it changed. */
-export const WATCHED = ['name', 'description', 'department', 'owner', 'status', 'priority', 'due', 'estimate', 'spent', 'jira', 'approvers', 'approvals'];
+export const WATCHED = ['name', 'description', 'department', 'owner', 'status', 'priority', 'due', 'estimate', 'spent', 'jira', 'approvers', 'approvals', 'forApproval'];
 export const MOST = 40; // Older ones are dropped, because everything has to fit in the browser.
 const SAME = 10 * 60 * 1000; // Changes to one thing within ten minutes are one change.
 
@@ -18,6 +18,7 @@ const said = (what, value, node) => {
   if (what === 'approvals') return node.kind === 'approval' && value ? approvedBy(node).map((p) => p.name).join(', ') : null;
   if (value === undefined || value === null || value === '') return null;
   if (what === 'owner') return value.name || value.slack;
+  if (what === 'forApproval') return value ? 'yes' : null;
   if (what === 'jira') return value.key || value.url || 'an issue';
   return value;
 };

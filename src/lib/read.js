@@ -74,6 +74,7 @@ export function readGraph(input, place = null) {
     due: readDate(n.due),
     priority: PRIORITIES.find((p) => p.id === n.priority)?.id || null,
     ...(readHours(n.spent) ? { spent: readHours(n.spent) } : {}),
+    ...(n.forApproval === true && !KINDS.includes(n.kind) ? { forApproval: true } : {}),
     ...readTalk(n),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,

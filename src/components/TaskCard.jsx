@@ -246,7 +246,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.kind === 'milestone' && <p className="node-text milestone-date">{due ? <DueMark due={due} long /> : 'No date yet'}</p>}
       {node.kind === 'milestone' && <Outlook graph={graph} id={node.id} className="node-text" />}
-      {node.kind === 'approval' && <ApprovalBody graph={graph} id={node.id} onApprove={onApprove} />}
+      {node.kind === 'approval' && <ApprovalBody graph={graph} id={node.id} onApprove={onApprove} onGo={onGo} />}
       {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />

@@ -882,3 +882,9 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .approver-add :is(input, select) { flex: 1; min-width: 0; }
 .need-count { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .need-count select { width: 70px; }
+.tick { display: flex; align-items: center; gap: 10px; min-height: 32px; text-align: left; }
+.card-list-name { margin: 0; padding: 8px 14px 0; font-size: 14px; font-weight: 400; color: var(--muted); }
+.node .to-approve { padding: 0 8px; }
+.node .card-list-name + .approvers { padding-top: 2px; }
+.to-approve .merged-source { min-height: 34px; }
+.field .to-approve { margin: 0 -6px; padding: 0; }

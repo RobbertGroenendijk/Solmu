@@ -1,13 +1,45 @@
 import { useState } from 'react';
 import { approvalOf, listNames, neededOf, isApproved, ruleOf, youIn } from '../lib/approval.js';
-import { canApprove, labelOf, newId, nodeOf, pathOf, placeOf, toApprove, titleOf } from '../lib/graph.js';
+import { flagName } from '../config.js';
+import { tasksFor } from '../lib/approval-tasks.js';
+import { canApprove, labelOf, newId, nodeOf, pathOf, placeOf, toApprove, titleOf, trailOf } from '../lib/graph.js';
 import { me } from '../lib/me.js';
 import { loadProjects } from '../lib/projects.js';
 import { isTeam } from '../lib/shared.js';
 import { maySee } from '../lib/team/access.js';
 import { FlagMark, Icon } from './Icons.jsx';
+import { useFold } from './ListLimit.jsx';
 import { momentOf } from './Talk.jsx';
 import { useAccess } from './Team.jsx';
+
+/** The tasks to approve, to go to. On a card only the first few show. */
+function TasksToApprove({ graph, id, onGo, isCard }) {
+  const tasks = tasksFor(graph, id);
+  const { isLong, limit, all, setAll } = useFold(tasks.length);
+  const isCut = isCard && isLong;
+  // On the card, tasks from the same board as the node don't have to say so.
+  const here = trailOf(graph).join(' / ');
+  if (!tasks.length) return isCard ? null : <p className="hint">None yet. Tick <b>Include in approval process</b> on the tasks before this node that people have to look at.</p>;
+  return (
+    <>
+    {isCard && <h4 className="card-list-name">Tasks to approve</h4>}
+    <ul className="merged to-approve">
+      {(isCut && !all ? tasks.slice(0, limit) : tasks).map((t) => {
+        const trail = t.trail.join(' / ');
+        return (
+          <li key={t.path.join('/')}>
+            <button className="merged-source" title={`${t.name}: ${flagName(t.flag).toLowerCase()}. Go there.`} onClick={() => onGo(t)}>
+              <i className={`dot flag-${t.flag}`}><FlagMark status={t.flag} /></i>
+              <span>{t.name}{trail !== here && <small>{trail}</small>}</span>
+            </button>
+          </li>
+        );
+      })}
+      {isCut && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${tasks.length - limit} more`}</button></li>}
+    </ul>
+    </>
+  );
+}
 
 /** Everyone who can approve, and when they did. */
 function Approvers({ node, onRemove, noteOf }) {
@@ -41,11 +73,13 @@ function ApproveButton({ graph, id, onApprove }) {
 }
 
 /** On the card. */
-export function ApprovalBody({ graph, id, onApprove }) {
+export function ApprovalBody({ graph, id, onApprove, onGo }) {
   const node = nodeOf(graph, id);
   return (
     <>
+      <TasksToApprove graph={graph} id={id} onGo={onGo} isCard />
       {!node.approvers.length && <p className="node-text">Choose who has to approve this.</p>}
+      {node.approvers.length > 0 && <h4 className="card-list-name">Who approves</h4>}
       <Approvers node={node} />
       <ApproveButton graph={graph} id={id} onApprove={onApprove} />
     </>
@@ -84,7 +118,7 @@ function AddApprover({ node, team, onAdd }) {
 }
 
 /** In the side panel: who approves, how many of them have to, and how it stands. */
-export function ApprovalFields({ graph, id, set, onApprove }) {
+export function ApprovalFields({ graph, id, set, onApprove, onGo }) {
   const team = useAccess();
   const node = nodeOf(graph, id);
   const { approvers, need } = node;
@@ -99,6 +133,7 @@ export function ApprovalFields({ graph, id, set, onApprove }) {
   const change = (next) => set({ approvers: next, ...(node.approvals ? { approvals: node.approvals.filter((a) => next.some((p) => p.id === a.id)) } : {}), ...(some ? { need: Math.max(1, Math.min(need, next.length)) } : {}) });
   return (
     <>
+      <div className="field"><span>Tasks to approve</span><TasksToApprove graph={graph} id={id} onGo={onGo} /></div>
       <div className="field"><span>Who approves</span>
         <Approvers node={node} noteOf={noteOf} onRemove={(p) => change(approvers.filter((o) => o.id !== p.id))} />
         <AddApprover node={node} team={team} onAdd={(p) => change([...approvers, p])} />
