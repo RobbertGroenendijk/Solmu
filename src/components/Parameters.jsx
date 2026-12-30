@@ -9,6 +9,7 @@ import { DueField } from './Due.jsx';
 import { formatDate } from '../lib/dates.js';
 import { lateIn } from '../lib/schedule.js';
 import Dependencies, { Departments } from './Dependencies.jsx';
+import Outlook from './Outlook.jsx';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
@@ -203,7 +204,8 @@ function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
       <label className="field"><span>Name</span>
         <input id="node-name" placeholder="Milestone" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </label>
-      <DueField key={node.due} graph={graph} id={id} label="Date" onChange={(due) => set({ due })} />
+      <DueField key={node.due} graph={graph} id={id} label="Date" hasOutlook onChange={(due) => set({ due })} />
+      <Outlook graph={graph} id={id} className="field" />
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}

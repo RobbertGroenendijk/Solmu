@@ -11,6 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
+import Outlook from './Outlook.jsx';
 import { chartsOf, tasksAt } from '../lib/progress.js';
 import CombinedList from './Combined.jsx';
 import LinkList from './LinkList.jsx';
@@ -46,7 +47,7 @@ function Reasons({ graph, id, className = '' }) {
   return (
     <>
       {reason && <p className={`${className} stopped`}>Blocked: {reason}</p>}
-      <LateNote graph={graph} id={id} className={className} />
+      {nodeOf(graph, id).kind !== 'milestone' && <LateNote graph={graph} id={id} className={className} />}
       {waiting.length > 0 && <p className={`${className} waiting`}>Needs {waiting.join(', ')}</p>}
     </>
   );
@@ -239,6 +240,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       style={{ left: x, top: y }} aria-label={labelOf(graph, node.id)}>
       <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.kind === 'milestone' && <p className="node-text milestone-date">{due ? <DueMark due={due} long /> : 'No date yet'}</p>}
+      {node.kind === 'milestone' && <Outlook graph={graph} id={node.id} className="node-text" />}
       {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />

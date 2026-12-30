@@ -1,0 +1,31 @@
+// Whether a milestone will be made: the time its work takes against the time there is.
+import { flagOf, once, placeOf, rootOf, sourcesOf } from './graph.js';
+import { today, workDaysTo } from './dates.js';
+import { tasksAt } from './progress.js';
+import { dayLength, dueOf, readyOf, spanOf, withoutTime } from './schedule.js';
+import { DAY } from './time.js';
+
+const SLACK = 1e-6; // Estimates in minutes don't add up to exact hours.
+const missing = (graph) => once(rootOf(graph), 'missing times', () => new Set(withoutTime(rootOf(graph)).map((t) => placeOf(t.graph, t.id))));
+
+/**
+ * How a milestone stands, or null when nothing is wired into it: { state, takes, has, spare, day, ready, unknown }.
+ * state is 'done', 'undated', 'unknown' (no estimates at all), 'short', 'tight' (less than a day to spare) or 'fine'.
+ * takes, has and spare are in hours of an ordinary working day of 8 hours, so with overtime a day holds more work. takes is
+ * the longest row of tasks that wait for each other. unknown is the number of tasks without an estimate.
+ */
+export function outlookOf(graph, id, from = today()) {
+  if (!sourcesOf(graph, id).length) return null;
+  if (['done', 'cut'].includes(flagOf(graph, id))) return { state: 'done' };
+  const { isGuess, end } = spanOf(graph, id);
+  const takes = end * (DAY / dayLength(graph));
+  const none = missing(graph);
+  const unknown = Math.max(isGuess ? 1 : 0, tasksAt(graph, id, 'before').filter((t) => none.has(placeOf(t.graph, t.id))).length);
+  const ready = readyOf(graph, id, from).day;
+  const due = dueOf(graph, id, from);
+  if (!due) return { state: takes || !unknown ? 'undated' : 'unknown', takes, ready, unknown };
+  const has = workDaysTo(from, due.day) * DAY;
+  const spare = has - takes;
+  const state = spare < -SLACK || due.isOverdue ? 'short' : !takes && unknown ? 'unknown' : spare < DAY - SLACK ? 'tight' : 'fine';
+  return { state, takes, has, spare: Math.abs(spare) < SLACK ? 0 : spare, day: due.day, ready, unknown };
+}

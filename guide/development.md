@@ -61,6 +61,7 @@ In `src/lib/`, without React unless noted:
 | `time.js` | Time estimates: reading, writing and adding up |
 | `dates.js` | Dates without a time, and working days |
 | `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
+| `outlook.js` | Whether a milestone will be made |
 | `keys.js` | Making and reading the keys of tasks |
 | `move.js` | Moving a task to another board, with its wires |
 | `folds.js` | Which cards are collapsed, kept in this browser |
@@ -87,6 +88,7 @@ In `src/components/`, the main ones:
 | `Timeline.jsx` | The open board on a calendar |
 | `Overtime.jsx` | Turns overtime on, and how much |
 | `Due.jsx` | Due dates in Parameters and on cards |
+| `Outlook.jsx` | Whether a milestone will be made, on its card and in Parameters |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
 | `MoveDialog.jsx` | Picks the board a task moves to |

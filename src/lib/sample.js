@@ -151,7 +151,7 @@ const everyNode = () => dated({ 'build/props': { priority: 'high' }, place: { pr
     id: 'tell', kind: 'notify', name: 'Tell the team', when: ['change'], people: [{ id: 'team', name: 'Level team', email: 'level-team@example.com' }],
     description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
   },
-  { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. It turns red when that won’t work out. See Timeline at the top for all dates.' },
+  { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. From the estimates it says whether that will work out. See Timeline at the top for all dates.' },
   { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
   task('routes', 'design', 'Try the routes', 'Only waits for the blockout, through the split node. So it can start before the level is ready.', 'todo'),
   task('mix', 'audio', 'Mix the sound', 'Only waits for the background sound.', 'todo'),

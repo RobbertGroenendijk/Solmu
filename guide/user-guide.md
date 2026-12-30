@@ -177,7 +177,17 @@ The reverse of a combine node. Wire a task with sub-tasks into it, and every sub
 
 ### Milestone node
 
-A date that everything before it has to make, such as a vertical slice or an alpha. Wire in the last tasks that belong to it; what comes before those counts too. The card shows the date and how much is done, and turns red when the date won't be made. Work after a milestone waits for it.
+A date that everything before it has to make, such as a vertical slice or an alpha. Wire in the last tasks that belong to it; what comes before those counts too. The card shows the date and how much is done. Work after a milestone waits for it.
+
+From the time estimates, it also says whether you will make the date:
+
+| It says | When |
+| --- | --- |
+| On time | There is a day or more to spare |
+| Tight | There is less than a day to spare |
+| Running short | The work takes longer than the time there is. The white line in the bar is the date |
+
+It compares the working days until the date, today included, with the longest row of tasks that wait for each other. Tasks next to each other count as done at the same time, so it does not know when one person has to do both. While tasks have no estimate it says *so far*, and how many there are. See [Due dates](#due-dates-and-priorities) for how it counts.
 
 ### Visualiser node
 

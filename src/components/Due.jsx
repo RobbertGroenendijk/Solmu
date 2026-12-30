@@ -21,8 +21,8 @@ export function LateNote({ graph, id, className = '' }) {
   return <p className={`${className} late-note`}>{due.isOverdue ? 'Overdue' : `${days(due.late)} late`}: ready {readyText({ day: due.ready, isGuess: due.isGuess })}</p>;
 }
 
-/** The due date of a task or milestone. A date that is only partly typed is left alone until it is complete. */
-export function DueField({ graph, id, label = 'Due date', onChange }) {
+/** The due date of a task or milestone. A milestone says below it whether it will be made (see Outlook.jsx). A date that is only partly typed is left alone until it is complete. */
+export function DueField({ graph, id, label = 'Due date', hasOutlook, onChange }) {
   const { due } = nodeOf(graph, id);
   const [text, setText] = useState(due || '');
   const ready = readyOf(graph, id);
@@ -37,7 +37,7 @@ export function DueField({ graph, id, label = 'Due date', onChange }) {
         <input id="node-due" type="date" min="2000-01-01" max="2999-12-31" value={text} onChange={(e) => type(e.target.value)} />
         {due && <button className="icon-button" title="Remove the date" aria-label="Remove the date" onClick={() => onChange(null)}><Icon name="close" /></button>}
       </div>
-      {dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{dayLength(graph) > 8 ? ', with overtime' : ''}.</p>}
+      {hasOutlook ? null : dueOf(graph, id)?.isLate ? <LateNote graph={graph} id={id} /> : ready && <p className="hint">Can be ready {readyText(ready)}{dayLength(graph) > 8 ? ', with overtime' : ''}.</p>}
     </div>
   );
 }

@@ -34,3 +34,8 @@ export function workDay(from, count) {
   const i = weekday(start) + count;
   return start - weekday(start) + Math.floor(i / 5) * 7 + (i % 5);
 }
+/** How many working days there are from one day up to and including another. */
+export function workDaysTo(from, to) {
+  const before = (day) => Math.floor((day + 3) / 7) * 5 + Math.min(weekday(day), 5); // Working days before it.
+  return Math.max(0, before(to + 1) - before(from));
+}
