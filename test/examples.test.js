@@ -24,6 +24,12 @@ test('Untouched examples are replaced, in place and with their wires', () => {
   assert.equal(refreshExamples(next), next);
 });
 
+test('Untouched examples from saves before the main board are replaced too', () => {
+  const text = readFileSync(new URL('./examples-before-dates.json', import.meta.url), 'utf8')
+    .replace(/"estimate":[\d.]+/g, '"estimate":null').replaceAll('"id":"start"', '"id":"request"').replaceAll('"from":"start"', '"from":"request"');
+  assert.equal(milestones(refreshExamples(readGraph(JSON.parse(text)))), 3);
+});
+
 test('Changed examples are kept, whatever was changed', () => {
   const changes = [{ status: 'done' }, { name: 'Other' }, { estimate: 99 }, { due: '2027-01-08' }, { priority: 'low' }, { owner: { name: 'Anna', slack: '' } }];
   for (const patch of changes) {

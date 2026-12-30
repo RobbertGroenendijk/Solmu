@@ -20,11 +20,12 @@ export function taskPrint(task) {
   return isTouched ? null : code;
 }
 
-// The examples as they were before due dates and priorities, with and without time estimates.
+// The examples as they were before due dates and priorities: without and with time estimates, and from saves that are older
+// than the main board. In those, the start of a board has another id.
 const EARLIER = {
-  'example-1-character': [-551004088, 1941685157],
-  'example-2-attack': [700345241, 351987718],
-  'example-3-nodes': [-697055965, 2102723498],
+  'example-1-character': [-551004088, 1941685157, 1915507797],
+  'example-2-attack': [700345241, 351987718, 1912346354],
+  'example-3-nodes': [-697055965, 2102723498, -666642600, 848934319],
 };
 
 /** Puts an example in the place of the one with the same id, wherever that is now. Null when it is gone. */
