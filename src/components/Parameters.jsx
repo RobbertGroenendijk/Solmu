@@ -205,7 +205,7 @@ function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
         <input id="node-name" placeholder="Milestone" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
       </label>
       <DueField key={node.due} graph={graph} id={id} label="Date" hasOutlook onChange={(due) => set({ due })} />
-      <Outlook graph={graph} id={id} className="field" />
+      <Outlook graph={graph} id={id} className="field" onOpen={onOpen} />
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}

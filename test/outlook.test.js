@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toDay, workDay, workDaysTo } from '../src/lib/dates.js';
 import * as g from '../src/lib/graph.js';
-import { outlookOf } from '../src/lib/outlook.js';
+import { outlookOf, withoutEstimate } from '../src/lib/outlook.js';
 import { dueOf } from '../src/lib/schedule.js';
 import { graph, mark, onMain, t } from './helpers.js';
 
@@ -40,6 +40,10 @@ test('It says the same as the due date', () => {
 test('Without estimates or a date', () => {
   assert.deepEqual(look(plan('2027-01-08', 2, 0)), ['fine', 3, 1]);
   assert.deepEqual(look(plan('2027-01-08', 0, 0)), ['unknown', 5, 2]);
+  const some = plan('2027-01-08', 2, 0);
+  assert.deepEqual(withoutEstimate(some, 'm').map((x) => x.name), ['b']);
+  assert.equal(outlookOf(some, 'm', MONDAY).open, 2);
+  assert.deepEqual([outlookOf(mark(some, 'a', 'done'), 'm', MONDAY).open, withoutEstimate(mark(some, 'b', 'cut'), 'm').length], [1, 0]);
   assert.deepEqual(look(plan(null)), ['undated', null, 0]);
   assert.equal(look(plan('2027-01-04', 2, 0))[0], 'short'); // It can only get worse.
 });

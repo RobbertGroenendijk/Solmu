@@ -187,7 +187,7 @@ From the time estimates, it also says whether you will make the date:
 | Tight | There is less than a day to spare |
 | Running short | The work takes longer than the time there is. The white line in the bar is the date |
 
-It compares the working days until the date, today included, with the longest row of tasks that wait for each other. Tasks next to each other count as done at the same time, so it does not know when one person has to do both. While tasks have no estimate it says *so far*, and how many there are. See [Due dates](#due-dates-and-priorities) for how it counts.
+It compares the working days until the date, today included, with the longest row of tasks that wait for each other. Tasks next to each other count as done at the same time, so it does not know when one person has to do both. While tasks have no estimate it says *so far*. A yellow line then shows how many of the open tasks that is, and Parameters lists them: click one to go there and fill it in. See [Due dates](#due-dates-and-priorities) for how it counts.
 
 ### Visualiser node
 
