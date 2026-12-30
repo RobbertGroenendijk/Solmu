@@ -3,10 +3,11 @@ import { boardOf, departmentIdOf, flagOf, hasSubTasks, once } from './graph.js';
 
 export const DAY = 8; // Hours in a working day.
 const WEEK = 5 * DAY;
+const MONTH = 4 * WEEK;
 const MOST = 100000;
 
 const UNITS = [
-  [/^(w|weeks?)$/, WEEK], [/^(d|days?)$/, DAY], [/^(h|hrs?|hours?)$/, 1], [/^(m|mins?|minutes?)$/, 1 / 60],
+  [/^(m|mo|months?)$/, MONTH], [/^(w|weeks?)$/, WEEK], [/^(d|days?)$/, DAY], [/^(h|hrs?|hours?)$/, 1], [/^(mins?|minutes?)$/, 1 / 60],
 ];
 const toMinute = (hours) => Math.round(hours * 60) / 60;
 
@@ -32,11 +33,23 @@ export function readTime(text) {
   return readHours(hours) ?? undefined;
 }
 
-/** For example 12d 4h, 4h or 30m. */
+/** For example 12d 4h, 4h or 30min. An m is a month. */
 export function formatTime(hours) {
   const minutes = Math.round(hours * 60);
   const [d, h, m] = [Math.floor(minutes / 60 / DAY), Math.floor(minutes / 60) % DAY, minutes % 60];
-  return [d && `${d}d`, h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ') || '0h';
+  return [d && `${d}d`, h && `${h}h`, m && `${m}min`].filter(Boolean).join(' ') || '0h';
+}
+
+/** The same with weeks of 5 days and months of 4 weeks, as separate parts, the longest first: ['1m', '2w', '3d']. */
+export function timeParts(hours) {
+  const long = [[MONTH, 'm'], [WEEK, 'w']];
+  let left = toMinute(hours);
+  const parts = long.flatMap(([size, unit]) => {
+    const count = Math.floor(left / size);
+    left -= count * size;
+    return count ? [`${count}${unit}`] : [];
+  });
+  return left > 0 || !parts.length ? [...parts, ...formatTime(left).split(' ')] : parts;
 }
 
 /**

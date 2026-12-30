@@ -68,7 +68,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 **Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
 
-**Time estimates**: type how long a task takes in Parameters, such as `3d`, `4h` or `1w 2d`. A number alone is in days. A day is 8 hours and a week is 5 days. The card shows the estimate at the bottom right.
+**Time estimates**: type how long a task takes in Parameters, such as `4h`, `3d`, `1w 2d` or `1m`. A number alone is in days. A day is 8 hours, a week is 5 days and a month is 4 weeks. Minutes are `30min`. The card shows the estimate at the bottom right.
 
 - A task with sub-tasks adds up what those take. Its own estimate only counts as long as none of them has one, so you can start with a rough guess and break it up later.
 - The second bar at the bottom shows the total for the open board and what is left, split by department. Cut tasks don't count.
@@ -196,6 +196,7 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 ![The timeline of the main board](images/timeline.png)
 
 - A bar runs from when a task can start to when it can be ready. It has the colour of its status. A dashed box is a task without an estimate.
+- Behind the name is the estimate, such as `4h`, `3d`, `1w` or `1m`. For a task with sub-tasks they are added up, so its bar can be shorter when work happens at the same time. On a phone you see the two longest parts.
 - A white mark is a due date. Red means it won't be made. A diamond is a milestone.
 - Click a task to select it. Lines show what it waits for and what waits for it. Double-click to open its board.
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.

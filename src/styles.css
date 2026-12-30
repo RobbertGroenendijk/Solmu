@@ -608,6 +608,8 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .time-name .fold-toggle .icon { width: 15px; height: 15px; color: var(--text); }
 .time-title { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding-right: 8px; text-align: left; }
 .time-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time-length { flex: none; display: flex; gap: 4px; font-variant-numeric: tabular-nums; }
+.time-length i { font-style: normal; }
 .time-bar-row { position: absolute; z-index: 1; height: 20px; border-radius: 3px; display: flex; align-items: center; padding-left: 5px; }
 .time-bar-row.is-open { height: 7px; opacity: .8; }
 .time-bar-row.is-open::before { content: ''; position: absolute; inset: -10px 0; }
@@ -642,6 +644,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
   .tools { justify-content: space-between; gap: 2px; border: 0; border-top: 1px solid var(--line); padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
   .button, .icon-button { height: 42px; }
   .timeline { top: 64px; }
+  .time-length i:nth-child(n + 3) { display: none; } /* The two longest parts are enough next to a name. */
   .tools .icon-button, .tools .auto-layout { flex: 0 1 42px; min-width: 32px; }
   .icon-button { width: 42px; }
   .auto-layout { width: 42px; padding: 0; }

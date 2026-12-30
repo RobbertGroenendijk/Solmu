@@ -3,6 +3,7 @@ import { flagName } from '../config.js';
 import { formatDate, today, weekday } from '../lib/dates.js';
 import { hasSubTasks, labelOf } from '../lib/graph.js';
 import { dueOf, linksBetween, onCalendar, readyDay, rowsOf, withoutTime } from '../lib/schedule.js';
+import { hoursIn, timeOf, timeParts } from '../lib/time.js';
 import { isLit } from '../lib/search.js';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 
@@ -18,14 +19,14 @@ function monthsFrom(first, last) {
 }
 
 /** The tasks of the open board on a calendar, from their estimates and wires. The rules are in lib/schedule.js. */
-export default function Timeline({ graph, selected, lit, onSelect, onEnter, onFill }) {
+export default function Timeline({ graph, selected, lit, withTime, onSelect, onEnter, onFill }) {
   const now = today();
   const box = useRef(null);
   const [opened, setOpened] = useState({}); // By key of the task, for those you opened or closed yourself.
   const many = graph.nodes.filter((n) => n.kind === 'work' && hasSubTasks(n)).length > 6;
   const { rows, done, cut } = useMemo(() => rowsOf(graph, (node, depth) => opened[node.key] ?? (depth === 0 && !many)), [graph, opened, many]);
   const links = useMemo(() => linksBetween(rows), [rows]);
-  const shown = rows.map((row) => ({ ...row, due: dueOf(row.graph, row.node.id, now), name: labelOf(row.graph, row.node.id) }));
+  const shown = rows.map((row) => ({ ...row, due: dueOf(row.graph, row.node.id, now), name: labelOf(row.graph, row.node.id), time: withTime && row.node.kind === 'work' ? hoursIn(timeOf(row.graph, row.node.id).parts) : 0 }));
 
   const dues = shown.filter((r) => r.due).map((r) => r.due.day);
   const early = Math.max(Math.min(now, ...dues), now - 28); // A date from long ago would push today off the screen.
@@ -38,7 +39,7 @@ export default function Timeline({ graph, selected, lit, onSelect, onEnter, onFi
   useLayoutEffect(() => {
     const measure = () => {
       const { clientWidth: width } = box.current;
-      setSize(width <= 700 ? { width, row: 42, names: Math.round(Math.min(190, width * 0.42)) } : { width, row: 34, names: 280 });
+      setSize(width <= 700 ? { width, row: 42, names: Math.round(Math.min(210, width * 0.48)) } : { width, row: 34, names: 320 });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -119,14 +120,15 @@ export default function Timeline({ graph, selected, lit, onSelect, onEnter, onFi
               const isGuess = !isMilestone && !(r.end > r.start);
               const when = isGuess ? 'no estimate yet' : isMilestone ? '' : `${formatDate(Math.floor(onCalendar(r.start, now).start), 'long')} to ${formatDate(readyDay(r.end, now), 'long')}${r.isGuess ? ' or later' : ''}`;
               const due = r.due ? `${isMilestone ? '' : ', due '}${formatDate(r.due.day, 'long')}${r.due.isLate ? `, ${r.due.late} ${r.due.late === 1 ? 'day' : 'days'} late` : ''}` : '';
-              const said = `${r.name}: ${when}${due}${isMilestone && !due ? 'no date yet' : ''}`;
+              const time = r.time > 0 ? timeParts(r.time) : [];
+              const said = `${r.name}${time.length ? `, ${time.join(' ')} of work` : ''}: ${when}${due}${isMilestone && !due ? 'no date yet' : ''}`;
               return (
                 <li key={r.key} className={`time-row${r.key === selected ? ' is-selected' : ''}${lit && !isLit(lit, r.key) ? ' is-dim' : ''}`}>
                   <div className="time-name" style={{ paddingLeft: 6 + r.depth * 14 }}>
                     {r.canOpen
                       ? <button className="fold-toggle" aria-expanded={r.isOpen} aria-label={`${r.isOpen ? 'Hide' : 'Show'} the sub-tasks of ${r.name}`} onClick={() => setOpened({ ...opened, [r.node.key]: !r.isOpen })}><svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg></button>
                       : <span className="fold-toggle">{isMilestone && <Icon name="milestone" />}</span>}
-                    <button className="time-title" title={r.name} onClick={() => onSelect(r.key)} onDoubleClick={() => onEnter(r.key)}><span>{r.name}</span><PriorityMark id={r.node.priority} />{r.due?.isLate && <span className="due is-late"><Icon name="late" /></span>}</button>
+                    <button className="time-title" title={r.name} onClick={() => onSelect(r.key)} onDoubleClick={() => onEnter(r.key)}><span>{r.name}</span>{time.length > 0 && <small className="time-length" title={`Estimate: ${time.join(' ')}`}>{time.map((part) => <i key={part}>{part}</i>)}</small>}<PriorityMark id={r.node.priority} />{r.due?.isLate && <span className="due is-late"><Icon name="late" /></span>}</button>
                   </div>
                   <button className={isMilestone ? `time-diamond flag-${r.flag}${r.due?.isLate ? ' is-late' : ''}` : `time-bar-row${isGuess ? ' is-guess' : ` flag-${r.flag}`}${r.isOpen ? ' is-open' : ''}${r.due?.isLate ? ' is-late' : ''}`}
                     style={isMilestone ? { left: names + bars[i].left } : { left: names + bars[i].left, width: bars[i].right - bars[i].left }}

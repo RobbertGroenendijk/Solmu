@@ -4,20 +4,20 @@ import { asFile, importInto, mainWith, emptyMain } from '../src/lib/board.js';
 import * as g from '../src/lib/graph.js';
 import { readGraph } from '../src/lib/read.js';
 import { sampleGraphs } from '../src/lib/sample.js';
-import { formatTime, hoursIn, readTime, timeIn, timeOf } from '../src/lib/time.js';
+import { formatTime, timeParts, hoursIn, readTime, timeIn, timeOf } from '../src/lib/time.js';
 import { graph, mark, t } from './helpers.js';
 
 const e = (id, estimate, more) => ({ ...t(id, more?.inside || more?.status || 'todo'), estimate, department: more?.department });
 const total = (top) => hoursIn(timeIn(top).parts);
 
 test('reads what people type', () => {
-  const said = { '3d': 24, '4h': 4, '1d 4h': 12, '1d4h': 12, '1w': 40, '1.5': 12, '1,5 days': 12, '30m': 0.5, '2 weeks 1 day': 88, '.5d': 4, '': null, 0: null };
+  const said = { '3d': 24, '4h': 4, '1d 4h': 12, '1d4h': 12, '1w': 40, '1.5': 12, '1,5 days': 12, '30min': 0.5, '1m': 160, '2 months': 320, '2 weeks 1 day': 88, '.5d': 4, '': null, 0: null };
   for (const [text, hours] of Object.entries(said)) assert.equal(readTime(text), hours, text);
-  for (const text of ['soon', '3x', '2 months', '-3d', '1d 4', '3d!', '99999999d']) assert.equal(readTime(text), undefined, text);
+  for (const text of ['soon', '3x', '2 years', '-3d', '1d 4', '3d!', '99999999d']) assert.equal(readTime(text), undefined, text);
 });
 
 test('writes it back the same way', () => {
-  for (const text of ['3d', '4h', '1d 4h', '30m', '2d 1h 15m']) assert.equal(formatTime(readTime(text)), text);
+  for (const text of ['3d', '4h', '1d 4h', '30min', '2d 1h 15min']) assert.equal(formatTime(readTime(text)), text);
   assert.equal(formatTime(40), '5d');
   assert.equal(formatTime(0), '0h');
 });
@@ -50,4 +50,11 @@ test('every task in the examples has an estimate', () => {
   const board = mainWith(sampleGraphs());
   assert.equal(timeIn(board).missing, 0);
   assert.equal(timeIn(board).parts.length, g.leafTasks(board).length);
+});
+
+test('Weeks and months', () => {
+  const said = (days) => timeParts(days * 8).join(' ');
+  assert.deepEqual([1, 5, 6.75, 20, 28.75, 40].map(said), ['1d', '1w', '1w 1d 6h', '1m', '1m 1w 3d 6h', '2m']);
+  assert.equal(timeParts(0.5).join(' '), '30min');
+  for (const hours of [1, 47.5, 333.25]) assert.equal(readTime(timeParts(hours).join(' ')), hours);
 });
