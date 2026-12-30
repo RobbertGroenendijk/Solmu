@@ -332,14 +332,14 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     editAt(level, (x) => g.insertOnWire(x, wireId, chart));
     setSelected({ type: 'node', key: [...level.slice(path.length), chart.id].join('/') });
   };
-  /** Approves something as you, or takes that back. Nobody can do it for someone else. */
-  const approve = useCallback((level, id) => {
+  /** Approves a task as you, by its key, or takes that back. Nobody can do it for someone else. */
+  const approve = useCallback((level, id, key, whyNot) => {
+    if (whyNot) { say(whyNot); return; }
     const node = g.nodeOf(level, id);
     const you = youIn(node);
     if (!you) return;
-    const isBack = Boolean(node.approvals?.some((a) => a.id === you.id));
-    editAt(g.pathOf(level), (x) => g.updateNode(x, id, isBack ? withoutApproval(g.nodeOf(x, id), you.id) : withApproval(g.nodeOf(x, id), you.id)), null, { isApproval: true });
-    say(isBack ? 'Your approval is taken back.' : 'Approved.', true);
+    const isBack = Boolean(node.approvals?.some((a) => a.id === you.id && a.task === key));
+    editAt(g.pathOf(level), (x) => g.updateNode(x, id, isBack ? withoutApproval(g.nodeOf(x, id), you.id, key) : withApproval(g.nodeOf(x, id), you.id, key)), null, { isApproval: true });
   }, [editAt, say]);
   const sendNotice = useCallback((key) => {
     const place = g.locate(openGraph.current, key);

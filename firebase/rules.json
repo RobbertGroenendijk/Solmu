@@ -87,7 +87,8 @@
           },
           "f": {
             "$field": {
-              ".validate": "newData.isString()"
+              ".validate": "newData.isString()",
+              ".write": "auth != null && (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor') && ($space === 'team' || (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('access').child($space).child('people').child(auth.uid).exists() || (root.child('access').child($space).child('limited').val() !== true && root.child('people').child(auth.uid).child('guest').val() !== true)) || (!root.child('spaces').child($space).exists() && !root.child('access').child($space).exists())) && $id.beginsWith('approval:') && !newData.exists()"
             }
           },
           "$other": {

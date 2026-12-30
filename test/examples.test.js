@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mainWith } from '../src/lib/board.js';
 import { toDay, workDay } from '../src/lib/dates.js';
 import { addTimes, refreshExamples, resetExamples, taskPrint } from '../src/lib/examples.js';
+import { approvalFor, tidyApprovals } from '../src/lib/approval-tasks.js';
 import * as g from '../src/lib/graph.js';
 import { readGraph } from '../src/lib/read.js';
 import { sampleGraphs } from '../src/lib/sample.js';
@@ -102,6 +103,7 @@ test('Together the examples show everything that can be on a board', () => {
   has('departments', all.map((n) => n.department), DEPARTMENTS.map((d) => d.id));
   has('fields', all.flatMap((n) => Object.keys(n).filter((k) => n[k])), ['description', 'owner', 'jira', 'estimate', 'spent', 'due', 'comments', 'history', 'forApproval', 'approvals', 'need']);
   has('milestones', all.filter((n) => n.kind === 'milestone').map((n) => outlookOf(n.graph, n.id).state), ['fine', 'short']);
+  has('dots', all.filter((n) => n.forApproval).map((n) => approvalFor(n.graph, n.key)?.isApproved), [true, false]);
   has('approvals', all.filter((n) => n.kind === 'approval').map((n) => n.flag), ['progress', 'ready', 'done']);
   assert.ok(all.some((n) => n.owner?.slack) && all.some((n) => n.when?.includes('all')) && all.some((n) => n.sources?.length === 1));
   // Nobody is told something that is not so.
@@ -109,5 +111,5 @@ test('Together the examples show everything that can be on a board', () => {
   assert.deepEqual(['ready', 'early', 'after', 'blocked'].map((id) => g.flagOf(g.boardOf(tasks, 'states'), id)), ['ready', 'ready', 'blocked', 'blocked']);
   assert.equal(outlookOf(tasks, 'demo').state, 'short');
   assert.ok(outlookOf(tasks, 'demo').unknown > 0);
-  assert.equal(g.tidyApprovals(board), board);
+  assert.equal(tidyApprovals(board), board);
 });

@@ -32,7 +32,7 @@ function told({ what, from, to }) {
   if (what === 'description') return 'Changed the description';
   if (what === 'approvers') return to ? `Changed who approves: ${to}` : 'Removed everyone who approves';
   if (what === 'forApproval') return to ? 'Included it in the approval process' : 'Left it out of the approval process';
-  if (what === 'approvals') return to ? `Approved now by ${to}` : `No longer approved by ${from}`;
+  if (what === 'approvals') return to ? `Approved now: ${to}` : `No longer approved: ${from}`;
   const [name, as] = FIELDS[what];
   if (to === null) return `${name}: removed ${say(as, from)}`;
   return `${name}: ${from === null ? '' : `${say(as, from)} to `}${say(as, to)}`;

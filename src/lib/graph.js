@@ -1,4 +1,4 @@
-import { isApproved } from './approval.js';
+import { isPassed, openFor } from './approval-tasks.js';
 import { siteOf } from './jira.js';
 import { newKey } from './keys.js';
 import { GRID, toGrid } from './layout.js';
@@ -38,7 +38,7 @@ import { GRID, toGrid } from './layout.js';
 // A node of kind 'milestone' does too, and has a date by which everything before it has to be done: { id, kind, name, due, x, y }.
 // See schedule.js for due dates.
 //
-// A node of kind 'approval' does too, and what comes after it also waits for people to approve it: see approval.js.
+// A node of kind 'approval' does too, and what comes after it also waits for people to approve tasks: see approval.js.
 //
 // A node of kind 'split' is the other way around: { id, kind, name, x, y }. One wire goes in, and every sub-task of the task
 // it comes from can be wired on its own. Such a wire starts at "split/KEY", with the key of the sub-task, and that end acts
@@ -402,7 +402,7 @@ export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `statu
     if (causesBefore(g, id).length) return 'blocked';
     const before = sourcesOf(g, id).map((s) => statusOf(s.graph, s.key));
     const status = before.length ? combine(before) : 'done';
-    return status === 'done' && node.kind === 'approval' && !isApproved(node) ? 'todo' : status;
+    return status === 'done' && node.kind === 'approval' && !isPassed(g, id) ? 'todo' : status;
   }
   if (node.kind === 'start') {
     // Nothing waits on the start of a board by itself. Inside a task it stands for
@@ -467,7 +467,7 @@ const unfinishedBefore = (graph, id) => unique(sourcesOf(graph, id)
   .filter((s) => !s.isStart && !['done', 'cut'].includes(statusOf(s.graph, s.key)))
   .flatMap((s) => {
     const node = find(s.graph, s.key);
-    if (passesOn(node)) return [...at(s.graph, s.key, unfinishedBefore), ...(node.kind === 'approval' && !isApproved(node) ? [s.name] : [])];
+    if (passesOn(node)) return [...at(s.graph, s.key, unfinishedBefore), ...(node.kind === 'approval' && !at(s.graph, s.key, isPassed) ? [s.name] : [])];
     if (node.kind !== 'merge') return [s.name];
     return at(s.graph, s.key, (g, mergeId) => mergedOf(g, mergeId).filter((m) => m.missing || !['done', 'cut'].includes(statusOf(m.graph, m.id))).map((m) => m.name));
   }));
@@ -484,14 +484,6 @@ export const needs = (graph, key) => at(graph, key, (g, id) => {
 export const canStart = (graph, key) => at(graph, key, (g, id) =>
   !g.context?.waiting.length && !g.context?.causes.length && sourcesOf(g, id).every((s) => statusOf(s.graph, s.key) === 'done'));
 
-/** Whether everything before an approval node is done, so there is something to approve. */
-export const canApprove = (graph, id) => !causesBefore(graph, id).length && sourcesOf(graph, id).every((s) => statusOf(s.graph, s.key) === 'done');
-/** The approval nodes on a board, and on every board inside it, that only wait for people: [{ graph, id, node }]. */
-export const toApprove = (graph) => boardsOf(graph).flatMap((g) => g.nodes.filter((n) => n.kind === 'approval' && flagOf(g, n.id) === 'ready').map((node) => ({ graph: g, id: node.id, node })));
-/** Once work before an approval node is opened again, it has to be approved again. */
-export const tidyApprovals = (board) => boardsOf(board).flatMap((g) => g.nodes.filter((n) => n.approvals && !canApprove(g, n.id)).map((n) => [pathOf(g), n.id]))
-  .reduce((b, [path, id]) => editInside(b, path, (x) => updateNode(x, id, { approvals: undefined })), board);
-
 /** The flag to show. A task with sub-tasks is awaiting as soon as one of those is. */
 export const flagOf = (graph, key) => at(graph, key, (g, id) => {
   const status = statusOf(g, id);
@@ -501,7 +493,7 @@ export const flagOf = (graph, key) => at(graph, key, (g, id) => {
     if (flags.length < 2) return flags[0] || 'todo';
     return status === 'todo' && flags.includes('ready') ? 'ready' : status;
   }
-  if (node.kind === 'approval') return canApprove(g, id) && !isApproved(node) ? 'ready' : status;
+  if (node.kind === 'approval') return !['done', 'blocked', 'cut'].includes(status) && openFor(g, id).length ? 'ready' : status;
   if (status !== 'todo' || node.kind !== 'work') return status;
   if (!hasSubTasks(node)) return canStart(g, id) ? 'ready' : 'todo';
   const inside = boardOf(g, id);

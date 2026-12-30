@@ -109,7 +109,7 @@ Everyone in the team sees all departments, all **templates** and who is in the t
 - Passwords are kept with scrypt, and sessions and links as a hash. The database does not show any of them.
 - The server only sends the projects that someone has access to, and does not tell that there are others.
 - The server checks every request. Changing the app in a browser gets you nothing.
-- An approval can only come from the account of someone who was chosen for that approval node. The server checks that and writes down the time.
+- An approval can only come from the account of someone who was chosen for that approval node. The server checks that and writes down the time. Others can only take it away, which happens when a task is opened again.
 - After ten wrong passwords for an address, it takes no more for 15 minutes.
 - Choosing a new password signs you out everywhere else. A session ends after 60 days without a visit.
 - Other websites can't use it, except the ones in `SOLMU_ORIGINS`.

@@ -208,7 +208,7 @@ test('An approval goes to the others, and nobody makes one for someone else', as
   const anna = teamStore(connect(), account('anna'), quick);
   await openShared(anna);
   addProjects([{ id: 'p-1', name: 'One', departments: null }]);
-  const node = { ...g.makeApproval(), id: 'ok', approvers: [{ id: 'anna', name: 'A' }, { id: 'vic', name: 'V' }], approvals: [{ id: 'anna', at: '2027-01-04T10:00:00.000Z' }, { id: 'vic', at: '2027-01-04T10:00:00.000Z' }] };
+  const node = { ...g.makeApproval(), id: 'ok', approvers: [{ id: 'anna', name: 'A' }, { id: 'vic', name: 'V' }], approvals: ['anna', 'vic'].map((id) => ({ id, task: 'ABCDEF', at: '2027-01-04T10:00:00.000Z' })) };
   const base = load('p-1').board;
   save({ board: { ...base, nodes: [...base.nodes, node] }, path: [] }, 'p-1');
   await soon();
@@ -218,11 +218,15 @@ test('An approval goes to the others, and nobody makes one for someone else', as
   const vic = teamStore(connect(), account('vic', 'viewer'), quick);
   await openShared(vic);
   const { board } = load('p-1');
-  const mine = g.updateNode(board, 'ok', { approvals: [...board.nodes.find((n) => n.id === 'ok').approvals, { id: 'vic', at: '2027-01-05T10:00:00.000Z' }] });
+  const mine = g.updateNode(board, 'ok', { approvals: [...board.nodes.find((n) => n.id === 'ok').approvals, { id: 'vic', task: 'ABCDEF', at: '2027-01-05T10:00:00.000Z' }, { id: 'vic', task: 'GHJKLM', at: '2027-01-05T10:00:00.000Z' }] });
   assert.equal(save({ board: g.updateNode(mine, 'ok', { need: 1 }), path: [] }, 'p-1'), false);
   assert.ok(save({ board: mine, path: [] }, 'p-1'));
   await soon();
-  await as(anna, () => assert.deepEqual(by(), ['anna', 'vic']));
+  await as(anna, () => assert.deepEqual(by(), ['anna', 'vic', 'vic']));
+  // Anna opens one of the tasks again, and tries to add something for Vic.
+  await as(anna, () => { const x = load('p-1').board; const n = x.nodes.find((o) => o.id === 'ok'); save({ board: g.updateNode(x, 'ok', { approvals: [...n.approvals.filter((p) => p.task !== 'GHJKLM'), { id: 'vic', task: 'NPQRST', at: '2027-01-05T10:00:00.000Z' }] }), path: [] }, 'p-1'); });
+  await soon();
+  for (const store of [anna, vic]) await as(store, () => assert.deepEqual(load('p-1').board.nodes.find((n) => n.id === 'ok').approvals.map((p) => `${p.id} ${p.task}`), ['anna ABCDEF', 'vic ABCDEF']));
   anna.close(); vic.close();
   await openShared();
 });
@@ -345,7 +349,7 @@ test('Firebase lets everyone see and do only what they may', async () => {
   assert.ok(!(await ed.access()).has('shut') && (await boss.access()).get('shut').limited);
   // Approving: only who was chosen, each for themselves.
   const ok = (...ids) => ({ space: 'board-open', id: 'node:board:ok', set: { id: 'ok', kind: 'approval', approvers: ids.map((id) => ({ id, name: `"id":"${ed.me.id}"` })) }, gone: false });
-  const yes = (c, gone = false) => ({ space: 'board-open', id: `approval:board:ok:${c.me.id}`, gone, ...(gone ? {} : { set: { at: '2027-01-04T10:00:00.000Z' } }) });
+  const yes = (c, gone = false) => ({ space: 'board-open', id: `approval:board:ok:${c.me.id}`, gone, ...(gone ? {} : { set: { tABCDEF: 'x', tGHJKLM: 'x' } }) });
   await ed.send([ok(viewer.me.id, guest.me.id)]);
   await refused(ed.send([yes(ed)]));
   await refused(ed.send([yes(viewer)]));
@@ -356,6 +360,11 @@ test('Firebase lets everyone see and do only what they may', async () => {
   await refused(viewer.send([{ space: 'board-open', id: `comment:X:${viewer.me.id}`, gone: true }]));
   await viewer.send([yes(viewer, true)]);
   await guest.send([yes(guest)]);
+  const other = { space: 'board-open', id: yes(guest).id };
+  await refused(ed.send([{ ...other, set: { tNPQRST: 'x' } }]));
+  await refused(viewer.send([{ ...other, unset: ['tABCDEF'] }]));
+  await ed.send([{ ...other, unset: ['tABCDEF'] }]);
+  await guest.send([{ ...other, set: { tNPQRST: 'x' } }]);
   await ed.send([yes(guest, true)]);
   // Nobody gives themselves more than they have.
   for (const c of [ed, guest, viewer]) {

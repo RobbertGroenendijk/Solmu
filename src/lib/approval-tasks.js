@@ -1,8 +1,9 @@
 // Which tasks an approval node is about: those before it with "Include in approval process" ticked, back to the approval
 // nodes before it. What is further back was approved there.
-import { boardOf, locate, mergedOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf, splitKey, trailOf, flagOf } from './graph.js';
+import { approvedBy, isApproved, onlyApprovals } from './approval.js';
+import { boardOf, boardsOf, editInside, locate, mergedOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf, rootOf, splitKey, trailOf, flagOf, updateNode } from './graph.js';
 
-/** The tasks to look at for an approval node, the earliest first: [{ graph, id, name, trail, flag, path }]. */
+/** The tasks to look at for an approval node, the earliest first: [{ graph, id, key, name, trail, flag, path }]. What was cut is left out. */
 export const tasksFor = (graph, id) => once(graph, `for approval ${id}`, () => {
   const found = [];
   const seen = new Set();
@@ -27,9 +28,34 @@ export const tasksFor = (graph, id) => once(graph, `for approval ${id}`, () => {
     if (passesOn(node)) { back(g, nodeId); return; }
     if (node.kind !== 'work') return;
     back(g, nodeId);
-    if (node.forApproval) found.push({ graph: g, id: nodeId, name: node.name || 'Untitled task', trail: trailOf(g), flag: flagOf(g, nodeId), path: [...pathOf(g), nodeId] });
+    if (node.forApproval && flagOf(g, nodeId) !== 'cut') found.push({ graph: g, id: nodeId, key: node.key, name: node.name || 'Untitled task', trail: trailOf(g), flag: flagOf(g, nodeId), path: [...pathOf(g), nodeId] });
     if (node.inside) within(boardOf(g, nodeId));
   };
   back(graph, id);
   return found;
 });
+
+/** People approve finished work. Until then there is nothing to look at. */
+export const canApprove = (task) => ['review', 'done'].includes(task.flag);
+/** Whether every task on an approval node is approved. Without any, nobody looked at anything, so it is not. */
+export const isPassed = (graph, id) => { const tasks = tasksFor(graph, id); return tasks.length > 0 && tasks.every((t) => isApproved(nodeOf(graph, id), t.key)); };
+/** The tasks on an approval node that only wait for people. */
+export const openFor = (graph, id) => tasksFor(graph, id).filter((t) => canApprove(t) && !isApproved(nodeOf(graph, id), t.key));
+
+const approvalNodes = (graph) => once(rootOf(graph), 'approval nodes', () => boardsOf(rootOf(graph)).flatMap((g) => g.nodes.filter((n) => n.kind === 'approval').map((n) => ({ graph: g, id: n.id, node: n }))));
+/** The approval nodes on a board and inside it where someone can approve something: [{ graph, id, node, tasks }]. */
+export const toApprove = (graph) => boardsOf(graph).flatMap((g) => g.nodes.filter((n) => n.kind === 'approval')
+  .map((node) => ({ graph: g, id: node.id, node, tasks: openFor(g, node.id) }))).filter((a) => a.tasks.length);
+
+/** How the approval of a task stands: { isApproved, on: [{ graph, id, node, by }] }, or null when no approval node lists it. */
+export const approvalFor = (graph, key) => once(rootOf(graph), `approval of ${key}`, () => {
+  const on = approvalNodes(graph).filter((a) => tasksFor(a.graph, a.id).some((t) => t.key === key)).map((a) => ({ ...a, by: approvedBy(a.node, key) }));
+  return on.length ? { isApproved: on.every((a) => isApproved(a.node, key)), on } : null;
+});
+
+/** An approval goes away when its task is opened again, or is not up for approval any more. */
+export const tidyApprovals = (board) => approvalNodes(board).filter(({ node }) => node.approvals).reduce((b, { graph, id, node }) => {
+  const keys = new Set(tasksFor(graph, id).filter(canApprove).map((t) => t.key));
+  const stays = (a) => keys.has(a.task) && node.approvers.some((p) => p.id === a.id);
+  return node.approvals.every(stays) ? b : editInside(b, pathOf(graph), (x) => updateNode(x, id, onlyApprovals(node, stays)));
+}, board);

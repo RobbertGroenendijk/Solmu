@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { editInside, graphsAlong, tidyApprovals } from './graph.js';
+import { tidyApprovals } from './approval-tasks.js';
+import { editInside, graphsAlong } from './graph.js';
 import { noteChange } from './backups.js';
 import { withHistory } from './history.js';
 import { me } from './me.js';

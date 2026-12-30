@@ -107,7 +107,7 @@ test('Only the chosen people approve, each for themselves', async () => {
   const [ed, boss] = [await sign('e@x.fi'), await sign('admin@x.fi')];
   const space = 'board-p-open';
   const node = (approvers) => ({ space, id: 'node:board:ok', set: { id: 'ok', kind: 'approval', approvers: approvers.map((p) => ({ id: p.account.id, name: 'x' })) }, gone: false });
-  const by = ({ account }, more = {}) => ({ space, id: `approval:board:ok:${account.id}`, set: { at: '2001-01-01T00:00:00.000Z' }, gone: false, ...more });
+  const by = ({ account }, more = {}) => ({ space, id: `approval:board:ok:${account.id}`, set: { tABC234: '2001-01-01T00:00:00.000Z' }, gone: false, ...more });
   const send = async ({ token }, ...changes) => (await api('POST', 'changes', { token, body: { changes } })).status;
   assert.equal(await send(ed, node([viewer, boss])), 200);
   // Not for someone else, not without being chosen, and not for a node that is not there.
@@ -116,11 +116,17 @@ test('Only the chosen people approve, each for themselves', async () => {
   assert.equal(await send(viewer, by(viewer), node([viewer])), 403);
   assert.equal(await send(viewer, by(viewer)), 200);
   const kept = database.rowOf(space, by(viewer).id);
-  assert.ok(Date.parse(kept.at) > Date.parse('2026-01-01')); // The time is that of the server.
+  assert.ok(Date.parse(kept.tABC234) > Date.parse('2026-01-01')); // The time is that of the server.
   assert.equal(await send(viewer, by(boss, { gone: true })), 403);
   assert.equal(await send(boss, by(boss)), 200);
   assert.equal(await send(viewer, by(viewer, { gone: true })), 200);
-  // An editor can take approvals away, when work is opened again.
+  // An editor can take approvals away, when a task is opened again, and add nothing while doing so.
+  const patch = (more) => ({ space, id: `approval:board:ok:${boss.account.id}`, ...more });
+  assert.equal(await send(boss, patch({ set: { tXYZ234: 'now' } })), 200);
+  assert.equal(await send(ed, patch({ set: { tNEW234: 'now' }, unset: ['tABC234'] })), 403);
+  assert.equal(await send(viewer, patch({ unset: ['tABC234'] })), 403);
+  assert.equal(await send(ed, patch({ unset: ['tABC234'] })), 200);
+  assert.deepEqual(Object.keys(database.rowOf(space, patch().id)), ['tXYZ234']);
   assert.equal(await send(ed, by(boss, { gone: true })), 200);
   assert.ok(!database.rows().some((x) => x.id.startsWith('approval:')));
 });

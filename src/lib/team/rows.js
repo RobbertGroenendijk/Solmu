@@ -7,7 +7,7 @@
 //   wire:KEY:ID
 //   comment:TASK:ID     TASK is the key of the task, so they stay with it when it moves
 //   history:TASK:ID
-//   approval:KEY:ID:PERSON       that someone approved an approval node. Only the account of that person can make it
+//   approval:KEY:ID:PERSON       what someone approved there: { tKEY: when } for each task. Only their account can add to it
 //   project:ID                   the name of a project and so on, next to its boards
 //   department:ID, template:ID   what a team shares outside of the projects
 //
@@ -56,7 +56,7 @@ export function toRows(main, known) {
       if (node.kind === 'start' && board !== MAIN) FROM_TASK.forEach((field) => delete fields[field]);
       rows.set(id, clean({ ...fields, order }));
       const owner = talkOwner(node, board);
-      approvals?.forEach((a) => rows.set(`approval:${board}:${node.id}:${a.id}`, { at: a.at }));
+      approvals?.forEach((a) => { const at = `approval:${board}:${node.id}:${a.id}`; rows.set(at, { ...rows.get(at), [`t${a.task}`]: a.at }); });
       comments?.forEach((c) => rows.set(`comment:${owner}:${c.id}`, clean(c)));
       history?.forEach((h) => rows.set(`history:${owner}:${h.id}`, clean(h)));
       if (inside) visit(inside, node.key);
@@ -68,7 +68,7 @@ export function toRows(main, known) {
 }
 
 const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
-const byTime = (a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at < b.at ? -1 : 1);
+const byTime = (a, b) => (a.at === b.at ? (a.id === b.id ? 0 : a.id < b.id ? -1 : 1) : a.at < b.at ? -1 : 1);
 
 /** Two people can each have made a board for the same task. Then the first start and done count, for the wires too. */
 function withOneOfEach(graph, title) {
@@ -95,7 +95,7 @@ export function fromRows(rows) {
   const homes = new Map(); // The key of a task to the board it is on.
   for (const [id, row] of rows) {
     const [type, owner, nodeId, person] = id.split(':');
-    if (type === 'approval' && row.at) approved.set(`${owner}:${nodeId}`, [...(approved.get(`${owner}:${nodeId}`) || []), { id: person, at: row.at }]);
+    if (type === 'approval') approved.set(`${owner}:${nodeId}`, [...(approved.get(`${owner}:${nodeId}`) || []), ...Object.entries(row).map(([k, at]) => ({ id: person, task: k.slice(1), at }))]);
     if (!on[type] || !isWhole[type](row)) continue;
     if (!on[type].has(owner)) on[type].set(owner, []);
     on[type].get(owner).push(row);
@@ -120,7 +120,7 @@ export function fromRows(rows) {
     const nodes = mine.filter((n) => n.kind !== 'work' || (!used.has(n.key) && used.add(n.key))).map(({ order, ...node }) => {
       const owner = talkOwner(node, board);
       const [comments, history] = ['comment', 'history'].map((type) => on[type].get(owner)?.sort(byTime));
-      const approvals = approved.get(`${board}:${node.id}`)?.sort(byTime);
+      const approvals = approved.get(`${board}:${node.id}`)?.sort((a, b) => byTime(a, b) || (a.task < b.task ? -1 : 1));
       return { ...node, ...(approvals ? { approvals } : {}), ...(comments ? { comments } : {}), ...(history ? { history } : {}), inside: null, ...(task && node.kind === 'start' ? Object.fromEntries(FROM_TASK.map((field) => [field, task[field]])) : {}) };
     });
     for (const n of nodes) if (n.kind === 'work' && rows.has(`board:${n.key}`)) n.inside = build(n.key, n);

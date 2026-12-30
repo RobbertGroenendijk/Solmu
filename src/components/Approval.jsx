@@ -1,87 +1,85 @@
 import { useState } from 'react';
-import { approvalOf, listNames, neededOf, isApproved, ruleOf, youIn } from '../lib/approval.js';
+import { approvalOf, approvedBy, isApproved, listNames, neededOf, ruleOf, youIn } from '../lib/approval.js';
+import { approvalFor, canApprove, tasksFor, toApprove } from '../lib/approval-tasks.js';
 import { flagName } from '../config.js';
-import { tasksFor } from '../lib/approval-tasks.js';
-import { canApprove, labelOf, newId, nodeOf, pathOf, placeOf, toApprove, titleOf, trailOf } from '../lib/graph.js';
+import { labelOf, newId, nodeOf, pathOf, placeOf, titleOf, trailOf } from '../lib/graph.js';
 import { me } from '../lib/me.js';
 import { loadProjects } from '../lib/projects.js';
 import { isTeam } from '../lib/shared.js';
 import { maySee } from '../lib/team/access.js';
-import { FlagMark, Icon } from './Icons.jsx';
+import { Check, Icon } from './Icons.jsx';
 import { useFold } from './ListLimit.jsx';
 import { momentOf } from './Talk.jsx';
 import { useAccess } from './Team.jsx';
 
-/** The tasks to approve, to go to. On a card only the first few show. */
-function TasksToApprove({ graph, id, onGo, isCard }) {
+/** For example: 1 of 3 approved. */
+export const countOf = (graph, id) => {
   const tasks = tasksFor(graph, id);
+  return tasks.length ? `${tasks.filter((t) => isApproved(nodeOf(graph, id), t.key)).length} of ${tasks.length} approved` : 'Nothing to approve yet';
+};
+
+/** On a task that an approval node lists: orange until it is approved there, and then green. */
+export function ApprovalDot({ graph, task }) {
+  const state = task.forApproval ? approvalFor(graph, task.key) : null;
+  if (!state) return null;
+  const said = state.isApproved ? 'Approved' : 'Not approved yet';
+  return <i className={`approval-dot${state.isApproved ? ' is-approved' : ''}`} role="img" title={said} aria-label={said} />;
+}
+
+/** The same in words, in the parameters of a task. */
+export function ApprovalNote({ graph, task }) {
+  const state = approvalFor(graph, task.key);
+  if (!state) return <p className="hint">There is no approval node after it yet.</p>;
+  return state.on.map(({ graph: at, id, node, by }) => (
+    <p key={placeOf(at, id)} className="hint approval-note">
+      <i className={`approval-dot${isApproved(node, task.key) ? ' is-approved' : ''}`} aria-hidden="true" />
+      <span>{isApproved(node, task.key) ? 'Approved' : 'Not approved yet'} on “{labelOf(at, id)}”{by.length > 0 && `, by ${listNames(by, 'and')}`}</span>
+    </p>
+  ));
+}
+
+/** The tasks on an approval node, each with a tickbox to approve it. On a card only the first few show. */
+function TasksToApprove({ graph, id, onGo, onApprove, isCard }) {
+  const node = nodeOf(graph, id);
+  const tasks = tasksFor(graph, id);
+  const you = youIn(node);
+  const need = neededOf(node);
   const { isLong, limit, all, setAll } = useFold(tasks.length);
   const isCut = isCard && isLong;
   // On the card, tasks from the same board as the node don't have to say so.
   const here = trailOf(graph).join(' / ');
-  if (!tasks.length) return isCard ? null : <p className="hint">None yet. Tick <b>Include in approval process</b> on the tasks before this node that people have to look at.</p>;
+  if (!tasks.length) return <p className={isCard ? 'node-text' : 'hint'}>Tick <b>Include in approval process</b> on the tasks before this node that people have to approve.</p>;
   return (
-    <>
-    {isCard && <h4 className="card-list-name">Tasks to approve</h4>}
     <ul className="merged to-approve">
       {(isCut && !all ? tasks.slice(0, limit) : tasks).map((t) => {
         const trail = t.trail.join(' / ');
+        const by = approvedBy(node, t.key);
+        const isDone = isApproved(node, t.key);
+        const isYours = Boolean(you && approvalOf(node, you.id, t.key));
+        const mayTick = Boolean(you) && (isYours || (canApprove(t) && !isDone));
+        const why = isDone || isYours ? `Approved by ${listNames(by, 'and')}.` : !canApprove(t) ? `${flagName(t.flag)}. It can be approved once it is in review or done.` : you ? 'Approve this task' : ruleOf(node); // Nobody can do it for someone else.
+        const more = [trail !== here && trail, !isCard && by.map((p) => `${p.name}, ${momentOf(approvalOf(node, p.id, t.key).at)}`).join('. ')].filter(Boolean);
         return (
           <li key={t.path.join('/')}>
-            <button className="merged-source" title={`${t.name}: ${flagName(t.flag).toLowerCase()}. Go there.`} onClick={() => onGo(t)}>
-              <i className={`dot flag-${t.flag}`}><FlagMark status={t.flag} /></i>
-              <span>{t.name}{trail !== here && <small>{trail}</small>}</span>
+            <button className="merged-source" title={`Go to ${t.name}`} onClick={() => onGo(t)}><span>{t.name}{more.map((x) => <small key={x}>{x}</small>)}</span></button>
+            {need > 1 && !isDone && <small className="approve-count">{by.length}/{need}</small>}
+            <button className={`approve-box${isDone ? ' is-on is-approved' : isYours ? ' is-on' : ''}`} role="checkbox" aria-checked={isDone || isYours} aria-label={`Approve ${t.name}`} title={isYours ? `${why} Click to take yours back.` : why} aria-disabled={!mayTick} onClick={() => onApprove(graph, id, t.key, mayTick ? null : why)}>
+              <Check on={isDone || isYours} />
             </button>
           </li>
         );
       })}
       {isCut && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${tasks.length - limit} more`}</button></li>}
     </ul>
-    </>
   );
-}
-
-/** Everyone who can approve, and when they did. */
-function Approvers({ node, onRemove, noteOf }) {
-  if (!node.approvers.length) return null;
-  return (
-    <ul className="approvers">
-      {node.approvers.map((p) => {
-        const done = approvalOf(node, p.id);
-        const flag = done ? 'done' : 'todo';
-        return (
-          <li key={p.id}>
-            <i className={`dot flag-${flag}`} role="img" aria-label={done ? 'Approved' : 'Not approved yet'}><FlagMark status={flag} /></i>
-            <span>{p.name || 'Someone'}</span>
-            {done ? <small>{momentOf(done.at)}</small> : noteOf?.(p) && <small>{noteOf(p)}</small>}
-            {onRemove && <button className="icon-button" title="Remove" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p)}><Icon name="close" /></button>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** The button to approve, only for people who may, once there is something to approve. */
-function ApproveButton({ graph, id, onApprove }) {
-  const node = nodeOf(graph, id);
-  const you = youIn(node);
-  if (!you || !canApprove(graph, id)) return null;
-  return approvalOf(node, you.id)
-    ? <button className="button approve-button" onClick={() => onApprove(graph, id)}>Take back my approval</button>
-    : <button className="button is-main approve-button" onClick={() => onApprove(graph, id)}><Icon name="check" />Approve</button>;
 }
 
 /** On the card. */
 export function ApprovalBody({ graph, id, onApprove, onGo }) {
-  const node = nodeOf(graph, id);
   return (
     <>
-      <TasksToApprove graph={graph} id={id} onGo={onGo} isCard />
-      {!node.approvers.length && <p className="node-text">Choose who has to approve this.</p>}
-      {node.approvers.length > 0 && <h4 className="card-list-name">Who approves</h4>}
-      <Approvers node={node} />
-      <ApproveButton graph={graph} id={id} onApprove={onApprove} />
+      <TasksToApprove graph={graph} id={id} onGo={onGo} onApprove={onApprove} isCard />
+      <p className="node-text approve-rule">{ruleOf(nodeOf(graph, id))}</p>
     </>
   );
 }
@@ -123,22 +121,38 @@ export function ApprovalFields({ graph, id, set, onApprove, onGo }) {
   const node = nodeOf(graph, id);
   const { approvers, need } = node;
   const you = youIn(node);
-  const isOpen = canApprove(graph, id);
+  const tasks = tasksFor(graph, id);
   const some = need !== null;
   const noteOf = (p) => {
     if (!isTeam() || !team.known) return null;
     const person = team.known.people.find((o) => o.id === p.id);
     return !person ? 'Not in the team' : maySee(person, team.known.access.get(loadProjects().open)) ? null : 'Can’t see this project';
   };
-  const change = (next) => set({ approvers: next, ...(node.approvals ? { approvals: node.approvals.filter((a) => next.some((p) => p.id === a.id)) } : {}), ...(some ? { need: Math.max(1, Math.min(need, next.length)) } : {}) });
+  const change = (next) => set({ approvers: next, ...(some ? { need: Math.max(1, Math.min(need, next.length)) } : {}) });
   return (
     <>
-      <div className="field"><span>Tasks to approve</span><TasksToApprove graph={graph} id={id} onGo={onGo} /></div>
+      <div className="field"><span>Tasks to approve</span>
+        <TasksToApprove graph={graph} id={id} onGo={onGo} onApprove={onApprove} />
+        {tasks.some((t) => !canApprove(t)) && <p className="hint">A task can be approved once it is in review or done.</p>}
+        {!you && tasks.length > 0 && approvers.length > 0 && (
+          <p className="hint">{isTeam() ? `Only ${listNames(approvers, 'or')} can tick them, signed in to their own account.` : `Only ${listNames(approvers, 'or')} can tick them, by the name in Settings. ${me().name.trim() ? `Yours is ${me().name.trim()}.` : 'You have not filled in yours.'}`}</p>
+        )}
+      </div>
       <div className="field"><span>Who approves</span>
-        <Approvers node={node} noteOf={noteOf} onRemove={(p) => change(approvers.filter((o) => o.id !== p.id))} />
+        {approvers.length > 0 && (
+          <ul className="approvers">
+            {approvers.map((p) => (
+              <li key={p.id}>
+                <span>{p.name || 'Someone'}</span>
+                {noteOf(p) && <small>{noteOf(p)}</small>}
+                <button className="icon-button" title="Remove" aria-label={`Remove ${p.name}`} onClick={() => change(approvers.filter((o) => o.id !== p.id))}><Icon name="close" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
         <AddApprover node={node} team={team} onAdd={(p) => change([...approvers, p])} />
       </div>
-      <div className="field"><span>How many have to approve</span>
+      <div className="field"><span>How many have to approve each task</span>
         <div className="segments is-two" role="group" aria-label="How many have to approve">
           <button aria-pressed={!some} onClick={() => set({ need: null })}>All of them</button>
           <button aria-pressed={some} onClick={() => { if (!some) set({ need: 1 }); }}>Some of them</button>
@@ -152,30 +166,24 @@ export function ApprovalFields({ graph, id, set, onApprove, onGo }) {
           </p>
         )}
       </div>
-      <div className="field"><span>Status</span>
-        <p className="hint">{isApproved(node) && isOpen ? 'Approved. What comes after it can go on.' : !isOpen ? 'What comes before it has to be done first. Then it can be approved.' : ruleOf(node)}</p>
-        {isOpen && !you && !isApproved(node) && approvers.length > 0 && (
-          <p className="hint">{isTeam() ? 'Only they can do that, when they are signed in.' : `Only ${listNames(approvers, 'or')} can do that, by the name in Settings. ${me().name.trim() ? `Yours is ${me().name.trim()}.` : 'You have not filled in yours.'}`}</p>
-        )}
-        <div className="approve-row"><ApproveButton graph={graph} id={id} onApprove={onApprove} /></div>
-      </div>
     </>
   );
 }
 
-/** In Overview: everything that only waits for people to approve it, with what waits for you first. */
+/** In Overview: every approval node where someone can approve something, with what waits for you first. */
 export function WaitingForApproval({ graph, isFirst, onOpen }) {
-  const list = toApprove(graph).map((a) => { const you = youIn(a.node); return { ...a, isYours: Boolean(you && !approvalOf(a.node, you.id)) }; }).sort((a, b) => b.isYours - a.isYours);
+  const list = toApprove(graph).map((a) => { const you = youIn(a.node); return { ...a, yours: you ? a.tasks.filter((t) => !approvalOf(a.node, you.id, t.key)).length : 0 }; }).sort((a, b) => b.yours - a.yours);
   if (!list.length) return null;
+  const count = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
   return (
     <>
       <h3 className={isFirst ? 'first' : undefined}>Awaiting approval</h3>
       <ul className="ready">
-        {list.map(({ graph: at, id, node, isYours }) => (
+        {list.map(({ graph: at, id, node, tasks, yours }) => (
           <li key={placeOf(at, id)}>
             <button onClick={() => onOpen(pathOf(at), id)}>
               {labelOf(at, id)}{!node.name && ` on “${titleOf(at)}”`}
-              <small>{isYours ? 'You can approve this' : node.approvers.length ? `By ${listNames(node.approvers.filter((p) => !approvalOf(node, p.id)), 'or')}` : 'Nobody is chosen to approve it'}</small>
+              <small>{yours ? `You can approve ${count(yours)}` : node.approvers.length ? `${count(tasks.length)}, by ${listNames(node.approvers, 'or')}` : 'Nobody is chosen to approve it'}</small>
             </button>
           </li>
         ))}

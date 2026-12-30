@@ -2,7 +2,8 @@ import { PRIORITIES, flagName, priorityName } from '../config.js';
 import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
-import { ApprovalFields, WaitingForApproval } from './Approval.jsx';
+import { toApprove } from '../lib/approval-tasks.js';
+import { ApprovalFields, ApprovalNote, WaitingForApproval } from './Approval.jsx';
 import Decided from './Decided.jsx';
 import EstimateField, { SpentField } from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
@@ -300,7 +301,7 @@ function Overview({ graph, path, withTime, onOpen }) {
         </>
       )}
       <WaitingForApproval graph={graph} isFirst={!late.length} onOpen={onOpen} />
-      <h3 className={late.length || g.toApprove(graph).length ? undefined : 'first'}>Awaiting</h3>
+      <h3 className={late.length || toApprove(graph).length ? undefined : 'first'}>Awaiting</h3>
       {!tasks.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
         {tasks.map(({ path: inside, task, priority }) => (
@@ -365,7 +366,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       {kind === 'work' && (
         <div className="field">
           <button type="button" role="checkbox" aria-checked={Boolean(task.forApproval)} className={`tick${task.forApproval ? ' is-on' : ''}`} onClick={() => set({ forApproval: task.forApproval ? undefined : true })}><Check on={Boolean(task.forApproval)} />Include in approval process</button>
-          <p className="hint">Shows it on the next approval node.</p>
+          {task.forApproval ? <ApprovalNote graph={graph} task={task} /> : <p className="hint">Lists it on the next approval node.</p>}
         </div>
       )}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />

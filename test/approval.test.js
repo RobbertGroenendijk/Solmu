@@ -3,37 +3,52 @@ import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
 import * as a from '../src/lib/approval.js';
 import { changesBetween } from '../src/lib/history.js';
-import { readGraph } from '../src/lib/read.js';
+import { approvalFor, tasksFor, tidyApprovals, toApprove } from '../src/lib/approval-tasks.js';
+import { readGraph, withOwnKeys } from '../src/lib/read.js';
 import { makeTemplate } from '../src/lib/templates.js';
 import { graph, mark, t } from './helpers.js';
 
 const [ANNA, BEN, CLEO] = ['anna', 'ben', 'cleo'].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }));
-const node = (approvers, need = null, by = []) => ({ ...g.makeApproval(), id: 'ok', approvers, need, ...(by.length ? { approvals: by.map((id) => ({ id, at: '2027-01-04T10:00:00.000Z' })) } : {}) });
-const board = (approval) => { const base = graph([t('one'), t('two')], []); return g.addWire(g.addWire({ ...base, nodes: [...base.nodes, approval] }, 'one', 'ok'), 'ok', 'two'); };
-const flags = (x) => ['one', 'ok', 'two'].map((id) => g.flagOf(x, id)).join(' ');
-const approve = (x, id) => g.updateNode(x, 'ok', a.withApproval(g.nodeOf(x, 'ok'), id));
+const AT = '2027-01-04T10:00:00.000Z';
+const node = (approvers, need = null) => ({ ...g.makeApproval(), id: 'ok', approvers, need });
+/** one and two come before the approval, and after comes after it. Only one is ticked, unless you say otherwise. */
+const board = (approval, ticked = ['one']) => {
+  const base = graph(['one', 'two', 'after'].map((id) => ({ ...t(id), forApproval: ticked.includes(id) })), []);
+  return [['one', 'ok'], ['two', 'ok'], ['ok', 'after']].reduce((x, [from, to]) => g.addWire(x, from, to), { ...base, nodes: [...base.nodes, approval] });
+};
+const keyOf = (x, id) => g.nodeOf(x, id).key;
+const flags = (x) => ['one', 'ok', 'after'].map((id) => g.flagOf(x, id)).join(' ');
+const approve = (x, who, id = 'one') => g.updateNode(x, 'ok', a.withApproval(g.nodeOf(x, 'ok'), who, keyOf(x, id), new Date(AT)));
+const dot = (x, id) => { const s = approvalFor(x, keyOf(x, id)); return s && (s.isApproved ? 'green' : 'orange'); };
 
-test('What comes after an approval waits for the work and for the people', () => {
-  let x = board(node([ANNA, BEN]));
-  assert.equal(flags(x), 'ready todo todo');
-  assert.deepEqual(g.needs(x, 'two'), ['one', 'Approval']);
-  x = mark(x, 'one', 'done');
-  assert.equal(flags(x), 'done ready todo');
-  assert.deepEqual(g.needs(x, 'two'), ['Approval']);
-  assert.deepEqual(g.toApprove(x).map((p) => p.id), ['ok']);
-  x = approve(x, 'anna');
-  assert.equal(flags(x), 'done ready todo');
-  assert.equal(flags(approve(x, 'ben')), 'done done ready');
-  assert.deepEqual(g.toApprove(approve(x, 'ben')), []);
+test('Tasks are approved one by one, and keep their own status', () => {
+  let x = board(node([ANNA, BEN]), ['one', 'two']);
+  assert.deepEqual([flags(x), dot(x, 'one'), dot(x, 'after')], ['ready todo todo', 'orange', null]);
+  assert.deepEqual(toApprove(x), []); // Nothing is finished.
+  x = mark(x, 'one', 'review');
+  assert.deepEqual([flags(x), toApprove(x)[0].tasks.map((p) => p.id)], ['review ready todo', ['one']]);
+  x = approve(approve(x, 'anna'), 'ben');
+  assert.deepEqual([flags(x), dot(x, 'one'), dot(x, 'two')], ['review progress todo', 'green', 'orange']);
+  x = mark(mark(x, 'one', 'done'), 'two', 'done');
+  assert.deepEqual([flags(x), g.needs(x, 'after')], ['done ready todo', ['Approval']]);
+  x = approve(approve(x, 'anna', 'two'), 'ben', 'two');
+  assert.deepEqual([flags(x), toApprove(x)], ['done done ready', []]);
+});
+
+test('Everything before it still has to be done, and without a tick nobody looked at anything', () => {
+  const x = approve(mark(board(node([ANNA])), 'one', 'done'), 'anna');
+  assert.equal(flags(x), 'done progress todo'); // two is not done, although it needs no approval.
+  assert.deepEqual(g.needs(x, 'after'), ['two']);
+  assert.equal(flags(mark(x, 'two', 'done')), 'done done ready');
+  assert.equal(flags(mark(mark(board(node([ANNA]), []), 'one', 'done'), 'two', 'done')), 'done todo todo');
 });
 
 test('All of them, some of them, or nobody', () => {
-  const is = (...args) => a.isApproved(node(...args));
+  const is = (approvers, need, by = []) => a.isApproved({ ...node(approvers, need), approvals: by.map((id) => ({ id, task: 'ABCDEF', at: AT })) }, 'ABCDEF');
   assert.deepEqual([is([ANNA, BEN], 1, ['ben']), is([ANNA, BEN, CLEO], 2, ['ben']), is([ANNA, BEN, CLEO], 2, ['ben', 'cleo']), is([ANNA], 5, ['anna'])], [true, false, true, true]);
-  assert.deepEqual([is([]), is([], 1), is([ANNA], null, ['stranger'])], [false, false, false]);
-  assert.equal(a.ruleOf(node([ANNA, BEN, CLEO], 2)), '2 of Anna, Ben or Cleo have to approve this.');
-  assert.equal(a.ruleOf(node([ANNA, BEN])), 'Anna and Ben both have to approve this.');
-  assert.equal(a.ruleOf(node([ANNA, BEN], 1)), 'Anna or Ben has to approve this.');
+  assert.deepEqual([is([], null), is([], 1), is([ANNA], null, ['stranger'])], [false, false, false]);
+  assert.equal(a.ruleOf(node([ANNA, BEN, CLEO], 2)), '2 of Anna, Ben or Cleo have to approve each task.');
+  assert.equal(a.ruleOf(node([ANNA, BEN])), 'Anna and Ben both have to approve each task.');
 });
 
 test('You are found by your account in a team, and by your name without one', () => {
@@ -44,36 +59,38 @@ test('You are found by your account in a team, and by your name without one', ()
   assert.equal(a.youIn(node([{ id: 'q', name: '' }]), { id: 'x', name: '' }, false), undefined);
 });
 
-test('Work that is opened again has to be approved again', () => {
-  const done = approve(mark(board(node([ANNA])), 'one', 'done'), 'anna');
-  assert.equal(g.tidyApprovals(done), done);
-  const open = g.tidyApprovals(mark(done, 'one', 'progress'));
-  assert.equal(g.nodeOf(open, 'ok').approvals, undefined);
-  assert.equal(flags(mark(open, 'one', 'done')), 'done ready todo');
-  // Something new that comes before it counts too, and so does a cut.
-  assert.equal(g.nodeOf(g.tidyApprovals(mark(done, 'one', 'cut')), 'ok').approvals, undefined);
-  assert.equal(flags(mark(done, 'one', 'cut')), 'cut blocked blocked');
+test('A task that is opened again has to be approved again, and the others stay approved', () => {
+  let x = mark(mark(board(node([ANNA]), ['one', 'two']), 'one', 'done'), 'two', 'review');
+  x = approve(approve(x, 'anna'), 'anna', 'two');
+  assert.equal(tidyApprovals(x), x);
+  const left = (y) => (g.nodeOf(tidyApprovals(y), 'ok').approvals || []).map((p) => p.task);
+  assert.deepEqual(left(mark(x, 'two', 'done')).length, 2); // From review to done is not opening it again.
+  const others = [keyOf(x, 'two')];
+  assert.deepEqual([mark(x, 'one', 'progress'), mark(x, 'one', 'cut'), g.updateNode(x, 'one', { forApproval: undefined }), g.removeTask(x, 'one')].map(left), [others, others, others, others]);
+  assert.deepEqual(left(g.updateNode(x, 'ok', { approvers: [BEN] })), []);
 });
 
-test('Reading an approval trusts nothing, and a template starts without them', () => {
-  const raw = { ...node([ANNA, ANNA, { id: '../x', name: 'No' }, null]), need: -1, approvals: [{ id: 'anna', at: 'nonsense' }, { id: 'ben', at: '2027-01-04T10:00:00.000Z' }, null] };
+test('Reading an approval trusts nothing, a template starts without them, and a copy keeps them on its own tasks', () => {
+  const task = 'ABCDEF';
+  const raw = { ...node([ANNA, ANNA, { id: '../x', name: 'No' }, null]), need: -1, approvals: [{ id: 'anna', task, at: 'nonsense' }, { id: 'ben', task, at: AT }, { id: 'anna', at: AT }, { id: 'anna', task: 'no', at: AT }, null] };
   const read = g.nodeOf(readGraph(board(raw)), 'ok');
   assert.deepEqual([read.approvers, read.need, read.approvals], [[ANNA], null, undefined]);
-  const again = readGraph(board(node([ANNA, BEN], 1, ['ben'])));
+  const again = readGraph(approve(board(node([ANNA, BEN], 1)), 'ben'));
   assert.deepEqual(readGraph(JSON.parse(JSON.stringify(again))), again);
-  const { task } = makeTemplate({ ...g.makeTask('T'), inside: again });
-  assert.equal(task.inside.nodes.find((n) => n.kind === 'approval').approvals, undefined);
+  assert.equal(makeTemplate({ ...g.makeTask('T'), inside: again }).task.inside.nodes.find((n) => n.kind === 'approval').approvals, undefined);
+  const copy = withOwnKeys(again, [again]);
+  assert.notEqual(keyOf(copy, 'one'), keyOf(again, 'one'));
+  assert.equal(g.nodeOf(copy, 'ok').approvals[0].task, keyOf(copy, 'one'));
 });
 
-test('The history has who approves and who approved', () => {
+test('The history has who approves and who approved what', () => {
   const before = board(node([ANNA]));
   const main = (x) => ({ ...x, id: g.MAIN });
   const told = [...changesBetween(main(before), main(approve(g.updateNode(before, 'ok', { approvers: [ANNA, BEN] }), 'anna'))).values()].flat();
-  assert.deepEqual(told.map((c) => [c.what, c.from, c.to]), [['approvers', 'Anna has to approve this.', 'Anna and Ben both have to approve this.'], ['approvals', null, 'Anna']]);
+  assert.deepEqual(told.map((c) => [c.what, c.from, c.to]), [['approvers', 'Anna has to approve each task.', 'Anna and Ben both have to approve each task.'], ['approvals', null, '“one” by Anna']]);
 });
 
 // ---- The tasks it is about ----
-const { tasksFor } = await import('../src/lib/approval-tasks.js');
 const tick = (n) => ({ ...n, forApproval: true });
 const ap = (id) => ({ ...node([ANNA]), id });
 /** The ids of the tasks on an approval node, on a board or inside a task on it. */

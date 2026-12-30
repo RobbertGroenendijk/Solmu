@@ -83,14 +83,20 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     const isMine = (c) => c.id.endsWith(`:${account.id}`);
     if (changes.some((c) => !isApproval(c) || !isMine(c)) && account.role === 'viewer') throw new Error('You can only view this');
     // Nobody approves for someone else, also not by undoing or copying something. Then it has to be approved again.
-    const refused = changes.filter((c) => isApproval(c) && !c.gone && !isMine(c));
-    refused.forEach((c) => after.delete(c.id));
+    const refused = changes.filter((c) => isApproval(c) && c.set && !isMine(c));
+    const allowed = changes.map((c) => { const { set, ...rest } = c; return !refused.includes(c) ? c : rest.unset ? rest : null; }).filter(Boolean);
+    // What is compared with next time is only what is really there.
+    refused.forEach((c) => {
+      after.delete(c.id);
+      const left = Object.entries(before.get(c.id) || {}).filter(([k]) => !c.unset?.includes(k));
+      if (left.length) after.set(c.id, Object.fromEntries(left));
+    });
     const { open, paths } = place();
     if (key === PROJECTS) keepJson(PLACE, { open: value.open, paths });
     else if (!LISTS[key]) keepJson(PLACE, { open, paths: { ...paths, [projectOf(key)]: value.path } });
     texts.set(key, text);
     bases.set(key, after);
-    add(changes.filter((c) => !refused.includes(c)));
+    add(allowed);
     if (refused.length) setTimeout(() => { texts.delete(key); bases.delete(key); listeners.forEach((callback) => callback(key, read(key))); }, 0);
   }
 

@@ -173,8 +173,8 @@ const everyNode = () => dated({
   },
   { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. From the estimates it says whether that will work out. See Timeline at the top for all dates.' },
   {
-    id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', at: ago(1) }],
-    description: 'Approval node: what comes after it waits until the right people approve. You choose who, and whether all of them have to. Everyone can only approve for themselves. It lists the tasks before it that are ticked for approval.',
+    id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', task: keyFor(`${NODES_ID}/layout`), at: ago(1) }],
+    description: 'Approval node: lists the tasks before it that are ticked for approval. The people you choose tick them off, each for themselves. What comes after it waits for that. A task gets a small dot: orange until it is approved, and then green.',
   },
   { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
   task('routes', 'design', 'Try the routes', 'Only waits for the blockout, through the split node. So it can start before the level is ready.', 'todo'),
@@ -210,8 +210,8 @@ const everyTask = () => dated({
   charts: { charts: ['ring', 'bar', 'status', 'departments', 'tiles', 'number'].map((view) => ({ view, scope: 'inside' })) },
 }, example(TASKS_ID, 'How every task feature works', 'Shows what a task can have. Click a card and look at Parameters on the right.', 'Everything on this board is done.', [
   task('idea', 'narrative', 'Quest idea', 'Comments and history: scroll down in Parameters to read what Anna and Ben said, and what changed when.', 'done'),
-  task('intro', 'design', 'Quest outline', 'Include in approval process is ticked here, so the approval node lists this task.', 'done'),
-  { id: 'story', kind: 'approval', name: 'Story approved', approvers: [by('Anna'), by('Ben'), by('Cleo')], approvals: [{ id: 'anna', at: ago(1) }], description: 'Still waits for two of the three. To try it, add your own name in Parameters and in Settings. Then you get an Approve button.' },
+  task('intro', 'design', 'Quest outline', 'Include in approval process is ticked here, so the approval node lists this task. The orange dot says that it is not approved yet.', 'done'),
+  { id: 'story', kind: 'approval', name: 'Story approved', approvers: [by('Anna'), by('Ben'), by('Cleo')], approvals: [{ id: 'anna', task: keyFor(`${TASKS_ID}/idea`), at: ago(1) }], description: 'Anna approved the idea, and the others still have to. To try it, add your own name in Parameters and in Settings. Then you can tick the boxes.' },
   task('dialogue', 'narrative', 'Write the dialogue', 'Owner and Slack: Cleo owns this, with a link to a Slack profile. It can’t start before the story is approved.', 'todo'),
   task('states', 'level', 'Every status', 'A task follows its sub-tasks. One of these is blocked, so all of it shows as blocked.', 'todo', holds([
     sub('todo', 'To do', 'todo', 'Waits for something that is not done yet.'),

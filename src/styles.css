@@ -874,17 +874,22 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .approvers li { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .approvers li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .approvers small { color: var(--muted); white-space: nowrap; }
-.approvers .dot { flex: none; }
-.node .approvers { padding: 6px 14px 8px; }
-.node .approve-button { margin: 0 14px 12px; }
-.approve-row { display: flex; gap: 8px; margin: 4px 0 14px; }
 .approver-add { display: flex; gap: 8px; margin-top: 6px; }
 .approver-add :is(input, select) { flex: 1; min-width: 0; }
 .need-count { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .need-count select { width: 70px; }
 .tick { display: flex; align-items: center; gap: 10px; min-height: 32px; text-align: left; }
-.card-list-name { margin: 0; padding: 8px 14px 0; font-size: 14px; font-weight: 400; color: var(--muted); }
-.node .to-approve { padding: 0 8px; }
-.node .card-list-name + .approvers { padding-top: 2px; }
+.node .to-approve { padding: 6px 8px 0; }
 .to-approve .merged-source { min-height: 34px; }
 .field .to-approve { margin: 0 -6px; padding: 0; }
+.to-approve li { gap: 6px; }
+.approve-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.approve-box { flex: none; display: grid; place-items: center; width: 32px; height: 32px; }
+.approve-box.is-approved > .check { background: var(--done); }
+.approve-box[aria-disabled='true'] { cursor: default; }
+.approve-box[aria-disabled='true']:not(.is-on) .check { opacity: .65; }
+.approve-rule { color: var(--muted); }
+.approval-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #ff9f1a; }
+.approval-dot.is-approved { background: #4fd36a; }
+.node-title .approval-dot { margin-left: 7px; vertical-align: middle; }
+.approval-note { display: flex; align-items: baseline; gap: 8px; }

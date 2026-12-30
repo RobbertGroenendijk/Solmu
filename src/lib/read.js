@@ -132,6 +132,7 @@ export function withOwnKeys(graph, others) {
       ...n,
       key: changed.get(n.key) || n.key,
       ...(n.sources ? { sources: n.sources.map((key) => changed.get(key) || key) } : {}),
+      ...(n.approvals ? { approvals: n.approvals.map((a) => ({ ...a, task: changed.get(a.task) || a.task })) } : {}),
       inside: n.inside && renew(n.inside),
     })),
   });

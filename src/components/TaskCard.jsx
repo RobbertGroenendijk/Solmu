@@ -11,8 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
-import { ApprovalBody } from './Approval.jsx';
-import { countOf } from '../lib/approval.js';
+import { ApprovalBody, ApprovalDot, countOf } from './Approval.jsx';
 import Outlook from './Outlook.jsx';
 import { chartsOf, tasksAt } from '../lib/progress.js';
 import CombinedList from './Combined.jsx';
@@ -75,6 +74,7 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
+          <ApprovalDot graph={graph} task={task} />
           <PriorityMark id={task.priority} />
           {due?.isLate && <DueMark due={due} onlyIcon />}
           {own.map((d) => <i key={d} className="department-dot" style={{ background: departmentOf(d).color }} title={departmentOf(d).name} />)}
@@ -126,7 +126,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
     <header className="node-head" data-key={id}>
       {['work', 'done', 'notify', 'chart', 'split', 'milestone', 'approval'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
-        <button title={name}><strong><PriorityMark id={node.priority} />{name}</strong></button>
+        <button title={name}><strong><PriorityMark id={node.priority} />{name}{isTask && <ApprovalDot graph={graph} task={node} />}</strong></button>
         {isTask && (
           <div className="labels">
             {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} {...marking(departmentId)} />}
@@ -137,7 +137,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
         {isSplit && <p><span>{parts.length ? `${parts.filter((s) => statusOf(s.graph, s.id) === 'done').length} of ${parts.length} done` : sourcesOf(graph, node.id).length ? 'No sub-tasks to split' : 'Nothing wired in yet'}</span></p>}
-        {isApproval && <p><span>{countOf(node)}</span></p>}
+        {isApproval && <p><span>{countOf(graph, node.id)}</span></p>}
         {isMilestone && <p><span>{counted.length ? `${counted.filter((t) => t.flag === 'done').length} of ${counted.length} done` : 'Nothing wired in yet'}</span></p>}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>

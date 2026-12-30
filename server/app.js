@@ -13,7 +13,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const refuse = (status, text) => { throw new Refused(status, text); };
 
 const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const isField = (name) => /^[a-zA-Z]{1,30}$/.test(name) && !(name in {});
+const isField = (name) => /^[a-zA-Z][a-zA-Z0-9]{0,29}$/.test(name) && !(name in {});
 /**
  * Checks approvals, and gives them the time it is here: only the person it is about can approve, and only when the node says
  * so. `rowOf` gives the fields of a row that is there. See src/lib/approval.js.
@@ -25,9 +25,11 @@ function checkApprovals(changes, me, rowOf) {
     if (!c.id.startsWith('approval:') || c.gone) return c;
     const [, board, node, person, ...more] = c.id.split(':');
     const place = `node:${board}:${node}`;
+    if (!Object.keys(c.set || {}).length && c.gone === undefined) return { ...c, set: undefined }; // Only takes something away.
     const approvers = made.get(`${c.space} ${place}`) || rowOf(c.space, place)?.approvers;
     if (more.length || person !== me.id || !Array.isArray(approvers) || !approvers.some((p) => p?.id === me.id)) refuse(403, 'Only the people who were chosen can approve this, each for themselves.');
-    return { ...c, unset: undefined, set: { at: new Date().toISOString() } };
+    const at = new Date().toISOString();
+    return { ...c, set: Object.fromEntries(Object.keys(c.set || {}).map((task) => [task, at])) };
   });
 }
 

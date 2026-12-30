@@ -197,22 +197,22 @@ It compares the working days until the date, today included, with the longest ro
 
 ### Approval node
 
-A point where people have to say yes before the work goes on. What comes after it waits until everything before it is done **and** enough people approved.
+A point where people have to say yes before the work goes on. It lists tasks, each with a tickbox, and what comes after it waits until everything before it is done **and** every task on the list is approved.
 
-In Parameters you choose:
+**Which tasks are on the list** you choose on the tasks themselves: tick **Include in approval process** in their Parameters. The node lists every ticked task before it, however far back. It stops at an earlier approval node, because what comes before that was approved there. Sub-tasks count one by one. Without any ticked task the node keeps waiting, because nobody looked at anything.
 
-- **Who approves**: one or more people.
-- **How many have to approve**: all of them, or at least the number you choose.
+**Who approves** you choose in Parameters of the node: one or more people, and whether all of them have to approve each task, or at least the number you choose.
 
-**Which tasks are up for approval** you choose on the tasks themselves: tick **Include in approval process** in their Parameters. The node then lists every ticked task before it, however far back, with its status. It stops at an earlier approval node, because what comes before that was approved there. Click a task to go to it. Sub-tasks count one by one, so tick the ones that people have to look at.
+**Approving** happens only on the node, on its card or in Parameters. Tick the box behind a task. You can do that once the task is in review or done, and only if you are one of the chosen people. If more people have to, the number before the box shows how many did. Click your own tick to take it back.
 
-The tick only decides what the list shows. The node waits for everything before it, ticked or not.
+Approving never changes the status of a task. The task shows a small dot instead:
 
-Once the work before it is done, the node shows as awaiting. Everyone who can approve then sees an **Approve** button on the card and in Parameters. Others don't get that button, and nobody can set the status by hand. The card shows who approved and when. **Overview** lists everything that waits for approval, with what waits for you at the top.
+- **orange**: on the list, and not approved yet;
+- **green**: approved.
 
-- **Take back my approval** undoes your own approval.
-- If work before the node is opened again, or something new and unfinished is wired in, the approvals go away and it has to be approved again.
-- Comments and the history, at the bottom of Parameters, show who approved and who changed the list.
+If an approved task is opened again, it has to be approved again. The other tasks stay approved.
+
+**Overview** lists the approval nodes where someone can approve something, with those that wait for you at the top. Comments and the history, at the bottom of Parameters, show who approved what and who changed the list of people.
 
 Who you are depends on where your projects are. In one browser it goes by **Your name** in Settings, so there it is an agreement and not a lock: anyone who uses that browser can fill in another name. When a [team shares its projects](sharing.md), you choose people from the team, and only they can approve, signed in to their own account. Someone who can only view the project can approve too.
 
