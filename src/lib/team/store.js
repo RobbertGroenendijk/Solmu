@@ -7,7 +7,7 @@ import { applyChange, diffRows, fromRows, joinChanges, ordersFor, toRows } from 
 
 const PROJECTS = 'solmu:projects';
 const LISTS = { 'solmu:projects': 'project', 'solmu:departments': 'department', 'solmu:templates': 'template' };
-const TEAM = 'team'; // The space for the lists. Every project has one of its own.
+const TEAM = 'team'; // The space that everyone sees. Every project has one of its own, with its boards and its name.
 const spaceOf = (project) => `board-${project}`;
 const keyOf = (space) => boardKey(space.slice('board-'.length));
 const projectOf = (key) => (key === boardKey('main') ? 'main' : key.slice('solmu:v3:'.length));
@@ -47,7 +47,7 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
 
   const place = () => { const raw = readJson(PLACE); return { open: raw?.open, paths: raw?.paths || {} }; };
   const rowsIn = (space) => { if (!spaces.has(space)) spaces.set(space, new Map()); return spaces.get(space); };
-  const ofType = (type) => [...rowsIn(TEAM)].filter(([id]) => id.startsWith(`${type}:`));
+  const ofType = (type) => (type === 'project' ? [...spaces.values()].flatMap((rows) => [...rows]) : [...rowsIn(TEAM)]).filter(([id]) => id.startsWith(`${type}:`));
 
   function read(key) {
     if (texts.has(key)) return texts.get(key);
@@ -59,7 +59,7 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
       if (list.length) text = JSON.stringify(key === PROJECTS ? { open: place().open, projects: list } : list);
     } else {
       const rows = spaces.get(spaceOf(projectOf(key)));
-      if (rows?.size) {
+      if (rows?.has('board:board')) {
         // As the app will read it, so that what it cleans up does not count as a change of yours.
         const { board } = readMain(fromRows(rows));
         bases.set(key, toRows(board, rows));
@@ -74,35 +74,36 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     if (texts.get(key) === text) return;
     read(key); // Fills in what to compare with.
     const value = JSON.parse(text);
-    const space = LISTS[key] ? TEAM : spaceOf(projectOf(key));
+    const spaceFor = (id) => (key === PROJECTS ? spaceOf(id.slice('project:'.length)) : LISTS[key] ? TEAM : spaceOf(projectOf(key)));
     const before = bases.get(key) || new Map();
     const after = LISTS[key] ? listRows(LISTS[key], key === PROJECTS ? value.projects : value, before) : toRows(value.board, before);
-    const changes = diffRows(before, after);
+    // A row that reading made up, because it was missing, has to be sent as a whole.
+    const changes = diffRows(before, after).map((c) => ({ space: spaceFor(c.id), ...(c.gone === undefined && !rowsIn(spaceFor(c.id)).has(c.id) ? { id: c.id, set: after.get(c.id), gone: false } : c) }));
     if (changes.length && account.role === 'viewer') throw new Error('You can only view this');
     const { open, paths } = place();
     if (key === PROJECTS) keepJson(PLACE, { open: value.open, paths });
     else if (!LISTS[key]) keepJson(PLACE, { open, paths: { ...paths, [projectOf(key)]: value.path } });
     texts.set(key, text);
     bases.set(key, after);
-    add(space, changes);
+    add(changes);
   }
 
   function remove(key) {
     const space = spaceOf(projectOf(key));
     if (account.role === 'viewer') throw new Error('You can only view this');
-    add(space, [...rowsIn(space).keys()].map((id) => ({ id, gone: true })));
+    add([...rowsIn(space).keys()].map((id) => ({ space, id, gone: true })));
     texts.delete(key);
     bases.delete(key);
   }
 
-  function add(space, changes) {
+  function add(changes) {
     if (!changes.length) return;
     const known = new Map(waiting.map((c, i) => [`${c.space} ${c.id}`, i]));
     for (const change of changes) {
-      applyChange(rowsIn(space), change);
-      const at = known.get(`${space} ${change.id}`);
-      if (at === undefined) waiting.push({ space, ...change });
-      else waiting[at] = { space, ...joinChanges(waiting[at], change) };
+      applyChange(rowsIn(change.space), change);
+      const at = known.get(`${change.space} ${change.id}`);
+      if (at === undefined) waiting.push(change);
+      else waiting[at] = { ...joinChanges(waiting[at], change), space: change.space };
     }
     keepWaiting();
     tell({});
@@ -123,8 +124,10 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     clearTimeout(timer);
     if (isSending || !waiting.length) return;
     isSending = true;
-    sending = waiting.slice(0, AT_ONCE);
-    waiting = waiting.slice(AT_ONCE);
+    // One project at a time, so that being refused in one leaves the others alone.
+    const { space } = waiting[0];
+    sending = waiting.filter((c) => c.space === space).slice(0, AT_ONCE);
+    waiting = waiting.filter((c) => !sending.includes(c));
     let next = 0;
     try {
       await connection.send(sending);
@@ -135,6 +138,7 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
       if (error.kind === 'refused') {
         // It would be refused again, so go back to what the database has.
         sending = [];
+        waiting = waiting.filter((c) => c.space !== space);
         tell({ problem: 'refused' });
         connection.reload?.();
       } else {
@@ -152,10 +156,14 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     if (waiting.length) plan(next);
   }
 
-  /** Takes in rows from the database: { all, rows: [{ space, id, fields, gone }] }. With `all`, there are no others. */
-  function onRows({ all, rows }) {
+  /**
+   * Takes in rows from the database: { all, rows: [{ space, id, fields, gone }], lost }. With `all`, there are no others.
+   * `lost` are the spaces that you don't see any more.
+   */
+  function onRows({ all, rows, lost = [] }) {
     const touched = new Set();
     const own = [...sending, ...waiting];
+    lost.forEach((space) => { if (spaces.delete(space)) touched.add(space); });
     if (all) {
       const before = new Map(spaces);
       spaces.clear();
@@ -175,7 +183,7 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
         touched.add(space);
       }
     }
-    for (const key of [...touched].flatMap((space) => (space === TEAM ? Object.keys(LISTS) : [keyOf(space)]))) {
+    for (const key of new Set([...touched].flatMap((space) => (space === TEAM ? Object.keys(LISTS) : [PROJECTS, keyOf(space)])))) {
       const was = texts.get(key);
       texts.delete(key);
       bases.delete(key);

@@ -2,6 +2,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { newId } from './database.js';
+import { maySee } from '../src/lib/team/access.js';
 
 export const ROLES = ['admin', 'editor', 'viewer'];
 const DAY = 24 * 60 * 60 * 1000;
@@ -39,7 +40,9 @@ const readPassword = (password) => {
   return password.length <= 200 ? password : refuse(400, 'That password is too long.');
 };
 export const readRole = (role) => (ROLES.includes(role) ? role : refuse(400, 'There is no such role.'));
-export const asAccount = ({ id, email, name, role }) => ({ id, email, name, role });
+export const asAccount = ({ id, email, name, role, guest }) => ({ id, email, name, role, guest: Boolean(guest) });
+const readIds = (ids) => (Array.isArray(ids) && ids.length <= 5000 && ids.every((id) => typeof id === 'string' && /^[\w-]{1,90}$/.test(id)) ? [...new Set(ids)] : refuse(400, 'That is not a list.'));
+const readChoice = (value) => (typeof value === 'boolean' ? value : refuse(400, 'Choose one or the other.'));
 
 export function accountsIn({ ask, together }, now = Date.now) {
   const wrong = new Map(); // Wrong passwords by address: { count, since }.
@@ -50,16 +53,45 @@ export function accountsIn({ ask, together }, now = Date.now) {
     ask('INSERT INTO sessions (hash, person, seen) VALUES (?, ?, ?)').run(hashOf(token), id, now());
     return { token, account: asAccount(person(id)) };
   };
-  const makeCode = ({ role = null, id = null }) => {
+  /** Who was chosen for which project: a Map of its id to { limited, people }. */
+  const allAccess = () => {
+    const all = new Map(ask('SELECT project FROM limits').all().map(({ project }) => [project, { limited: true, people: [] }]));
+    for (const { project, person: id } of ask('SELECT * FROM access ORDER BY project, person').all()) {
+      if (!all.has(project)) all.set(project, { limited: false, people: [] });
+      all.get(project).people.push(id);
+    }
+    return all;
+  };
+  const choose = (project, id) => ask('INSERT OR IGNORE INTO access (project, person) VALUES (?, ?)').run(project, id);
+  const makeCode = ({ role = null, id = null, guest = false, projects = [] }) => {
     const code = newSecret();
     ask('DELETE FROM codes WHERE until < ?').run(now());
-    ask('INSERT INTO codes (hash, role, person, until) VALUES (?, ?, ?, ?)').run(hashOf(code), role, id, now() + CODE);
+    ask('INSERT INTO codes (hash, role, person, until, guest, projects) VALUES (?, ?, ?, ?, ?, ?)').run(hashOf(code), role, id, now() + CODE, guest ? 1 : 0, JSON.stringify(projects));
     return code;
   };
   /** There has to be someone left to manage the team. */
   const checkAdmins = () => { if (!ask("SELECT id FROM people WHERE role = 'admin'").get()) refuse(409, 'Someone has to manage the team. Make another person a manager first.'); };
 
   return {
+    person,
+    allAccess,
+    choose,
+    /** Changes when someone starts or stops seeing a project. */
+    viewOf: (someone, access = allAccess()) => hashOf(JSON.stringify([someone.role === 'admin', Boolean(someone.guest), ...[...access].map(([id, a]) => [id, maySee(someone, a)])])).slice(0, 16),
+    setProjectAccess: (project, { limited, people }) => together(() => {
+      const ids = readIds(people);
+      if (readChoice(limited)) ask('INSERT OR IGNORE INTO limits (project) VALUES (?)').run(project); else ask('DELETE FROM limits WHERE project = ?').run(project);
+      ask('DELETE FROM access WHERE project = ?').run(project);
+      ids.filter(person).forEach((id) => choose(project, id));
+    }),
+    setPersonAccess: (id, { guest, projects }) => together(() => {
+      if (!person(id)) refuse(404, 'That person is not in the team.');
+      const chosen = readIds(projects);
+      ask('UPDATE people SET guest = ? WHERE id = ?').run(readChoice(guest) ? 1 : 0, id);
+      ask('DELETE FROM access WHERE person = ?').run(id);
+      chosen.forEach((project) => choose(project, id));
+    }),
+
     people: () => ask('SELECT * FROM people ORDER BY name COLLATE NOCASE').all().map(asAccount),
     byEmail: (email) => ask('SELECT * FROM people WHERE email = ?').get(readEmail(email)),
 
@@ -86,7 +118,7 @@ export function accountsIn({ ask, together }, now = Date.now) {
     },
     signOut: (token) => ask('DELETE FROM sessions WHERE hash = ?').run(hashOf(token)),
 
-    invite: (role) => makeCode({ role: readRole(role) }),
+    invite: ({ role, guest = false, projects = [] }) => makeCode({ role: readRole(role), guest: readChoice(guest), projects: readIds(projects) }),
     resetFor: (id) => (person(id) ? makeCode({ id }) : refuse(404, 'That person is not in the team.')),
     /** Uses a code: for a new account, or for a new password. */
     async join({ code, email, name, password }) {
@@ -105,7 +137,8 @@ export function accountsIn({ ask, together }, now = Date.now) {
         }
         if (ask('SELECT id FROM people WHERE email = ?').get(asked.email)) refuse(409, 'There is already an account with that email address. Sign in instead.');
         const id = newId();
-        ask('INSERT INTO people (id, email, name, role, password, made) VALUES (?, ?, ?, ?, ?, ?)').run(id, asked.email, asked.name, found.role, kept, new Date(now()).toISOString());
+        ask('INSERT INTO people (id, email, name, role, password, made, guest) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, asked.email, asked.name, found.role, kept, new Date(now()).toISOString(), found.guest);
+        JSON.parse(found.projects).forEach((project) => choose(project, id));
         return signInAs(id);
       });
     },

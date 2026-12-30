@@ -532,7 +532,7 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .sketch text { fill: var(--ready); stroke: none; font-size: 17px; }
 .is-picked { background: var(--raised); }
 .segments.is-two { grid-template-columns: 1fr 1fr; }
-.segments.is-two [aria-pressed='true'] { background: var(--ready); color: var(--ink); }
+.segments.is-two [aria-pressed='true'], .project-ask.is-access .segments [aria-pressed='true'] { background: var(--ready); color: var(--ink); }
 .counted button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; text-align: left; border-radius: 3px; }
 .counted button:hover { background: var(--raised); }
 .merge-dialog .notify-actions { margin-top: 12px; flex: none; }
@@ -859,3 +859,12 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .invite h3 { margin-bottom: 4px; }
 .invite-row, .link-row { display: flex; gap: 8px; margin-top: 10px; }
 .link-row input { flex: 1; min-width: 0; }
+.project-ask.is-access { display: block; }
+.project-ask.is-access .segments { max-width: 380px; margin: 0; }
+.project-ask.is-access .segments button { background: var(--raised); }
+.project-ask.is-access .bring-list { max-width: 380px; margin: 8px 0 10px; }
+.bring-list button:disabled { opacity: 1; color: var(--muted); }
+.bring-list button:disabled .check { opacity: .45; }
+.people-list li > .is-access { flex-basis: 100%; margin: 0 0 6px; }
+.sees-button { flex-basis: 100%; justify-content: flex-start; margin: -6px 0 0 -12px; }
+.invite .is-access { margin-top: 10px; }

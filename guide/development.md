@@ -72,6 +72,7 @@ In `src/lib/`, without React unless noted:
 | `shared.js` | Where everything is kept that a team can share: in the browser, or in a database |
 | `team/rows.js` | Boards as rows, what changed between two, and putting the work of two people together |
 | `team/store.js` | Keeps everything in a database, and what waits to be sent |
+| `team/access.js` | Who sees which project. The server uses it too |
 | `team/server.js`, `team/firebase.js` | The two databases it can use |
 | `team/index.js` | Which of those is used, and the team that is open |
 | `storage.js` | Loading and saving the work of a project, also from earlier versions |

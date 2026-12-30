@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { Refused, accountsIn, asAccount } from './accounts.js';
+import { maySee } from '../src/lib/team/access.js';
 
 const MOST_BYTES = 8 * 1024 * 1024;
 const MOST_CHANGES = 1000;
@@ -15,7 +16,8 @@ const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const isField = (name) => /^[a-zA-Z]{1,30}$/.test(name) && !(name in {});
 /** Only what a change is made of, or it is refused. What the fields say is up to the app, which trusts nothing it reads. */
 function readChange(raw) {
-  const isGood = isPlain(raw) && /^[\w-]{1,100}$/.test(raw.space) && /^[a-z]+:[\w:~-]{1,200}$/.test(raw.id)
+  const isGood = isPlain(raw) && (raw.space === 'team' ? /^(department|template):[\w-]{1,200}$/ : /^(project|board|node|wire|comment|history):[\w:~-]{1,200}$/).test(raw.id)
+    && (raw.space === 'team' || /^board-[\w-]{1,90}$/.test(raw.space)) && (!raw.id.startsWith('project:') || raw.space === `board-${raw.id.slice(8)}`)
     && [undefined, true, false].includes(raw.gone)
     && (raw.set === undefined || (isPlain(raw.set) && Object.keys(raw.set).every(isField)))
     && (raw.unset === undefined || (Array.isArray(raw.unset) && raw.unset.every((f) => typeof f === 'string' && isField(f))));
@@ -48,8 +50,20 @@ function readBody(request) {
  */
 export function makeServer({ database, origins = [], files = null, log = console.error }) {
   const accounts = accountsIn(database);
-  const open = new Set(); // Everyone who listens: { response, person }.
+  const open = new Set(); // Everyone who listens: { response, person, view }.
   const sendTo = (listener, message) => listener.response.write(`data: ${JSON.stringify(message)}\n\n`);
+  const projectOf = (space) => space.slice('board-'.length);
+  /** Which spaces someone sees, as a function. */
+  const sightOf = (person, access = accounts.allAccess()) => (space) => space === 'team' || maySee(person, access.get(projectOf(space)));
+  /** Tells everyone who sees other projects now to get everything again. */
+  const look = () => {
+    const access = accounts.allAccess();
+    for (const l of open) {
+      const person = accounts.person(l.person);
+      const view = person && accounts.viewOf(person, access);
+      if (person && view !== l.view) { l.view = view; sendTo(l, { reload: true }); }
+    }
+  };
   const drop = (id) => open.forEach((l) => { if (l.person === id) l.response.end(); });
   const beat = setInterval(() => open.forEach((l) => l.response.write(': still here\n\n')), 25000);
   beat.unref();
@@ -60,18 +74,34 @@ export function makeServer({ database, origins = [], files = null, log = console
     'POST sign-out': { run: ({ token }) => { accounts.signOut(token); return {}; } },
     'GET me': { run: ({ me }) => ({ account: asAccount(me) }) },
     'PATCH me': { run: ({ me, body }) => ({ account: accounts.rename(me.id, body.name) }) },
-    'GET rows': { run: () => ({ rev: database.lastRev(), rows: database.rows() }) },
+    'GET rows': { run: ({ me }) => { const sees = sightOf(me); return { rev: database.lastRev(), view: accounts.viewOf(me), rows: database.rows().filter((r) => sees(r.space)) }; } },
     'POST changes': {
       needs: 'editor',
-      run: ({ body }) => {
+      run: ({ me, body }) => {
         if (!Array.isArray(body.changes) || body.changes.length > MOST_CHANGES) refuse(400, 'That is not a list of changes.');
-        const { rev, rows } = database.change(body.changes.map(readChange));
-        if (rows.length) open.forEach((l) => sendTo(l, { rev, rows }));
+        const changes = body.changes.map(readChange);
+        const sees = sightOf(me);
+        const hidden = [...new Set(changes.map((c) => c.space))].filter((space) => !sees(space));
+        // A guest sees the projects they make themselves.
+        const access = accounts.allAccess();
+        if (hidden.some((space) => database.isKnown(space) || access.has(projectOf(space)))) refuse(403, 'You don’t have access to that project.');
+        hidden.forEach((space) => accounts.choose(projectOf(space), me.id));
+        if (hidden.length) look();
+        const { rev, rows } = database.change(changes);
+        const now = accounts.allAccess();
+        for (const l of rows.length ? open : []) {
+          const person = accounts.person(l.person);
+          const theirs = person ? rows.filter((r) => sightOf(person, now)(r.space)) : [];
+          if (theirs.length) sendTo(l, { rev, rows: theirs });
+        }
         return { rev };
       },
     },
     'GET people': { run: () => ({ people: accounts.people() }) },
-    'POST invites': { needs: 'admin', run: ({ body }) => ({ code: accounts.invite(body.role) }) },
+    'POST invites': { needs: 'admin', run: ({ body }) => ({ code: accounts.invite(body) }) },
+    'GET access': { run: ({ me }) => ({ access: [...accounts.allAccess()].filter(([, a]) => maySee(me, a)).map(([id, a]) => ({ id, ...a })) }) },
+    'PUT projects/*/access': { needs: 'admin', run: ({ id, body }) => { accounts.setProjectAccess(id, body); look(); return {}; } },
+    'PUT people/*/access': { needs: 'admin', run: ({ id, body }) => { accounts.setPersonAccess(id, body); look(); return {}; } },
     'POST people/*/reset': { needs: 'admin', run: ({ id }) => ({ code: accounts.resetFor(id) }) },
     // Their app connects again after this, and finds out what they may do now.
     'PATCH people/*': { needs: 'admin', run: ({ id, body }) => { accounts.setRole(id, body.role); drop(id); return {}; } },
@@ -79,13 +109,14 @@ export function makeServer({ database, origins = [], files = null, log = console
   };
   const may = (role, needs) => !needs || role === 'admin' || role === needs;
 
-  function listen(request, response, me, since) {
+  function listen(request, response, me, since, view) {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-    const listener = { response, person: me.id };
+    const listener = { response, person: me.id, view: accounts.viewOf(me) };
+    const sees = sightOf(me);
     const last = database.lastRev();
-    // Someone who knows more than there is, saw a database that was put back since.
-    if (since > last) sendTo(listener, { reload: true });
-    else sendTo(listener, { rev: last, rows: database.rows(since) });
+    // Someone who knows more than there is, saw a database that was put back since. Or they see other projects now.
+    if (since > last || (view && view !== listener.view)) sendTo(listener, { reload: true });
+    else sendTo(listener, { rev: last, rows: database.rows(since).filter((r) => sees(r.space)) });
     open.add(listener);
     response.on('close', () => open.delete(listener));
   }
@@ -93,11 +124,11 @@ export function makeServer({ database, origins = [], files = null, log = console
   async function answerApi(request, response, url) {
     const path = url.pathname.slice('/api/'.length);
     const token = request.headers.authorization?.replace(/^Bearer /, '');
-    const [, id] = path.match(/^people\/([\w-]+)/) || [];
-    const answer = path === 'events' ? { run: null } : answers[`${request.method} ${path.replace(/^people\/[\w-]+/, 'people/*')}`];
+    const [, id] = path.match(/^(?:people|projects)\/([\w-]{1,90})/) || [];
+    const answer = path === 'events' ? { run: null } : answers[`${request.method} ${path.replace(/^(people|projects)\/[\w-]{1,90}/, '$1/*')}`];
     if (!answer) refuse(404, 'There is nothing here.');
     const me = answer.isOpen ? null : accounts.whose(token) || refuse(401, 'Sign in first.');
-    if (path === 'events') { listen(request, response, me, Number(url.searchParams.get('since')) || 0); return; }
+    if (path === 'events') { listen(request, response, me, Number(url.searchParams.get('since')) || 0, url.searchParams.get('view')); return; }
     if (!may(me?.role, answer.needs)) refuse(403, answer.needs === 'admin' ? 'Only someone who manages the team can do that.' : 'You can view this, but not change it.');
     const said = Buffer.from(JSON.stringify(await answer.run({ me, id, token, body: request.method === 'GET' ? {} : await readBody(request) })));
     const isSmall = said.length < 2000 || !/\bgzip\b/.test(request.headers['accept-encoding']);
@@ -128,7 +159,7 @@ export function makeServer({ database, origins = [], files = null, log = console
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
         response.setHeader('Vary', 'Origin');
         if (request.method === 'OPTIONS') {
-          response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' });
+          response.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' });
           response.end();
           return;
         }

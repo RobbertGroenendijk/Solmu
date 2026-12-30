@@ -32,10 +32,12 @@ export function serverConnection({ address = '' } = {}) {
 
   let stream = null; // To stop it.
   let rev = 0; // The last change that came in.
+  let view = ''; // Stands for which projects you see.
   let hear = null;
   const load = async () => {
     const got = await ask('GET', 'rows');
     rev = got.rev;
+    view = got.view;
     hear({ all: true, rows: got.rows });
   };
   async function follow(onState, first) {
@@ -46,7 +48,7 @@ export function serverConnection({ address = '' } = {}) {
     let pauses = 0;
     while (!stop.signal.aborted) {
       try {
-        const answer = await ask('GET', `events?since=${rev}`, undefined, { signal: stop.signal, isStream: true });
+        const answer = await ask('GET', `events?since=${rev}&view=${view}`, undefined, { signal: stop.signal, isStream: true });
         if (!isFirst && pauses) {
           const { account } = await ask('GET', 'me');
           if (role && account.role !== role) { onAccount(account); return; }
@@ -66,7 +68,8 @@ export function serverConnection({ address = '' } = {}) {
             if (!part.startsWith('data: ')) continue; // Only to keep the line open.
             const said = JSON.parse(part.slice(6));
             if (said.reload || isFirst) { isFirst = false; await load(); if (said.reload) continue; }
-            rev = Math.max(rev, said.rev);
+            if (said.rev <= rev) continue; // It was in there already.
+            rev = said.rev;
             hear({ rows: said.rows });
           }
         }
@@ -103,8 +106,13 @@ export function serverConnection({ address = '' } = {}) {
     send: (changes) => ask('POST', 'changes', { changes }),
 
     people: () => ask('GET', 'people').then((r) => r.people),
-    /** A code for a link that lets one person make an account. */
-    invite: (role) => ask('POST', 'invites', { role }).then((r) => r.code),
+    /** A code for a link that lets one person make an account. A guest starts with the chosen projects. */
+    invite: ({ role, guest = false, projects = [] }) => ask('POST', 'invites', { role, guest, projects }).then((r) => r.code),
+    /** Who was chosen for which project you see: a Map of its id to { limited, people }, see access.js. */
+    access: () => ask('GET', 'access').then((r) => new Map(r.access.map(({ id, limited, people }) => [id, { limited, people }]))),
+    setProjectAccess: (id, access) => ask('PUT', `projects/${id}/access`, access),
+    /** Chooses the projects of one person. */
+    setPersonAccess: (id, { guest, projects }) => ask('PUT', `people/${id}/access`, { guest, projects }),
     /** A code for a link to choose a new password. */
     resetFor: (id) => ask('POST', `people/${id}/reset`).then((r) => r.code),
     setRole: (id, role) => ask('PATCH', `people/${id}`, { role }),

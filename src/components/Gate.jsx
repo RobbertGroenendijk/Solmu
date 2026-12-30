@@ -4,7 +4,7 @@ import { addProjects, browserBackup } from '../lib/backups.js';
 import { reloadDepartments } from '../lib/departments.js';
 import { useAccount } from '../lib/me.js';
 import { makeProject } from '../lib/projects.js';
-import { openShared } from '../lib/shared.js';
+import { listenShared, openShared } from '../lib/shared.js';
 import { currentTeam, readLink, setTeam } from '../lib/team/index.js';
 import { forgetTeam, teamStore } from '../lib/team/store.js';
 import Root from './Root.jsx';
@@ -113,7 +113,10 @@ export default function Gate({ connection }) {
     useAccount(account, (name) => { clearTimeout(timer); if (name) timer = setTimeout(() => { keepAccount({ ...account, name }); connection.rename(name).catch(() => {}); }, 800); });
     reloadDepartments();
     setTeam({ ...team, clearProblem: next.clearProblem });
-    setAt(next.isEmpty() ? { step: 'empty', backup: next.canChange ? browserBackup() : null } : { step: 'open' });
+    const emptyPage = () => ({ step: 'empty', backup: next.canChange ? browserBackup() : null });
+    setAt(next.isEmpty() ? emptyPage() : { step: 'open' });
+    // You can get your first project, or lose your last one, while this is open.
+    listenShared(() => setAt((now) => (now.step === 'open' && next.isEmpty() ? emptyPage() : now.step === 'empty' && !next.isEmpty() ? { step: 'open' } : now)));
   };
   const begin = async () => {
     setAt({ step: 'loading' });
@@ -140,10 +143,11 @@ export default function Gate({ connection }) {
     const start = () => { addProjects([makeProject('New project')]); setAt({ step: 'open' }); };
     return (
       <main className="team-page">
-        <h1>Your team has no projects yet</h1>
+        <h1>There are no projects here yet</h1>
+        <p>If your team has some, ask a manager to let you see them.{at.backup && ' Or share your own.'}</p>
         {at.backup
           ? <BringOver backup={at.backup} onDone={() => setAt({ step: 'open' })}><button className="button" onClick={start}>Start with an empty project</button></BringOver>
-          : <><p>You can view what others share. Come back when there is something.</p><div className="team-actions"><button className="button is-main" onClick={begin}>Look again</button><button className="button is-quiet" onClick={signOut}>Sign out</button></div></>}
+          : <><div className="team-actions"><button className="button is-main" onClick={begin}>Look again</button><button className="button is-quiet" onClick={signOut}>Sign out</button></div></>}
       </main>
     );
   }

@@ -14,14 +14,14 @@ const accounts = accountsIn(database);
 const server = makeServer({ database, origins: ['https://app.example'], files: fileURLToPath(new URL('../docs', import.meta.url)), log: () => {} });
 await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
 const address = `http://127.0.0.1:${server.address().port}`;
-test.after(() => server.stop());
+test.after(() => { server.closeAllConnections(); return server.stop(); });
 const api = (method, path, { token, body, headers } = {}) => fetch(`${address}/api/${path}`, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: body && JSON.stringify(body) });
 const password = 'correct horse';
-const join = async (role, email) => (await api('POST', 'join', { body: { code: accounts.invite(role), email, name: role, password } })).json();
+const join = async (role, email) => (await api('POST', 'join', { body: { code: accounts.invite({ role }), email, name: role, password } })).json();
 const until = async (is) => { for (let i = 0; i < 100 && !is(); i += 1) await new Promise((done) => { setTimeout(done, 20); }); assert.ok(is()); };
 
 const [admin, editor, viewer] = await Promise.all([join('admin', 'Admin@x.fi'), join('editor', 'e@x.fi'), join('viewer', 'v@x.fi')]);
-const change = { space: 'team', id: 'project:p-1', set: { name: 'One' }, gone: false };
+const change = { space: 'board-p-1', id: 'project:p-1', set: { name: 'One' }, gone: false };
 
 test('Nothing is answered without signing in', async () => {
   for (const [method, path] of [['GET', 'rows'], ['GET', 'me'], ['GET', 'people'], ['GET', 'events'], ['POST', 'changes'], ['POST', 'invites'], ['DELETE', `people/${viewer.account.id}`]]) {
@@ -31,7 +31,7 @@ test('Nothing is answered without signing in', async () => {
 });
 
 test('A link works once, and passwords are checked and not kept', async () => {
-  const code = accounts.invite('editor');
+  const code = accounts.invite({ role: 'editor' });
   assert.equal((await api('POST', 'join', { body: { code, email: 'n@x.fi', name: 'N', password: 'short' } })).status, 400);
   assert.equal((await api('POST', 'join', { body: { code, email: 'e@x.fi', name: 'N', password } })).status, 409);
   const both = await Promise.all([1, 2].map((n) => api('POST', 'join', { body: { code, email: `n${n}@x.fi`, name: 'N', password } })));
@@ -64,10 +64,57 @@ test('Everyone does only what they may', async () => {
 });
 
 test('Only real changes are accepted, all of them or none', async () => {
-  const bad = [{ space: '../x', id: 'a:b' }, { space: 'team', id: 'x' }, { ...change, set: { __proto__x: 1 } }, { ...change, set: { constructor: 1 } }, { ...change, set: [] }, { ...change, gone: 1 }, null];
-  for (const wrong of bad) assert.equal((await api('POST', 'changes', { token: editor.token, body: { changes: [{ ...change, id: 'project:p-9' }, wrong] } })).status, 400);
+  const bad = [{ ...change, space: 'team' }, { ...change, space: 'board-p-2' }, { space: '../x', id: 'a:b' }, { space: 'team', id: 'x' }, { ...change, set: { __proto__x: 1 } }, { ...change, set: { constructor: 1 } }, { ...change, set: [] }, { ...change, gone: 1 }, null];
+  for (const wrong of bad) assert.equal((await api('POST', 'changes', { token: editor.token, body: { changes: [{ ...change, space: 'board-p-9', id: 'project:p-9' }, wrong] } })).status, 400);
   assert.ok(!database.rows().some((x) => x.id === 'project:p-9'));
   assert.equal((await api('POST', 'changes', { token: editor.token, headers: { 'Content-Type': 'text/plain' }, body: 'x' })).status, 400);
+});
+
+test('A project is only for the people who were chosen, whatever they ask', async () => {
+  const guest = await (await api('POST', 'join', { body: { code: accounts.invite({ role: 'editor', guest: true, projects: ['p-open'] }), email: 'g@x.fi', name: 'Guest', password } })).json();
+  const ed = await (await api('POST', 'sign-in', { body: { email: 'e@x.fi', password } })).json();
+  const row = (id, name = id) => ({ space: `board-${id}`, id: `project:${id}`, set: { name }, gone: false });
+  const send = async ({ token }, ...changes) => (await api('POST', 'changes', { token, body: { changes } })).status;
+  const sees = async ({ token }) => (await (await api('GET', 'rows', { token })).json()).rows.filter((x) => /p-(open|shut)/.test(x.id)).map((x) => x.id.slice(8));
+  assert.equal(await send(admin, row('p-open'), row('p-shut')), 200);
+  assert.deepEqual([await sees(ed), await sees(guest)], [['p-open', 'p-shut'], ['p-open']]);
+  const limit = (token, body) => api('PUT', 'projects/p-shut/access', { token, body });
+  assert.equal((await limit(ed.token, { limited: false, people: [] })).status, 403);
+  assert.equal((await limit(admin.token, { limited: 'yes', people: [] })).status, 400);
+  assert.equal((await limit(admin.token, { limited: true, people: [viewer.account.id] })).status, 200);
+  assert.deepEqual([await sees(admin), await sees(viewer), await sees(ed)], [['p-open', 'p-shut'], ['p-open', 'p-shut'], ['p-open']]);
+  // Neither changing nor removing it, nor with something allowed next to it.
+  for (const c of [{ ...row('p-shut'), gone: undefined }, { ...row('p-shut'), gone: true }, row('p-shut')]) assert.equal(await send(ed, row('p-open', 'Changed'), c), 403);
+  assert.ok(!database.rows().some((x) => x.fields.name === 'Changed'));
+  // The names of what you can't see are not told either.
+  for (const path of ['access', 'events?since=0']) {
+    const stop = new AbortController();
+    const answer = await fetch(`${address}/api/${path}`, { headers: { Authorization: `Bearer ${ed.token}` }, signal: stop.signal });
+    const { value } = await answer.body.getReader().read();
+    assert.ok(!new TextDecoder().decode(value).includes('p-shut'), path);
+    stop.abort();
+  }
+  // A guest sees what they make, and nobody can claim what is there.
+  assert.equal(await send(guest, row('p-mine')), 200);
+  assert.equal(await send(guest, row('p-mine', 'Again')), 200);
+  assert.equal(await send(guest, row('p-1')), 403);
+  assert.equal((await api('PUT', `people/${guest.account.id}/access`, { token: admin.token, body: { guest: true, projects: ['p-shut'] } })).status, 200);
+  assert.deepEqual(await sees(guest), ['p-shut']);
+});
+
+test('Someone who loses a project loses it while the app is open', async () => {
+  const connect = async (email) => { const c = serverConnection({ address }); c.me = await c.signIn({ email, password }); c.got = []; c.names = () => new Set(c.got.at(-1).rows.map((x) => x.space)); await c.start((x) => c.got.push(x), (isOnline) => { c.isOn = isOnline; }); await until(() => c.isOn); return c; };
+  const [one, two] = [await connect('admin@x.fi'), await connect('e@x.fi')];
+  await one.setProjectAccess('p-open', { limited: true, people: [] });
+  await until(() => two.got.at(-1).all && !two.names().has('board-p-open'));
+  await one.send([{ space: 'board-p-open', id: 'project:p-open', set: { name: 'Secret' } }]);
+  await one.send([{ space: 'team', id: 'template:t', set: { name: 'T' }, gone: false }]);
+  await until(() => two.got.at(-1).rows.some((x) => x.id === 'template:t'));
+  assert.ok(!JSON.stringify(two.got.at(-1)).includes('Secret'));
+  await one.setProjectAccess('p-open', { limited: true, people: [two.me.id] });
+  await until(() => two.got.at(-1).all && two.names().has('board-p-open'));
+  assert.deepEqual((await two.access()).get('p-open'), { limited: true, people: [two.me.id] });
+  one.stop(); two.stop();
 });
 
 test('Other websites and other files stay out', async () => {
@@ -84,7 +131,7 @@ test('The app hears what others change, and that it may do something else now', 
   for (const c of [one, two]) await c.start((x) => c.got.push(x), (isOnline) => c.states.push(isOnline));
   assert.equal(one.got[0].all, true);
   await until(() => two.states.at(-1) === true);
-  await one.send([{ space: 'team', id: 'project:p-1', set: { name: 'Naïve ✓' } }]);
+  await one.send([{ space: 'board-p-1', id: 'project:p-1', set: { name: 'Naïve ✓' } }]);
   await until(() => two.got.at(-1).rows.some((x) => x.fields?.name === 'Naïve ✓'));
   await one.setRole(two.me.id, 'viewer');
   await until(() => two.accounts.at(-1)?.role === 'viewer');

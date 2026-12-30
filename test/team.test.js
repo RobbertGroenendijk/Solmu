@@ -15,6 +15,8 @@ const { teamStore } = await import('../src/lib/team/store.js');
 const { openDatabase } = await import('../server/database.js');
 const r = await import('../src/lib/team/rows.js');
 const { firebaseConnection, asUpdate } = await import('../src/lib/team/firebase.js');
+const { makeFirebase } = await import('./firebase-double.js');
+const { accessFor, maySee } = await import('../src/lib/team/access.js');
 
 const main = () => readMain(mainWith(sampleGraphs())).board;
 const task = (board, name) => { for (const at of g.boardsOf(board)) { const n = at.nodes.find((x) => x.kind === 'work' && x.name === name); if (n) return n; } return undefined; };
@@ -168,6 +170,38 @@ test('A team works on the same projects', async () => {
   assert.equal(loadProjects().projects[0].id, 'main'); // This browser's own work is still there.
 });
 
+test('Who sees a project', () => {
+  const people = [{ id: 'a', role: 'admin' }, { id: 'e', role: 'editor' }, { id: 'g', role: 'viewer', guest: true }];
+  const seen = (access) => people.filter((p) => maySee(p, access)).map((p) => p.id).join('');
+  assert.deepEqual([undefined, { limited: true, people: [] }, { limited: true, people: ['e'] }, { limited: false, people: ['g'] }].map(seen), ['ae', 'a', 'ae', 'aeg']);
+  assert.deepEqual(accessFor(true, ['a', 'e', 'g'], people), { limited: true, people: ['e', 'g'] });
+  assert.deepEqual(accessFor(false, ['a', 'e', 'g'], people), { limited: false, people: ['g'] });
+});
+
+test('A project you lose goes away, and being refused in one leaves the others alone', async () => {
+  Object.keys(saved).forEach((k) => delete saved[k]);
+  const { connect } = shared();
+  const c1 = connect();
+  const store = teamStore(c1, account('anna'), quick);
+  await openShared(store);
+  addProjects(['p-1', 'p-2'].map((id) => ({ id, name: id, departments: null })));
+  await soon();
+  assert.ok(!load('p-1').board.nodes.some((n) => n.kind === 'work'));
+  const heard = [];
+  store.listen((key) => heard.push(key));
+  const { send } = c1;
+  c1.send = async (changes) => { if (changes.some((c) => c.space === 'board-p-1')) throw Object.assign(new Error('x'), { kind: 'refused' }); return send(changes); };
+  changeProjects((all) => ({ ...all, projects: all.projects.map((p) => ({ ...p, name: 'New' })) }));
+  save({ board: main(), path: [] }, 'p-1');
+  await soon();
+  assert.deepEqual(loadProjects().projects.map((p) => p.name), ['p-1', 'New']);
+  c1.hear({ rows: [], lost: ['board-p-1'] });
+  assert.deepEqual(loadProjects().projects.map((p) => p.id), ['p-2']);
+  assert.ok(heard.includes('solmu:projects'));
+  store.close();
+  await openShared();
+});
+
 test('Work without a connection is sent later, also after closing the page', async () => {
   Object.keys(saved).forEach((k) => delete saved[k]);
   const { connect, database } = shared();
@@ -229,28 +263,83 @@ test('Firebase gets paths and text, and gives back the same rows', async () => {
   assert.deepEqual(asUpdate([{ space: 's', id: 'a:1', set: { x: null, y: [] }, gone: false }, { space: 's', id: 'a:2', set: { z: 1 }, unset: ['w'] }, { space: 's', id: 'a:3', gone: true }]), {
     'rows/s/a:1': { f: { x: 'null', y: '[]' } }, 'rows/s/a:2/f/z': '1', 'rows/s/a:2/f/w': null, 'rows/s/a:3': { gone: true },
   });
-  // A stand-in for Firebase's own code, with one tree of data.
-  const tree = { people: { anna: { name: 'Anna', email: 'a@b.c', role: 'admin' } }, rows: { s: { 'a:1': { f: { x: '1' } } } } };
-  const get = (path) => path.split('/').filter(Boolean).reduce((v, k) => v?.[k], tree);
-  const snap = (key, value) => ({ key, val: () => value ?? null, exists: () => value != null });
-  const heard = [];
-  const user = { uid: 'anna', email: 'a@b.c' };
-  const fb = {
-    initializeApp: () => ({}), getAuth: () => ({ authStateReady: async () => {}, currentUser: user }), getDatabase: () => ({}), ref: (_, path) => path,
-    signInWithEmailAndPassword: async () => { throw Object.assign(new Error(), { code: 'auth/invalid-credential' }); },
-    get: async (path) => snap(path, get(path)), onValue: (path, fn) => { fn(snap(path, path === '.info/connected' ? true : get(path))); return () => {}; },
-    onChildAdded: (path, fn) => { Object.entries(get(path) || {}).forEach(([k, v]) => fn(snap(k, v))); return () => {}; },
-    onChildChanged: (path, fn) => { heard.push([path, fn]); return () => {}; },
-    update: async (_, all) => { if ('rows/s/no' in all) throw Object.assign(new Error('PERMISSION_DENIED'), { code: 'PERMISSION_DENIED' }); },
-  };
-  const connection = firebaseConnection({ options: {}, load: async () => fb });
-  assert.equal((await connection.account()).role, 'admin');
-  await assert.rejects(connection.signIn({}), /belong together/);
-  const got = [];
-  await connection.start((x) => got.push(x), () => {});
-  assert.deepEqual(got[0], { all: true, rows: [{ space: 's', id: 'a:1', fields: { x: 1 } }] });
-  heard[0][1](snap('a:1', { gone: true }));
+});
+
+test('Firebase lets everyone see and do only what they may', async () => {
+  const firebase = makeFirebase();
+  firebase.addUser('admin@x.fi', 'pw', 'boss');
+  firebase.set('people/boss', { name: 'Boss', email: 'admin@x.fi', role: 'admin' });
+  const connect = () => { const fb = firebase.browser(); const c = firebaseConnection({ options: {}, load: async () => fb }); return Object.assign(c, { fb, got: [], outs: [] }); };
+  const listen = async (c) => { c.onAccount((a) => c.outs.push(a)); await c.start((x) => c.got.push(x), () => {}); await soon(); };
+  const refused = (promise) => assert.rejects(promise, (e) => e.kind === 'refused' || /PERMISSION/.test(e.message));
+  const row = (id, name = id) => ({ space: `board-${id}`, id: `project:${id}`, set: { name }, gone: false });
+  const boss = connect();
+  await assert.rejects(boss.signIn({ email: 'admin@x.fi', password: 'no' }), /belong together/);
+  assert.equal((await boss.signIn({ email: 'admin@x.fi', password: 'pw' })).role, 'admin');
+  await listen(boss);
+  await boss.send([row('open'), row('shut'), { space: 'team', id: 'department:d', set: { name: 'D' }, gone: false }]);
+
+  const join = async (name, options) => { const c = connect(); const code = await boss.invite(options); c.me = await c.join({ code, email: `${name}@x.fi`, name, password: 'pw' }); await refused(connect().join({ code, email: `${name}2@x.fi`, name, password: 'pw' })); await listen(c); return c; };
+  const [ed, guest, viewer] = [await join('ed', { role: 'editor' }), await join('guest', { role: 'editor', guest: true, projects: ['open'] }), await join('viewer', { role: 'viewer' })];
+  const first = (c) => c.got[0].rows.map((x) => x.space).sort();
+  assert.deepEqual([first(ed), first(guest)], [['board-open', 'board-shut', 'team'], ['board-open', 'team']]);
+
+  // An outsider with an account of their own.
+  const out = connect();
+  const { uid } = (await out.fb.createUserWithEmailAndPassword(null, 'out@x.fi', 'pw')).user;
+  for (const path of ['', 'people', 'access', 'spaces', 'invites', 'rows', 'rows/team', 'rows/board-open']) await refused(out.fb.get(path));
+  for (const all of [{ 'rows/team/department:d': { gone: true } }, { 'spaces/x': true }, { [`access/board-open/people/${uid}`]: true }, ...['made-up', undefined].map((code) => ({ [`people/${uid}`]: { name: 'x', email: 'x', role: 'admin', ...(code ? { code } : {}) } }))]) await refused(out.fb.update('/', all));
+
+  // A link has to be used up, and be recent. Then it does work.
+  const code = await boss.invite({ role: 'editor' });
+  const me = { name: 'Out', email: 'out@x.fi', role: 'editor', code };
+  await refused(out.fb.update('/', { [`people/${uid}`]: me }));
+  const { until } = firebase.data().invites[code];
+  firebase.set(`invites/${code}/until`, Date.now() - 1);
+  await refused(out.fb.update('/', { [`people/${uid}`]: me, [`invites/${code}`]: null }));
+  firebase.set(`invites/${code}/until`, until);
+  await refused(out.fb.update('/', { [`people/${uid}`]: { ...me, role: 'admin' }, [`invites/${code}`]: null }));
+  await out.fb.update('/', { [`people/${uid}`]: me, [`invites/${code}`]: null });
+  await boss.removePerson(uid);
+  // A guest can't open what is open to the others, nor get into a project that is limited before it is made.
+  await refused(guest.fb.get('rows/board-shut'));
+  await refused(guest.send([row('shut')]));
+  await boss.setProjectAccess('next', { limited: true, people: [] });
+  await refused(guest.fb.update('/', { [`access/board-next/people/${guest.me.id}`]: true }));
+  await refused(guest.send([row('next')]));
+
+  await boss.setProjectAccess('shut', { limited: true, people: [viewer.me.id] });
   await soon();
-  assert.deepEqual(got.at(-1).rows.at(-1), { space: 's', id: 'a:1', gone: true });
-  await assert.rejects(connection.send([{ space: 's', id: 'no', gone: true }]), (e) => e.kind === 'refused');
+  assert.deepEqual(ed.got.at(-1).lost, ['board-shut']);
+  assert.deepEqual(ed.outs, []); // Still signed in.
+  await refused(ed.fb.get('rows/board-shut'));
+  await refused(ed.send([row('shut', 'Mine now')]));
+  await refused(viewer.send([row('open', 'No')]));
+  await refused(viewer.send([row('new')]));
+  await viewer.fb.get('rows/board-shut');
+  assert.ok(!(await ed.access()).has('shut') && (await boss.access()).get('shut').limited);
+  // Nobody gives themselves more than they have.
+  for (const c of [ed, guest, viewer]) {
+    const { id } = c.me;
+    for (const all of [{ [`people/${id}/role`]: 'admin' }, { [`people/${id}/guest`]: c === guest ? null : true }, { [`access/board-shut/people/${id}`]: true }, { 'access/board-shut/limited': false }, { 'access/board-shut': null }, { 'spaces/board-shut': null }, { 'people/boss': null }, { 'invites/x': { role: 'admin', until: Date.now() + 1e6 } }]) await refused(c.fb.update('/', all));
+  }
+  await ed.rename('Eddy');
+  // Guests see what they make, and what they are given.
+  await guest.send([row('mine')]);
+  await guest.send([{ ...row('mine', 'Better'), gone: undefined }]);
+  await soon();
+  assert.ok(guest.got.some((x) => x.rows.some((y) => y.fields?.name === 'Better')));
+  assert.ok(!JSON.stringify(guest.got).includes('shut'));
+  await boss.setPersonAccess(guest.me.id, { guest: true, projects: ['shut'] });
+  await soon();
+  assert.ok(guest.got.some((x) => x.lost?.includes('board-mine')) && guest.got.some((x) => x.rows.some((y) => y.space === 'board-shut')));
+  await boss.setRole(ed.me.id, 'viewer');
+  await soon();
+  assert.equal(ed.outs.at(-1).role, 'viewer');
+  await boss.removePerson(viewer.me.id);
+  await soon();
+  assert.equal(viewer.outs.at(-1), null);
+  await refused(viewer.fb.get('rows/team'));
+  assert.deepEqual((await boss.people()).map((p) => p.name), ['Boss', 'Eddy', 'guest']);
+  assert.equal((await boss.access()).get('shut').people.length, 1);
 });

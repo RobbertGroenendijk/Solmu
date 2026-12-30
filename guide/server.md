@@ -86,15 +86,27 @@ The server does not send email. Links to join or to choose a new password go out
 
 | | Manager | Editor | Viewer |
 | --- | --- | --- | --- |
-| See all projects | Yes | Yes | Yes |
+| See projects | All | Those they have access to | Those they have access to |
 | Change them | Yes | Yes | |
-| Invite people, change roles, remove people | Yes | | |
+| Invite people, change roles and access, remove people | Yes | | |
 
-One server is for one team. Everyone in it sees every project.
+One server is for one team.
+
+### Limit access to projects
+
+A new project is open to the team. A manager can limit access in two ways:
+
+- **For a project:** under **... > Manage projects**, click **Open to the team** and choose **Only chosen people**.
+- **For a person**, such as a freelancer: under **... > People**, click **Sees ... projects** and choose **Only chosen projects**. They don't see new projects either, unless you add them. You can also choose this before you make the link to invite them, so they never see anything else.
+
+Someone who loses a project loses it right away, also when they have it open. Changes they had not sent yet are lost. What they exported or wrote down before stays with them.
+
+Everyone in the team sees all departments, all **templates** and who is in the team. Don't make a template of something that only some people may know about.
 
 ## How it keeps things safe
 
 - Passwords are kept with scrypt, and sessions and links as a hash. The database does not show any of them.
+- The server only sends the projects that someone has access to, and does not tell that there are others.
 - The server checks every request. Changing the app in a browser gets you nothing.
 - After ten wrong passwords for an address, it takes no more for 15 minutes.
 - Choosing a new password signs you out everywhere else. A session ends after 60 days without a visit.

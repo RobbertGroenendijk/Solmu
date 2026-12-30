@@ -7,7 +7,8 @@
 //   wire:KEY:ID
 //   comment:TASK:ID     TASK is the key of the task, so they stay with it when it moves
 //   history:TASK:ID
-//   project:ID, department:ID, template:ID   what a team shares outside of the boards
+//   project:ID                   the name of a project and so on, next to its boards
+//   department:ID, template:ID   what a team shares outside of the projects
 //
 // change = { id, set: { field: value }, unset: [field], gone }
 //   gone: true removes the row, gone: false makes it new with only the fields in `set`. Without `gone` it changes a row that

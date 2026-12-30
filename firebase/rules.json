@@ -6,13 +6,26 @@
       ".read": "auth != null && root.child('people').child(auth.uid).exists()",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && ((root.child('people').child(auth.uid).child('role').val() === 'admin' && data.exists() && auth.uid !== $uid) || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val()) || (auth.uid === $uid && !data.exists() && newData.child('code').isString() && root.child('invites').child(newData.child('code').val()).child('until').val() > now && root.child('invites').child(newData.child('code').val()).child('role').val() === newData.child('role').val() && !newData.parent().parent().child('invites').child(newData.child('code').val()).exists()))",
+        ".write": "auth != null && ((root.child('people').child(auth.uid).child('role').val() === 'admin' && data.exists() && auth.uid !== $uid) || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('guest').val() === data.child('guest').val() && newData.child('code').val() === data.child('code').val()) || (auth.uid === $uid && !data.exists() && newData.child('code').isString() && root.child('invites').child(newData.child('code').val()).child('until').val() > now && root.child('invites').child(newData.child('code').val()).child('role').val() === newData.child('role').val() && root.child('invites').child(newData.child('code').val()).child('guest').val() === newData.child('guest').val() && !newData.parent().parent().child('invites').child(newData.child('code').val()).exists()))",
         ".validate": "newData.hasChildren(['name', 'email', 'role'])",
-        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100" },
-        "email": { ".validate": "newData.isString() && newData.val().length <= 200" },
-        "role": { ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'" },
-        "code": { ".validate": "newData.isString() && newData.val().length <= 100" },
-        "$other": { ".validate": false }
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "role": {
+          ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'"
+        },
+        "guest": {
+          ".validate": "newData.val() === true"
+        },
+        "code": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "invites": {
@@ -20,19 +33,66 @@
         ".read": "auth != null",
         ".write": "auth != null && ((root.child('people').child(auth.uid).child('role').val() === 'admin' && !data.exists()) || (data.exists() && !newData.exists()))",
         ".validate": "newData.hasChildren(['role', 'until'])",
-        "role": { ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'" },
-        "until": { ".validate": "newData.isNumber()" },
-        "$other": { ".validate": false }
+        "role": {
+          ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'"
+        },
+        "until": {
+          ".validate": "newData.isNumber()"
+        },
+        "guest": {
+          ".validate": "newData.val() === true"
+        },
+        "spaces": {
+          "$space": {
+            ".validate": "newData.val() === true"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "access": {
+      ".read": "auth != null && root.child('people').child(auth.uid).exists()",
+      "$space": {
+        ".write": "auth != null && root.child('people').child(auth.uid).child('role').val() === 'admin'",
+        "limited": {
+          ".validate": "newData.isBoolean()"
+        },
+        "people": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.val() === true && (((root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor') && !root.child('spaces').child($space).exists() && !root.child('access').child($space).exists()) || (!root.child('people').child(auth.uid).exists() && newData.parent().parent().parent().parent().child('people').child($uid).child('code').isString() && root.child('invites').child(newData.parent().parent().parent().parent().child('people').child($uid).child('code').val()).child('spaces').child($space).exists()))",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "spaces": {
+      ".read": "auth != null && root.child('people').child(auth.uid).exists()",
+      "$space": {
+        ".write": "auth != null && (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor') && newData.val() === true",
+        ".validate": "newData.val() === true"
       }
     },
     "rows": {
-      ".read": "auth != null && root.child('people').child(auth.uid).exists()",
       "$space": {
+        ".read": "auth != null && root.child('people').child(auth.uid).exists() && ($space === 'team' || (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('access').child($space).child('people').child(auth.uid).exists() || (root.child('access').child($space).child('limited').val() !== true && root.child('people').child(auth.uid).child('guest').val() !== true)))",
         "$id": {
-          ".write": "auth != null && (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor')",
-          "gone": { ".validate": "newData.val() === true" },
-          "f": { "$field": { ".validate": "newData.isString()" } },
-          "$other": { ".validate": false }
+          ".write": "auth != null && (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor') && ($space === 'team' || (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('access').child($space).child('people').child(auth.uid).exists() || (root.child('access').child($space).child('limited').val() !== true && root.child('people').child(auth.uid).child('guest').val() !== true)) || (!root.child('spaces').child($space).exists() && !root.child('access').child($space).exists()))",
+          "gone": {
+            ".validate": "newData.val() === true"
+          },
+          "f": {
+            "$field": {
+              ".validate": "newData.isString()"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }

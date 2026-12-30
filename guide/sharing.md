@@ -23,6 +23,7 @@ flowchart LR
 - **Working at the same time.** If two people change different fields of a task, both stay. For the same field, the last one wins. Removing a task wins from working on it. If two wires make a loop together, the later one goes.
 - **Undo** turns around only your own change, on the board as it is now. See `step()` in `useDocument.js`.
 - **Without a connection** you go on working. Changes wait in the browser, also when you close the page, and are sent later. Solmu opens with a copy of what was there last, as long as that fits in the browser.
+- **Access.** Every project has a space of its own, and the database only gives the spaces that someone may see. `team/access.js` has the rule. Departments and templates are in the space `team`, which everyone sees.
 - **Your own things stay yours.** Settings, collapsed cards and which board you have open are not shared.
 
 `CONNECTION` in `src/config.js` chooses. Solmu's own server puts a mark in the page it serves, so the same build works with and without one.
@@ -36,22 +37,24 @@ Another database needs an object like the ones in `team/server.js` and `team/fir
 | `account()` | Who is signed in, `{ id, name, email, role }`, or null |
 | `onAccount(fn)` | Calls back with null when someone is signed out, or with the account when their role changed |
 | `signIn`, `join`, `signOut`, `rename` | Accounts |
-| `start(onRows, onState)` | Gives `{ all: true, rows }` once, then `{ rows }` for everything that anyone changes, your own changes too. Goes on trying without a connection |
+| `start(onRows, onState)` | Gives `{ all: true, rows }` once, then `{ rows }` for everything that anyone changes, your own changes too. `{ rows: [], lost: [space] }` takes away what someone does not see any more. Goes on trying without a connection |
 | `send(changes)` | Carries out all changes, or none. They are explained at the top of `rows.js` |
 | `reload()`, `stop()` | |
 | `people`, `invite`, `setRole`, `removePerson` | The team |
+| `access`, `setProjectAccess`, `setPersonAccess` | Who sees which project |
 | `forgot` or `resetFor` | A new password, by email or with a link from a manager |
 
-A row is `{ space, id, fields }`, or `{ space, id, gone: true }`. The space is `team` for the lists, and `board-ID` for a project. Errors have a `kind`: `offline` to try again later, `refused` to take the change back, or `signed-out`.
+A row is `{ space, id, fields }`, or `{ space, id, gone: true }`. The space is `team` for departments and templates, and `board-ID` for a project with its name and boards. Errors have a `kind`: `offline` to try again later, `refused` to take the change back, or `signed-out`.
 
 The database has to check who may do what, because anyone can change the app in their own browser.
 
 ## Not there yet
 
-- **Projects for some people only.** Everyone in a team sees every project.
 - **Seeing who else is there**, and what they have selected.
 - **Sending Slack messages and email.** They need a secret, so they belong on the server. `noticeText()` and `messageFor()` already make the texts.
 - **Signing in with Google** or another account.
+- **Changing one project and only viewing another.** What someone may do is the same in every project they see.
+- **Templates for some people only.**
 - **Fetching only the open project.** Everything is fetched at the start, which gets slower for a team with a lot of work.
 
 ## In new code

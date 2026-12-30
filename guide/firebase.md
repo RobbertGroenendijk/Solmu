@@ -2,7 +2,7 @@
 
 Firebase is a service from Google, for a team that does not want to run a server. Solmu uses its Authentication for accounts, and its Realtime Database for everything else. The app stays on GitHub Pages.
 
-> **Not tried on a real Firebase project yet.** The code was tested with a stand-in for Firebase, and the access rules in `firebase/rules.json` have not run at all. Try both with a project that has nothing important in it, and check that someone without an invitation can't read anything, before a team uses it.
+> **Not tried on a real Firebase project yet.** The code and the access rules in `firebase/rules.json` were tested with a stand-in for Firebase, which can't prove that the real one works the same. Try both with a project that has nothing important in it, and check that someone without an invitation can't read anything, before a team uses it.
 
 ## Set it up
 
@@ -24,13 +24,13 @@ In the [Firebase console](https://console.firebase.google.com/):
 7. Make the first account yourself. Under **Authentication**, add a user and copy its user UID. In the database, add `people`, in it that UID, and in that `name`, `email`, and `role` with the text `admin`.
 8. Run `npm run build`, and push. Everyone who opens the site has to sign in from then on.
 
-Invite others in Solmu, under **... > People**. Roles work as on [your own server](server.md#who-may-do-what).
+Invite others in Solmu, under **... > People**. Roles and access to projects work as on [your own server](server.md#who-may-do-what). One thing differs: everyone in the team could find out how many projects there are, and who has access to them, but not their names or what is in them.
 
 ## Good to know
 
 - Anyone can make an account at Firebase, but without a link from a manager it can't see or change anything.
 - **Forgot your password?** sends an email from Firebase.
 - Removing someone from the team takes away what they can do. Their account stays in Firebase until you delete it there.
-- Every visit fetches all projects of the team. That counts towards what Firebase allows for free, so keep an eye on **Usage** in the console.
+- Every visit fetches all projects that you have access to. That counts towards what Firebase allows for free, so keep an eye on **Usage** in the console.
 - Firebase's own code is loaded from Google when someone opens the app. Its version is at the top of `src/lib/team/firebase.js`.
 - For a backup, use **Back up everything** in Solmu, or export the database in the console.

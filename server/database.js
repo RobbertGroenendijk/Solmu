@@ -12,7 +12,14 @@ export function openDatabase(file) {
     CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, role TEXT, person TEXT REFERENCES people(id) ON DELETE CASCADE, until INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS rows (space TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, fields TEXT NOT NULL, PRIMARY KEY (space, id)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS rows_rev ON rows (rev);
+    CREATE TABLE IF NOT EXISTS limits (project TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS access (project TEXT NOT NULL, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (project, person)) WITHOUT ROWID;
   `);
+  // From before people could be limited to some projects.
+  const hasColumn = (table, name) => db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().some((c) => c.name === name);
+  if (!hasColumn('people', 'guest')) db.exec('ALTER TABLE people ADD COLUMN guest INTEGER NOT NULL DEFAULT 0');
+  if (!hasColumn('codes', 'guest')) db.exec("ALTER TABLE codes ADD COLUMN guest INTEGER NOT NULL DEFAULT 0; ALTER TABLE codes ADD COLUMN projects TEXT NOT NULL DEFAULT '[]'");
+  db.exec("UPDATE rows SET space = 'board-' || substr(id, 9) WHERE space = 'team' AND id LIKE 'project:%'");
   const known = new Map();
   /** Runs a statement, prepared once. */
   const ask = (sql) => { if (!known.has(sql)) known.set(sql, db.prepare(sql)); return known.get(sql); };
@@ -29,6 +36,8 @@ export function openDatabase(file) {
     ask,
     together,
     lastRev,
+    /** Whether anything was ever kept there. */
+    isKnown: (space) => Boolean(ask('SELECT 1 FROM rows WHERE space = ? LIMIT 1').get(space)),
     /** Every row that is there, or every row that changed after `since`, with the ones that are gone. */
     rows: (since = null) => (since === null
       ? ask('SELECT * FROM rows WHERE gone = 0 ORDER BY space, id').all()

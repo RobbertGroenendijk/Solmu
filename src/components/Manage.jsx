@@ -11,7 +11,7 @@ import { loadProjects, makeProject, nameOf, toggleDepartment } from '../lib/proj
 import { canChange, isTeam } from '../lib/shared.js';
 import { forget, load, save } from '../lib/storage.js';
 import { Icon } from './Icons.jsx';
-import { BringOver, People } from './Team.jsx';
+import { BringOver, People, ProjectAccess, useAccess, whoSees } from './Team.jsx';
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -24,7 +24,9 @@ function statsOf(id) {
   return { total: flags.length, done: flags.filter((f) => f === 'done').length, parts: ORDER.map((s) => ({ id: s.id, count: flags.filter((f) => f === s.id).length })), used };
 }
 
-function Project({ project, stats, isOpen, isOnly, onOpen, onChange, onDuplicate, onDelete }) {
+function Project({ project, stats, isOpen, isOnly, team, onOpen, onChange, onDuplicate, onDelete, onMessage }) {
+  const [sharing, setSharing] = useState(false);
+  const isLimited = team.known?.access.get(project.id)?.limited;
   const [choosing, setChoosing] = useState(false);
   const [asking, setAsking] = useState(false);
   const current = currentDepartments();
@@ -47,12 +49,17 @@ function Project({ project, stats, isOpen, isOnly, onOpen, onChange, onDuplicate
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           {project.departments ? `${uses.length} of ${count(current.length, 'department')}` : 'All departments'}
         </button>
+        {team.known && (team.isAdmin
+          ? <button className="button is-quiet" aria-expanded={sharing} onClick={() => setSharing(!sharing)}><svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>{whoSees(team.known, project.id)}</button>
+          : isLimited && <span className="hint">{whoSees(team.known, project.id)}</span>)}
         <span className="project-tools">
-          <button className="button is-quiet" onClick={onDuplicate}>Duplicate</button>
+          {/* A copy is open to the team until a manager limits it, so only they copy a limited project. */}
+          {(!isLimited || team.isAdmin) && <button className="button is-quiet" onClick={onDuplicate}>Duplicate</button>}
           <button className="button is-quiet" onClick={() => download(projectFile(project, load(project.id).board), nameOf(project))}>Export</button>
           <button className="button is-quiet" disabled={isOnly} title={isOnly ? 'There is always one project' : undefined} onClick={() => setAsking(true)}>Delete</button>
         </span>
       </div>
+      {sharing && team.known && <ProjectAccess id={project.id} known={team.known} connection={team.connection} onMessage={onMessage} onCancel={() => setSharing(false)} onDone={async () => { await team.refresh(); setSharing(false); }} />}
       {asking && (
         <div className="project-ask" role="alert">
           <p>Delete “{nameOf(project)}” {stats.total ? `with its ${count(stats.total, 'task')}` : ''}? You can’t undo this. Export it first if you want to keep a copy.</p>
@@ -81,6 +88,15 @@ function Project({ project, stats, isOpen, isOnly, onOpen, onChange, onDuplicate
 
 function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
   const file = useRef(null);
+  const team = useAccess();
+  /** Who sees the copy is settled before there is anything in it. */
+  const duplicate = async (p) => {
+    const copy = makeProject(`${nameOf(p)} copy`, p.departments);
+    const access = team.known?.access.get(p.id);
+    try { if (access?.limited) await team.connection.setProjectAccess(copy.id, access); } catch (error) { onMessage(error.message); return; }
+    add(copy, load(p.id).board);
+    if (access?.limited) team.refresh();
+  };
   const [bringing, setBringing] = useState(null);
   const [restoring, setRestoring] = useState(null); // A backup that was opened, until you choose what to do with it.
   /** Puts back what is in a backup. Projects that are not in it stay. As copies, everything in it is added next to what is here. */
@@ -139,9 +155,9 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       <p className="hint">Every project has its own main board. Tasks and wires stay inside their project.</p>
       <ul className="projects">
         {all.projects.map((p) => stats.has(p.id) && (
-          <Project key={p.id} project={p} stats={stats.get(p.id)} isOpen={p.id === all.open} isOnly={all.projects.length === 1} onOpen={() => onOpen(p.id)}
+          <Project key={p.id} project={p} stats={stats.get(p.id)} isOpen={p.id === all.open} isOnly={all.projects.length === 1} team={team} onMessage={onMessage} onOpen={() => onOpen(p.id)}
             onChange={(next) => onChange((a) => ({ ...a, projects: a.projects.map((o) => (o.id === p.id ? next : o)) }))}
-            onDuplicate={() => add(makeProject(`${nameOf(p)} copy`, p.departments), load(p.id).board)} onDelete={() => remove(p.id)} />
+            onDuplicate={() => duplicate(p)} onDelete={() => remove(p.id)} />
         ))}
       </ul>
       <div className="manage-add">
@@ -265,7 +281,7 @@ export default function Manage({ page, onPage, all, onChange, onOpen, onClose })
                 : <Departments all={all} stats={stats} onMessage={say} />}
             </div>
           )}
-          {page !== 'people' && <p className="hint">{!isTeam() ? 'Changes are saved right away, in this browser only.' : canChange() ? 'Changes are saved right away, for everyone in the team.' : 'You can view this, but not change it.'}</p>}
+          {page !== 'people' && <p className="hint">{!isTeam() ? 'Changes are saved right away, in this browser only.' : canChange() ? 'Changes are saved right away, for everyone who sees the project.' : 'You can view this, but not change it.'}</p>}
         </div>
       </main>
       {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { message.undo(); setMessage(null); }}>Undo</button>}</div>}

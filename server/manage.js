@@ -14,9 +14,9 @@ mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const database = openDatabase(join(DATA, 'solmu.db'));
 const accounts = accountsIn(database);
 const actions = {
-  invite: () => `${ADDRESS}/#join=${accounts.invite(value || 'editor')}\nIt works once, for a week.`,
+  invite: () => `${ADDRESS}/#join=${accounts.invite({ role: value || 'editor' })}\nIt works once, for a week.`,
   reset: () => `${ADDRESS}/#reset=${accounts.resetFor(accounts.byEmail(value)?.id)}\nIt works once, for a week.`,
-  people: () => accounts.people().map((p) => `${p.role.padEnd(7)} ${p.name} <${p.email}>`).join('\n') || 'Nobody yet.',
+  people: () => accounts.people().map((p) => `${p.role.padEnd(7)} ${p.name} <${p.email}>${p.guest ? ', only chosen projects' : ''}`).join('\n') || 'Nobody yet.',
   backup: () => {
     if (!value) throw new Error('Say where to put it, such as: backup solmu-backup.db');
     if (existsSync(value)) throw new Error(`${value} is already there.`);
