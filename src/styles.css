@@ -399,7 +399,6 @@ h3.first { margin-top: 0; }
 .dependency > span, .picker li span { min-width: 0; overflow-wrap: anywhere; }
 .dependencies small { display: block; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
-.facts .status-name { margin-right: 4px; color: #d0d0d0; font-size: 14px; }
 .dependency, .picker li button { align-items: flex-start; }
 .dependency-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .dependencies + .notify-button { margin-top: 18px; }

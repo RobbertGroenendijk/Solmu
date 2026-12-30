@@ -13,7 +13,7 @@ const Dot = ({ flag }) => (flag ? <i className={`dot flag-${flag}`} title={flagN
 export function Facts({ graph, id, flag }) {
   const ids = departmentIdsOf(graph, id);
   if (!flag && !ids.length) return null;
-  return <span className="labels facts">{flag && <span className="status-name">{flagName(flag)}</span>}{ids.map((d) => <DepartmentLabel key={d} id={d} />)}</span>;
+  return <span className="labels facts">{flag && <span className={`label flag-${flag}`}>{flagName(flag)}</span>}{ids.map((d) => <DepartmentLabel key={d} id={d} />)}</span>;
 }
 
 /** Finds a task to wire to. It stays open, so you can add several. */
