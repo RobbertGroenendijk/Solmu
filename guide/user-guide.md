@@ -394,7 +394,9 @@ Your work is saved in the browser you use, after every change. That means:
 
 **Export this project** saves only the open project, with its departments. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 
-**Reset the examples** in the `...` menu makes the three example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
+You start with four example tasks. *Make a character model* and *Make an attack* show how real work could look. *How every node works* explains each kind of node, and *How every task feature works* everything a task can have, such as statuses, comments, Jira links and charts. The people, addresses and times in them are made up.
+
+**Reset the examples** in the `...` menu makes the four example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 
 ## Problems
 

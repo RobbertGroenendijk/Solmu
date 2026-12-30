@@ -47,7 +47,7 @@ test('patterns match the whole name', () => {
 
 test('depth takes one level or a range', () => {
   const depths = (text) => [...new Set(findTasks(board, text).map((t) => g.pathOf(t.graph).length + 1))].sort();
-  assert.deepEqual(names('depth:1'), ['Make a character model', 'Make an attack', 'How every node works']);
+  assert.deepEqual(names('depth:1'), ['Make a character model', 'Make an attack', 'How every node works', 'How every task feature works']);
   assert.deepEqual(['depth:2-3', 'depth:4+', 'depth:>3', 'depth:<3', 'depth:<=1', 'depth:2..3', 'level:5'].map(depths), [[2, 3], [4, 5], [4, 5], [1, 2], [1], [2, 3], [5]]);
   assert.match(readSearch('depth:deep').problem, /not a depth/);
 });
@@ -62,14 +62,14 @@ test('paths go from the main board, and ** is any number of levels', () => {
 
 test('filters can be combined, listed and turned around', () => {
   const all = names('depth:1+').length;
-  assert.deepEqual(names('dept:audio depth:2'), ['Character sounds', 'Attack sounds', 'Mix the sound']);
+  assert.deepEqual(names('dept:audio depth:2'), ['Character sounds', 'Attack sounds', 'Mix the sound', 'Quest music']);
   assert.equal(names('dept:audio,vfx').length, names('dept:audio').length + names('dept:vfx').length);
   assert.equal(names('-dept:audio').length, all - names('dept:audio').length);
   assert.ok(names('dept:"game design"').includes('Review'));
   assert.deepEqual(names('dept:gamedesign'), names('dept:"game design"'));
   assert.ok(names('status:progress').includes('Props') && !names('status:progress').includes('Lighting'));
   assert.ok(names('is:todo').includes('Lighting') && !names('is:todo').includes('Blockout done'));
-  assert.equal(names('owner:none').length + names('owner:anna,ben').length, all);
+  assert.equal(names('owner:none').length + names('owner:anna,ben,cleo').length, all);
   assert.equal(names('has:subtasks').length + names('-has:sub').length, all);
   assert.deepEqual(names('jump dept:code').length, 1);
   assert.equal(names('dept:').length, 0); // Not finished typing.

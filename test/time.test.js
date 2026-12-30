@@ -46,10 +46,10 @@ test('estimates survive saving, files and odd values', () => {
   assert.equal(g.nodeOf(next, added[0]).estimate, 20);
 });
 
-test('every task in the examples has an estimate', () => {
+test('every task in the examples has an estimate, but the one that shows what that is like', () => {
   const board = mainWith(sampleGraphs());
-  assert.equal(timeIn(board).missing, 0);
-  assert.equal(timeIn(board).parts.length, g.leafTasks(board).length);
+  assert.equal(timeIn(board).missing, 1);
+  assert.equal(timeIn(board).parts.length, g.leafTasks(board).length - 2); // What was cut doesn’t count either.
 });
 
 test('Weeks and months', () => {

@@ -265,6 +265,8 @@ In older data the `start` node has the kind `request`, and a file or saved text 
 
 ### Changing the examples
 
+Show every new feature in an example. `test/examples.test.js` checks that together they have every kind of node, status, chart and field; add yours there.
+
 People may have changed the examples they got. An example is only replaced when it is untouched. `taskPrint()` in `examples.js` gives the code of an example, and `EARLIER` lists the codes of earlier versions. Keep the ids of tasks the same, because wires and merge nodes lead to them. Examples with due dates can't be recognised as untouched, so people get newer versions of those with **Reset the examples**.
 
 `REPLACED` and `fingerprint()` in `storage.js` do the same for saves from before the main board.

@@ -116,7 +116,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     framed.current = true;
     // With all boards shown the point is to see everything, so only a phone starts at a readable size.
     const isPhone = box.current.clientWidth < 700;
-    frame(null, expanded ? (isPhone ? 0.45 : undefined) : isPhone ? 0.6 : 0.4);
+    frame(null, expanded ? (isPhone ? 0.45 : undefined) : isPhone ? 0.6 : 0.3);
   }, [sizes, scene, expanded, frame]);
 
   // A new card that ends up out of sight is brought into view.

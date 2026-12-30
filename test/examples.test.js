@@ -7,6 +7,9 @@ import { addTimes, refreshExamples, resetExamples, taskPrint } from '../src/lib/
 import * as g from '../src/lib/graph.js';
 import { readGraph } from '../src/lib/read.js';
 import { sampleGraphs } from '../src/lib/sample.js';
+import { CHARTS, DEPARTMENTS, FLAGS, PRIORITIES } from '../src/config.js';
+import { outlookOf } from '../src/lib/outlook.js';
+import { chartsOf } from '../src/lib/progress.js';
 import { dueOf, fillTimes, lateIn, withoutTime } from '../src/lib/schedule.js';
 
 const before = () => readGraph(JSON.parse(readFileSync(new URL('./examples-before-dates.json', import.meta.url))));
@@ -43,7 +46,7 @@ test('Resetting replaces changed examples, brings back deleted ones, and leaves 
   board = g.updateNode(board, 'example-1-character', { name: 'Changed', inside: null });
   board = g.removeTask(board, 'example-3-nodes');
   const next = resetExamples(board);
-  assert.equal(milestones(next), 3);
+  assert.equal(milestones(next), 4);
   assert.equal(g.nodeOf(next, 'example-1-character').name, 'Make a character model');
   assert.equal(g.nodeOf(next, mine.id).name, 'Mine');
   assert.ok(!g.hasLoop(next));
@@ -58,9 +61,9 @@ test('Resetting never leaves a loop', () => {
   assert.ok(!g.hasLoop(resetExamples(board)));
 });
 
-test('The examples show one task that is late, on any day of the week', () => {
+test('The examples show a task and a milestone that are late, on any day of the week', () => {
   const board = mainWith(sampleGraphs());
-  assert.deepEqual(lateIn(board).map((l) => l.id), ['vfx']);
+  assert.deepEqual(lateIn(board).map((l) => l.id), ['demo', 'vfx']);
   assert.ok(dueOf(g.boardOf(board, 'example-2-attack'), 'vfx').late >= 1);
   assert.ok(toDay(g.nodeOf(g.boardOf(board, 'example-3-nodes'), 'date').due) === workDay(Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5), 15));
   assert.equal(taskPrint(g.nodeOf(board, 'example-1-character')), null);
@@ -85,4 +88,26 @@ test('Filling in estimates reaches sub-tasks, and only what has none', () => {
   const inside = g.boardOf(board, 'example-1-character');
   assert.equal(withoutTime(fillTimes(inside, 8)).length, 0);
   assert.equal(fillTimes(full, 40), full);
+});
+
+test('Together the examples show everything that can be on a board', () => {
+  const board = mainWith(sampleGraphs());
+  const all = g.boardsOf(board).flatMap((x) => x.nodes.map((n) => ({ ...n, flag: g.flagOf(x, n.id), graph: x })));
+  const has = (what, list, wanted) => assert.deepEqual(wanted.filter((v) => !list.includes(v)), [], what);
+  has('kinds', all.map((n) => n.kind), ['work', 'start', 'done', 'merge', 'combine', 'split', 'milestone', 'approval', 'chart', 'notify']);
+  has('statuses', all.filter((n) => n.kind === 'work').map((n) => n.flag), FLAGS.map((f) => f.id));
+  has('priorities', all.map((n) => n.priority || 'normal'), PRIORITIES.map((p) => p.id));
+  has('charts', all.flatMap((n) => chartsOf(n)).map((c) => c.view), CHARTS.map((c) => c.id));
+  has('scopes', all.flatMap((n) => chartsOf(n)).map((c) => c.scope), ['before', 'wired', 'inside']);
+  has('departments', all.map((n) => n.department), DEPARTMENTS.map((d) => d.id));
+  has('fields', all.flatMap((n) => Object.keys(n).filter((k) => n[k])), ['description', 'owner', 'jira', 'estimate', 'spent', 'due', 'comments', 'history', 'forApproval', 'approvals', 'need']);
+  has('milestones', all.filter((n) => n.kind === 'milestone').map((n) => outlookOf(n.graph, n.id).state), ['fine', 'short']);
+  has('approvals', all.filter((n) => n.kind === 'approval').map((n) => n.flag), ['progress', 'ready', 'done']);
+  assert.ok(all.some((n) => n.owner?.slack) && all.some((n) => n.when?.includes('all')) && all.some((n) => n.sources?.length === 1));
+  // Nobody is told something that is not so.
+  const tasks = g.boardOf(board, 'example-4-tasks');
+  assert.deepEqual(['ready', 'early', 'after', 'blocked'].map((id) => g.flagOf(g.boardOf(tasks, 'states'), id)), ['ready', 'ready', 'blocked', 'blocked']);
+  assert.equal(outlookOf(tasks, 'demo').state, 'short');
+  assert.ok(outlookOf(tasks, 'demo').unknown > 0);
+  assert.equal(g.tidyApprovals(board), board);
 });

@@ -24,6 +24,10 @@ const DAYS = {
     'vfx/trail': 2, 'vfx/impact': 1, 'audio/swing': 0.5, 'audio/impact': 0.5, qa: 1,
   },
   'example-3-nodes': { layout: 1, 'build/blockout': 2, 'build/props': 4, 'build/light': 1, 'build/sound': 1, routes: 0.5, mix: 1, place: 0.5, test: 1 },
+  'example-4-tasks': {
+    idea: 1, intro: 0.5, dialogue: 2, 'states/todo': 1, 'states/ready': 0.5, 'states/early': 0.5, 'states/progress': 1, 'states/review': 0.5, 'states/blocked': 1, 'states/done': 1, 'states/cut': 2, 'states/after': 1,
+    camp: 2, map: 2, charts: 0, 'charts/one': 1, 'charts/two': 1, 'charts/three': 1, 'charts/four': 1, 'charts/five': 1, 'deep/a/b/c': 1, 'deep/a/next': 1, music: 0.5,
+  },
 };
 const withTime = (nodes, days, path = '') => nodes.map((n) => ({
   ...n, estimate: days[path + n.id] * DAY || null, inside: n.inside ? { ...n.inside, nodes: withTime(n.inside.nodes, days, `${path}${n.id}/`) } : null,
@@ -36,6 +40,11 @@ const dated = (extra, graph, path = '') => ({
 
 /** A date some working days from now, so the examples always look ahead. */
 const inDays = (n) => toDate(workDay(today(), n));
+/** A moment some days ago, for what people said and did. */
+const ago = (n, time = '09:30') => `${toDate(today() - n)}T${time}:00.000Z`;
+const by = (name) => ({ id: name.toLowerCase(), name });
+const said = (id, name, at, text) => ({ id, at, by: by(name), text });
+const did = (id, name, at, what, from = null, to = null) => ({ id, at, by: by(name), what, from, to });
 
 function example(id, name, description, doneText, tasks, wires) {
   const [first, last] = ends(doneText);
@@ -62,7 +71,14 @@ const finalSheet = holds([
 // Four departments can work side by side once the concept and the controls are there.
 const characterModel = () => dated({
   design: { spent: 20 }, 'concept/shape': { spent: 14 }, 'concept/sheet/views/front': { spent: 11 }, 'controls/move': { spent: 15 },
-  'concept/sheet': { due: inDays(4), priority: 'high' }, model: { due: inDays(12), priority: 'high' }, portrait: { priority: 'low' }, 'sounds/voice': { due: inDays(6) },
+  'concept/sheet/face': { forApproval: true },
+  'concept/sheet': {
+    due: inDays(4), priority: 'high', forApproval: true, comments: [
+      said('c1', 'Anna', ago(2), 'Can the cloak be shorter? It hides the legs while running.'),
+      said('c2', 'Ben', ago(1, '13:10'), 'Good point. The base colours have a version with a short one.'),
+    ],
+  },
+  'controls/jump': { jira: 'https://example.atlassian.net/browse/HERO-31' }, model: { due: inDays(12), priority: 'high' }, portrait: { priority: 'low' }, 'sounds/voice': { due: inDays(6) },
 }, example('example-1-character', 'Make a character model', 'A playable character, from first sketch to working in the game.', 'The character can be played.', [
   task('design', 'design', 'Character brief', 'Who the character is and what it needs to do.', 'done'),
   task('concept', 'concept', 'Character concept', 'Final look, ready to model from.', 'todo', holds([
@@ -88,10 +104,11 @@ const characterModel = () => dated({
     sub('jump', 'Jump', 'todo', 'Fits the timing of the controls.'),
   ])),
   task('build', 'code', 'Add to the game', 'Model, materials, sounds and animations in the main build.', 'todo'),
+  { id: 'look', kind: 'approval', name: 'Look approved', approvers: [by('Anna'), by('Ben')], description: 'Modelling the final version waits until both of them approve the sheet.' },
   { id: 'playable', kind: 'milestone', name: 'Character is playable', due: inDays(15), description: 'Everything before this has to be done by then.' },
 ], [
   ['start', 'design'], ['design', 'concept'], ['design', 'controls'],
-  ['concept/shape', 'model/block'], ['concept/sheet', 'model/final'], ['concept/sheet', 'portrait'], ['concept/sheet', 'sounds/voice'],
+  ['concept/shape', 'model/block'], ['concept/sheet', 'look'], ['look', 'model/final'], ['look', 'portrait'], ['look', 'sounds/voice'],
   ['controls/move', 'sounds/steps'], ['controls/move', 'anim/walk'], ['controls/jump', 'anim/jump'],
   ['model', 'build'], ['portrait', 'build'], ['sounds', 'build'], ['anim', 'build'], ['build', 'playable'], ['playable', 'done'],
 ]));
@@ -106,7 +123,7 @@ const untidy = (graph) => ({
 
 const attack = () => dated({
   // The effects can't be ready in time, to show what that looks like.
-  vfx: { due: inDays(3), priority: 'urgent' }, code: { due: inDays(8), priority: 'high' }, 'audio/impact': { priority: 'low' }, qa: { due: inDays(12) },
+  vfx: { due: inDays(3), priority: 'urgent', comments: [said('c1', 'Ben', ago(1), 'This can’t make the date. See “What decides the date” below.')] }, code: { due: inDays(8), priority: 'high' }, 'audio/impact': { priority: 'low' }, qa: { due: inDays(12) },
 }, untidy(example('example-2-attack', 'Make an attack', 'A basic attack against enemies. Turn on Auto layout to sort these tasks, or press Timeline to see why the effects will be late.', 'The attack is in the game.', [
   task('design', 'design', 'Attack design', 'How the attack works and feels.', 'todo', holds([
     sub('rules', 'Damage and range', 'done', 'Numbers to start testing with.'),
@@ -156,7 +173,7 @@ const everyNode = () => dated({
   },
   { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. From the estimates it says whether that will work out. See Timeline at the top for all dates.' },
   {
-    id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', at: '2026-12-01T09:00:00.000Z' }],
+    id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', at: ago(1) }],
     description: 'Approval node: what comes after it waits until the right people approve. You choose who, and whether all of them have to. Everyone can only approve for themselves. It lists the tasks before it that are ticked for approval.',
   },
   { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
@@ -176,5 +193,66 @@ const everyNode = () => dated({
   ['build', 'tell', 'todo'],
 ]));
 
+/** Everything a task can have, each explaining itself. Together with the other examples this shows every feature that is on a board. */
+export const TASKS_ID = 'example-4-tasks';
+const CLEO = { name: 'Cleo', slack: 'https://example.slack.com/team/U0123456789' };
+const everyTask = () => dated({
+  idea: {
+    owner: ANNA, spent: 6, forApproval: true,
+    comments: [said('c1', 'Ben', ago(3), 'Love it. Can the thief be someone we met before?'), said('c2', 'Anna', ago(3, '11:05'), 'Yes, the merchant from the first village.')],
+    history: [did('h1', 'Anna', ago(6), 'created'), did('h2', 'Anna', ago(5), 'status', 'todo', 'progress'), did('h3', 'Anna', ago(4), 'estimate', 16, 8), did('h4', 'Anna', ago(3, '15:20'), 'status', 'progress', 'done')],
+  },
+  intro: { owner: BEN, spent: 5, forApproval: true },
+  dialogue: { owner: CLEO },
+  camp: { owner: BEN, priority: 'urgent', due: inDays(1), spent: 18 },
+  'states/early': { priority: 'low' },
+  map: { owner: CLEO, jira: 'https://example.atlassian.net/browse/QUEST-12' },
+  charts: { charts: ['ring', 'bar', 'status', 'departments', 'tiles', 'number'].map((view) => ({ view, scope: 'inside' })) },
+}, example(TASKS_ID, 'How every task feature works', 'Shows what a task can have. Click a card and look at Parameters on the right.', 'Everything on this board is done.', [
+  task('idea', 'narrative', 'Quest idea', 'Comments and history: scroll down in Parameters to read what Anna and Ben said, and what changed when.', 'done'),
+  task('intro', 'design', 'Quest outline', 'Include in approval process is ticked here, so the approval node lists this task.', 'done'),
+  { id: 'story', kind: 'approval', name: 'Story approved', approvers: [by('Anna'), by('Ben'), by('Cleo')], approvals: [{ id: 'anna', at: ago(1) }], description: 'Still waits for two of the three. To try it, add your own name in Parameters and in Settings. Then you get an Approve button.' },
+  task('dialogue', 'narrative', 'Write the dialogue', 'Owner and Slack: Cleo owns this, with a link to a Slack profile. It can’t start before the story is approved.', 'todo'),
+  task('states', 'level', 'Every status', 'A task follows its sub-tasks. One of these is blocked, so all of it shows as blocked.', 'todo', holds([
+    sub('todo', 'To do', 'todo', 'Waits for something that is not done yet.'),
+    sub('ready', 'Awaiting', 'todo', 'Comes by itself, because everything before it is done.'),
+    sub('early', 'Awaiting, set by hand', 'ready', 'Can start early, although the work before it is not done.'),
+    sub('progress', 'In progress', 'progress', 'Someone works on it.'),
+    sub('review', 'In review', 'review', 'Finished, and waiting for a look. What comes after it still waits.', null, 'qa'),
+    sub('blocked', 'Blocked', 'blocked', 'Set by hand, because something outside the board holds it up.', null, 'code'),
+    sub('done', 'Done', 'done', 'Lets what comes after it start.'),
+    sub('cut', 'Secret cave', 'cut', 'Cut: no longer part of the quest.', null, 'art3d'),
+    sub('after', 'Blocked by a cut', 'todo', 'Waits for something that was cut. Remove the wire, or bring the cut task back.', null, 'art3d'),
+  ], [['done', 'ready'], ['progress', 'todo'], ['progress', 'early'], ['cut', 'after']])),
+  task('camp', 'art3d', 'Build the camp', 'Time: this took longer than its estimate, so nobody knows when it is ready. It is also urgent and has a due date.', 'progress'),
+  task('guards', 'animation', 'Animate the guards', 'Has no time estimate yet. The milestone after it counts those, because they make its date uncertain.', 'todo'),
+  { id: 'demo', kind: 'milestone', name: 'Quest in the demo', due: inDays(2), description: 'Runs short: Cleo has more work before it than fits, and does one thing at a time. “What decides the date” in Parameters shows which tasks that comes from.' },
+  task('map', 'ui', 'Quest on the map', 'Jira: linked to an issue. The key on the card opens it. The address is made up.', 'todo'),
+  task('charts', 'qa', 'Test the quest', 'Visualisers: any task can show charts. This one has all six kinds. Add or remove them in Parameters.', 'todo', holds([
+    sub('one', 'Start of the quest', 'done', 'Talk to everyone.'),
+    sub('two', 'Sneak past the guards', 'progress', 'And run into them on purpose.'),
+    sub('three', 'Way back', 'review', 'With and without the loot.'),
+    sub('four', 'Quest log', 'todo', 'Texts and markers.', null, 'ui'),
+    sub('five', 'Sounds', 'todo', 'After the quest log.', null, 'audio'),
+  ], [['four', 'five']])),
+  task('deep', 'code', 'Quest logic', 'Boards in boards: open this one, and then the task on it. The path at the top shows where you are.', 'todo', holds([
+    sub('a', 'Steps of the quest', 'todo', 'Has a board of its own too.', holds([
+      sub('b', 'Steal the map', 'todo', 'And so does this one. There is no limit.', holds([sub('c', 'Open the chest', 'todo', 'You can’t go deeper here, until you add a sub-task.')])),
+      sub('next', 'Escape', 'todo', 'Starts when the map is stolen.'),
+    ], [['b', 'next']])),
+  ])),
+  task('music', 'audio', 'Quest music', 'To use a task again, press Save as template at the bottom of Parameters. Add it with Add node > From a template.', 'todo'),
+  {
+    id: 'tell', kind: 'notify', name: 'Tell Cleo', when: ['all'], people: [{ id: 'cleo', name: 'Cleo', slack: CLEO.slack }],
+    description: 'Only speaks up when everything wired in is done, and goes to a Slack profile.',
+  },
+  { id: 'near', kind: 'chart', view: 'tiles', scope: 'wired', name: 'Before the test', description: 'Only counts the tasks that are wired in, not what comes before those.' },
+], [
+  ['start', 'idea'], ['start', 'intro'], ['idea', 'story'], ['intro', 'story'], ['story', 'dialogue'], ['story', 'map'],
+  ['start', 'states'], ['start', 'camp'], ['camp', 'guards'], ['guards', 'demo'], ['dialogue', 'demo'], ['map', 'demo'], ['start', 'deep'], ['start', 'music'],
+  ['deep', 'near'], ['music', 'near'], ['near', 'charts'], ['demo', 'charts'], ['charts', 'done'],
+  ['dialogue', 'tell', 'todo'], ['map', 'tell', 'todo'],
+]));
+
 /** Examples shown on the first visit. */
-export const sampleGraphs = () => [characterModel(), attack(), everyNode()];
+export const sampleGraphs = () => [characterModel(), attack(), everyNode(), everyTask()];

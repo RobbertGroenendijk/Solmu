@@ -24,7 +24,7 @@ test('changed old examples and own boards survive an update of the examples', ()
   const doc = withSaved({ graphs: [changed, mine], current: mine.id }, 'solmu:v1');
   const names = tasksOf(doc).map((n) => n.name);
   assert.deepEqual(names.slice(-2), ['Changed', 'Mine']);
-  assert.equal(ids(doc).length, 5);
+  assert.equal(ids(doc).length, 6);
   assert.deepEqual(doc.path, [mine.id]);
   assert.notEqual(ids(doc)[3], 'example-model');
   assert.deepEqual(ids(withSaved(doc, 'solmu:v3')), ids(doc)); // Only once.
