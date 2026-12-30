@@ -54,6 +54,7 @@ In `src/lib/`, without React unless noted:
 | `wires.js` | The shapes of wires and their arrows |
 | `progress.js` | What a visualiser counts |
 | `notices.js` | Notify nodes: what is news, and the message |
+| `dependencies.js` | What a task depends on, what needs it, and what can be added to either |
 | `notify.js` | Who is directly downstream, and the message for them |
 | `people.js` | Owners, recipients and Slack links |
 | `jira.js` | Reading Jira links |
@@ -77,6 +78,7 @@ In `src/components/`, the main ones:
 | `BoardView.jsx` | The canvas: moving, zooming, dragging and wiring |
 | `TaskCard.jsx` | Cards, their sub-tasks, and frames |
 | `Parameters.jsx` | The side panel |
+| `Dependencies.jsx` | *Depends on* and *Needed by* in the side panel, and the picker to add to them |
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
 | `LinkList.jsx` | What comes in from outside and goes out, on the start and done nodes |
 | `Combined.jsx` | The pins of a combine node |

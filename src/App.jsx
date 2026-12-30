@@ -131,7 +131,9 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     const ids = [...at.slice(path.length), id];
     // A card lists its sub-tasks, but no other nodes that are inside.
     const isListed = ids.length === 1 || (asRow && ids.length === 2 && g.find(graph, ids.join('/'))?.kind === 'work');
-    if (inside && (expanded || isListed)) {
+    // The timeline lists every level, so there is no need to leave for another board.
+    const isRow = onTimeline && ['work', 'milestone'].includes(g.find(graph, ids.join('/'))?.kind);
+    if (inside && (expanded || isListed || isRow)) {
       setSelected({ type: 'node', key: ids.join('/') });
       canvas.current.frame([ids.join('/')]);
     } else {

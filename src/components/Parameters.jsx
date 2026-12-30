@@ -8,6 +8,7 @@ import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueField } from './Due.jsx';
 import { formatDate } from '../lib/dates.js';
 import { lateIn } from '../lib/schedule.js';
+import Dependencies from './Dependencies.jsx';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
@@ -167,7 +168,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
 }
 
 /** A milestone: its date, and what has to be done by then. */
-function MilestonePanel({ graph, id, path, editAt, onRemove }) {
+function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
   const node = g.nodeOf(graph, id);
   const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const flag = g.flagOf(graph, id);
@@ -181,10 +182,10 @@ function MilestonePanel({ graph, id, path, editAt, onRemove }) {
       <DueField key={node.due} graph={graph} id={id} label="Date" onChange={(due) => set({ due })} />
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
-      <DependsOn graph={graph} id={id} editAt={editAt} label="Has to be done by then" />
-      {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date. What comes before those counts too.</p>}
+      {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <Dependencies graph={graph} id={id} before="Has to be done by then" editAt={editAt} onOpen={onOpen} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete milestone</button></div>
     </>
   );
@@ -314,8 +315,11 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
       )}
       {isTask && <KeyField value={task.key} onMessage={onMessage} />}
       <ChartSwitch node={task} onChange={(chart) => set({ chart })} />
-      <DependsOn graph={graph} id={id} editAt={editAt} />
+      {kind === 'done' && <DependsOn graph={graph} id={id} editAt={editAt} />}
       {isTask && <MergedInto graph={graph} id={id} onGo={onGo} />}
+      {kind === 'work' && <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />}
+      {kind === 'work' && <Dependencies graph={graph} id={id} editAt={editAt} onOpen={onOpen} />}
+      {kind === 'start' && graph.context && <Dependencies graph={graph.context.outer} id={graph.context.id} editAt={editAt} onOpen={onOpen} />}
       {kind !== 'done' && (
         <button className="button notify-button" disabled={!next} title={next ? undefined : 'Nobody depends on this yet'} onClick={() => onNotify(path, id)}>
           <Icon name="send" />Notify downstream
@@ -323,7 +327,6 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
       )}
       {kind === 'work' && (
         <>
-          <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />
           <div className="pane-actions">
             <button className="button is-quiet" onClick={() => onEnter([...path, id])}><Icon name="enter" />Open board</button>
             <button className="button is-quiet" onClick={() => onMove(path, id)}>Move to…</button>

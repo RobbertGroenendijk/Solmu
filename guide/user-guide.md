@@ -131,6 +131,12 @@ A wire means that the task on the right waits for the one on the left. You can w
 - *Before everything here* means that the whole board waits for it. *After everything here* means that it waits for the whole board.
 - Click a name to go there.
 
+**In Parameters.** At the bottom of a task's Parameters, *Depends on* lists what it waits for and *Needed by* lists what waits for it. You see this in every view, also on the timeline.
+
+- Press **Add a task** under either list and pick one from any board. This adds a wire. Tasks that would have to wait for themselves are left out. The list stays open until you press **Done**, so you can add several.
+- Click a name to go to that task.
+- Press the cross to remove the wire. Rows without a cross are indirect, and say why: through another node, or because the task around it waits.
+
 Faint lines show where tasks without wires fit in. Solmu refuses a wire that would make work wait for itself, and says why.
 
 ## Kinds of nodes
@@ -155,7 +161,7 @@ Turns many wires into one. Every task you wire in gets a pin of its own, with it
 
 Pins are listed in the order of the cards they come from, so wires cross as little as possible. Click a name to go to that task.
 
-When a task already has several wires coming in, select it and press **Combine into one wire** in Parameters. Deleting a combine node connects its neighbours again.
+When a task already has several wires coming in, select it and press **Combine wires** under *Depends on* in Parameters. Deleting a combine node connects its neighbours again.
 
 A combine node works with wires on the board you are on. To wait for tasks on other boards, use a merge node.
 
@@ -229,7 +235,7 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 
 If tasks have no estimate, a line at the top says how many. **Fill in 1 day for each** gives them all one, on this board and inside its tasks, so there is something to look at. You can undo it, or change them one by one.
 
-You can't drag the bars. They move when you change estimates, wires or statuses.
+You can't drag the bars. They move when you change estimates, dependencies or statuses. To change what a task waits for without leaving the timeline, use *Depends on* and *Needed by* in [Parameters](#wires).
 
 ## Layout
 

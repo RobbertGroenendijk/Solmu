@@ -390,6 +390,23 @@ h3.first { margin-top: 0; }
 .field { display: block; margin-bottom: 12px; }
 .field > span { display: block; margin-bottom: 3px; color: var(--muted); font-size: 14px; }
 .hint { color: var(--muted); }
+.dependencies { margin-top: 18px; padding-top: 14px; border-top: 1px solid #4a4a4a; }
+.dependencies h3 { margin: 0 0 6px; }
+.dependencies ul { margin-bottom: 6px; }
+.dependencies li { display: flex; align-items: center; }
+.dependency, .picker li button { flex: 1; min-width: 0; width: 100%; min-height: 36px; padding: 5px 6px; margin-left: -6px; display: flex; align-items: center; gap: 9px; text-align: left; line-height: 1.25; border-radius: 3px; }
+.dependency .dot, .picker .dot { flex: none; }
+.dependency > span, .picker li span { min-width: 0; overflow-wrap: anywhere; }
+.dependencies small { display: block; }
+.dependency-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.dependencies + .notify-button { margin-top: 18px; }
+.picker { padding: 8px; background: var(--field); border: 1px solid #1f1f1f; border-radius: 4px; }
+.picker-head { display: flex; gap: 6px; margin-bottom: 6px; }
+.picker-head input { flex: 1; min-width: 0; background: var(--pane); }
+.picker ul { max-height: 236px; margin: 0; overflow-y: auto; overscroll-behavior: contain; }
+.picker li button { margin-left: 0; }
+.picker .hint { padding: 6px; }
+@media (hover: hover) { .dependency:hover, .picker li button:hover { background: var(--raised); } }
 .depends li { display: flex; align-items: center; gap: 8px; }
 .depends li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dot { width: 20px; height: 20px; border-radius: 3px; display: grid; place-items: center; }
