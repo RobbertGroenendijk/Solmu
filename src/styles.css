@@ -900,11 +900,11 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .box-note:not(.is-filled) { background: #2c2c2ce0; }
 .box.is-selected { box-shadow: 0 0 0 2.5px var(--select); }
 .box.is-target { box-shadow: 0 0 0 3px var(--ready); }
-.box-head { padding: 8px 14px 6px; cursor: grab; touch-action: none; }
+.box-head { padding: 6px 14px 8px; cursor: grab; touch-action: none; }
 .box-group:not(.is-filled) .box-head { border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--box) 38%, transparent); }
-.box-title { font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.box-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .box-title.is-empty { font-weight: 400; opacity: .75; }
-.box-text { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.box-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .box-note .box-head { min-height: 100%; }
 .box-resize { position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; }
 .box-resize::after { content: ''; position: absolute; right: 9px; bottom: 9px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; opacity: .8; }
