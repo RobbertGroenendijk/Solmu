@@ -1,8 +1,8 @@
 // What a task waits for and what waits for it, as lists to read and change. The rules themselves are in graph.js.
 import { boardsOf, flagOf, flowOf, isEnd, labelOf, locate, mergedOf, mergesOf, nodeOf, passesOn, pathOf, splitKey, placeOf, rootOf, seenFrom, sourcesOf, titleOf, trailOf } from './graph.js';
 
-/** Nodes nobody works on, so what counts is what is behind them. A milestone does count: it has a name and a date. */
-const isBetween = (node) => (passesOn(node) && node.kind !== 'milestone') || node.kind === 'merge';
+/** Nodes nobody works on, so what counts is what is behind them. A milestone and an approval do count. */
+const isBetween = (node) => (passesOn(node) && !['milestone', 'approval'].includes(node.kind)) || node.kind === 'merge';
 
 /** The wires that start at a node as a whole, in its own graph and further out: like sourcesOf(), the other way around. */
 const targetsOf = (graph, id, isFrom = (from, key) => from === key) => seenFrom(graph, id).flatMap(([g, key]) => g.wires
@@ -94,7 +94,7 @@ function reach(next, start) {
 const keyFrom = (graph, id) => [...pathOf(graph), id].join('/');
 
 /**
- * The tasks and milestones in the project that a task can be wired to: [{ graph, id, name, trail, key }]. `side` is 'in'
+ * The tasks, milestones and approvals in the project that a task can be wired to: [{ graph, id, name, trail, key }]. `side` is 'in'
  * for what can come before it, and 'out' for what can come after it. Those on the same board are first. Leaves out what
  * is wired already, and what would make a task wait for itself.
  */
@@ -113,7 +113,7 @@ export function canLink(graph, id, side) {
   const here = pathOf(graph).join('/');
   const isHere = (g) => pathOf(g).join('/') === here;
   return [...boards.filter(isHere), ...boards.filter((g) => !isHere(g))].flatMap((g) => g.nodes
-    .filter((n) => ['work', 'milestone'].includes(n.kind) && !closed.has(`${placeOf(g, n.id)}:${side === 'in' ? 'out' : 'in'}`))
+    .filter((n) => ['work', 'milestone', 'approval'].includes(n.kind) && !closed.has(`${placeOf(g, n.id)}:${side === 'in' ? 'out' : 'in'}`))
     .map((n) => ({ graph: g, id: n.id, name: labelOf(g, n.id), trail: trailOf(g), key: n.key, isHere: isHere(g), at: keyFrom(g, n.id) })))
     .filter((t) => !isWired(root, side === 'in' ? [t.at, mine] : [mine, t.at]));
 }

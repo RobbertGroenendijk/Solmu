@@ -25,7 +25,7 @@ export const withCharts = (node, charts) => {
 
 /** What a chart on this node can count, as far as there is a choice. */
 export function scopesOf(node) {
-  if (['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind)) return SCOPES;
+  if (['chart', 'notify', 'combine', 'split', 'milestone', 'approval'].includes(node.kind)) return SCOPES;
   return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
 }
 /** What one of its charts counts. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */

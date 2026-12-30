@@ -36,6 +36,7 @@ export function openDatabase(file) {
     ask,
     together,
     lastRev,
+    rowOf: (space, id) => { const row = ask('SELECT * FROM rows WHERE space = ? AND id = ? AND gone = 0').get(space, id); return row && JSON.parse(row.fields); },
     /** Whether anything was ever kept there. */
     isKnown: (space) => Boolean(ask('SELECT 1 FROM rows WHERE space = ? LIMIT 1').get(space)),
     /** Every row that is there, or every row that changed after `since`, with the ones that are gone. */

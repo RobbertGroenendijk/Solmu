@@ -14,9 +14,26 @@ const refuse = (status, text) => { throw new Refused(status, text); };
 
 const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const isField = (name) => /^[a-zA-Z]{1,30}$/.test(name) && !(name in {});
+/**
+ * Checks approvals, and gives them the time it is here: only the person it is about can approve, and only when the node says
+ * so. `rowOf` gives the fields of a row that is there. See src/lib/approval.js.
+ */
+function checkApprovals(changes, me, rowOf) {
+  const made = new Map(); // Nodes that are in the same message.
+  return changes.map((c) => {
+    if (c.id.startsWith('node:') && c.set?.approvers) made.set(`${c.space} ${c.id}`, c.set.approvers);
+    if (!c.id.startsWith('approval:') || c.gone) return c;
+    const [, board, node, person, ...more] = c.id.split(':');
+    const place = `node:${board}:${node}`;
+    const approvers = made.get(`${c.space} ${place}`) || rowOf(c.space, place)?.approvers;
+    if (more.length || person !== me.id || !Array.isArray(approvers) || !approvers.some((p) => p?.id === me.id)) refuse(403, 'Only the people who were chosen can approve this, each for themselves.');
+    return { ...c, unset: undefined, set: { at: new Date().toISOString() } };
+  });
+}
+
 /** Only what a change is made of, or it is refused. What the fields say is up to the app, which trusts nothing it reads. */
 function readChange(raw) {
-  const isGood = isPlain(raw) && (raw.space === 'team' ? /^(department|template):[\w-]{1,200}$/ : /^(project|board|node|wire|comment|history):[\w:~-]{1,200}$/).test(raw.id)
+  const isGood = isPlain(raw) && (raw.space === 'team' ? /^(department|template):[\w-]{1,200}$/ : /^(project|board|node|wire|comment|history|approval):[\w:~-]{1,200}$/).test(raw.id)
     && (raw.space === 'team' || /^board-[\w-]{1,90}$/.test(raw.space)) && (!raw.id.startsWith('project:') || raw.space === `board-${raw.id.slice(8)}`)
     && [undefined, true, false].includes(raw.gone)
     && (raw.set === undefined || (isPlain(raw.set) && Object.keys(raw.set).every(isField)))
@@ -76,10 +93,11 @@ export function makeServer({ database, origins = [], files = null, log = console
     'PATCH me': { run: ({ me, body }) => ({ account: accounts.rename(me.id, body.name) }) },
     'GET rows': { run: ({ me }) => { const sees = sightOf(me); return { rev: database.lastRev(), view: accounts.viewOf(me), rows: database.rows().filter((r) => sees(r.space)) }; } },
     'POST changes': {
-      needs: 'editor',
       run: ({ me, body }) => {
         if (!Array.isArray(body.changes) || body.changes.length > MOST_CHANGES) refuse(400, 'That is not a list of changes.');
-        const changes = body.changes.map(readChange);
+        const changes = checkApprovals(body.changes.map(readChange), me, database.rowOf);
+        // Someone who can only view, can still be asked to approve something.
+        if (me.role === 'viewer' && !changes.every((c) => c.id.startsWith('approval:') && c.id.endsWith(`:${me.id}`))) refuse(403, 'You can view this, but not change it.');
         const sees = sightOf(me);
         const hidden = [...new Set(changes.map((c) => c.space))].filter((space) => !sees(space));
         // A guest sees the projects they make themselves.

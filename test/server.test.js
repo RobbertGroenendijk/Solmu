@@ -102,6 +102,29 @@ test('A project is only for the people who were chosen, whatever they ask', asyn
   assert.deepEqual(await sees(guest), ['p-shut']);
 });
 
+test('Only the chosen people approve, each for themselves', async () => {
+  const sign = async (email) => (await (await api('POST', 'sign-in', { body: { email, password } })).json());
+  const [ed, boss] = [await sign('e@x.fi'), await sign('admin@x.fi')];
+  const space = 'board-p-open';
+  const node = (approvers) => ({ space, id: 'node:board:ok', set: { id: 'ok', kind: 'approval', approvers: approvers.map((p) => ({ id: p.account.id, name: 'x' })) }, gone: false });
+  const by = ({ account }, more = {}) => ({ space, id: `approval:board:ok:${account.id}`, set: { at: '2001-01-01T00:00:00.000Z' }, gone: false, ...more });
+  const send = async ({ token }, ...changes) => (await api('POST', 'changes', { token, body: { changes } })).status;
+  assert.equal(await send(ed, node([viewer, boss])), 200);
+  // Not for someone else, not without being chosen, and not for a node that is not there.
+  assert.deepEqual([await send(ed, by(viewer)), await send(boss, by(viewer)), await send(ed, by(ed)), await send(boss, { ...by(boss), id: `approval:board:other:${boss.account.id}` }), await send(boss, { ...by(boss), id: `approval:board:ok:x:${boss.account.id}` })], [403, 403, 403, 403, 403]);
+  // Someone who can only view can approve, and nothing else.
+  assert.equal(await send(viewer, by(viewer), node([viewer])), 403);
+  assert.equal(await send(viewer, by(viewer)), 200);
+  const kept = database.rowOf(space, by(viewer).id);
+  assert.ok(Date.parse(kept.at) > Date.parse('2026-01-01')); // The time is that of the server.
+  assert.equal(await send(viewer, by(boss, { gone: true })), 403);
+  assert.equal(await send(boss, by(boss)), 200);
+  assert.equal(await send(viewer, by(viewer, { gone: true })), 200);
+  // An editor can take approvals away, when work is opened again.
+  assert.equal(await send(ed, by(boss, { gone: true })), 200);
+  assert.ok(!database.rows().some((x) => x.id.startsWith('approval:')));
+});
+
 test('Someone who loses a project loses it while the app is open', async () => {
   const connect = async (email) => { const c = serverConnection({ address }); c.me = await c.signIn({ email, password }); c.got = []; c.names = () => new Set(c.got.at(-1).rows.map((x) => x.space)); await c.start((x) => c.got.push(x), (isOnline) => { c.isOn = isOnline; }); await until(() => c.isOn); return c; };
   const [one, two] = [await connect('admin@x.fi'), await connect('e@x.fi')];

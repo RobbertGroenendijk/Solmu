@@ -24,6 +24,7 @@ flowchart LR
 - **Undo** turns around only your own change, on the board as it is now. See `step()` in `useDocument.js`.
 - **Without a connection** you go on working. Changes wait in the browser, also when you close the page, and are sent later. Solmu opens with a copy of what was there last, as long as that fits in the browser.
 - **Access.** Every project has a space of its own, and the database only gives the spaces that someone may see. `team/access.js` has the rule. Departments and templates are in the space `team`, which everyone sees.
+- **Approvals** are rows that only the account of the approver can make. If someone else brings one back, such as by undoing that a node was deleted, it is left out and has to be given again.
 - **Your own things stay yours.** Settings, collapsed cards and which board you have open are not shared.
 
 `CONNECTION` in `src/config.js` chooses. Solmu's own server puts a mark in the page it serves, so the same build works with and without one.

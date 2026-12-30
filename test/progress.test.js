@@ -90,7 +90,7 @@ test('a notify node can listen to a visualiser', () => {
 test('the example shows every kind of node, and each has something to show', async () => {
   const { sampleGraphs } = await import('../src/lib/sample.js');
   const top = g.boardOf(settle(mainWith(sampleGraphs())), 'example-3-nodes');
-  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['chart', 'combine', 'done', 'merge', 'milestone', 'notify', 'split', 'start', 'work']);
+  assert.deepEqual([...new Set(top.nodes.map((n) => n.kind))].sort(), ['approval', 'chart', 'combine', 'done', 'merge', 'milestone', 'notify', 'split', 'start', 'work']);
   assert.ok(top.nodes.every((n) => n.description));
   assert.equal(noticeOf(top, 'tell').changes.length, 1);
   assert.equal(g.labelOf(top, 'hero'), 'Merge of 2 tasks');

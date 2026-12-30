@@ -37,6 +37,7 @@ import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
 import { litBy, litWith } from './lib/search.js';
 import { defaults, loadSettings, saveSetting } from './lib/settings.js';
+import { withApproval, withoutApproval, youIn } from './lib/approval.js';
 import { canChange, isTeam } from './lib/shared.js';
 import { useDocument } from './lib/useDocument.js';
 import { TeamMenu, TeamState } from './components/Team.jsx';
@@ -191,6 +192,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       combine: g.makeCombine,
       split: g.makeSplit,
       milestone: g.makeMilestone,
+      approval: g.makeApproval,
       task: newTask,
     }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
@@ -330,6 +332,15 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     editAt(level, (x) => g.insertOnWire(x, wireId, chart));
     setSelected({ type: 'node', key: [...level.slice(path.length), chart.id].join('/') });
   };
+  /** Approves something as you, or takes that back. Nobody can do it for someone else. */
+  const approve = useCallback((level, id) => {
+    const node = g.nodeOf(level, id);
+    const you = youIn(node);
+    if (!you) return;
+    const isBack = Boolean(node.approvals?.some((a) => a.id === you.id));
+    editAt(g.pathOf(level), (x) => g.updateNode(x, id, isBack ? withoutApproval(g.nodeOf(x, id), you.id) : withApproval(g.nodeOf(x, id), you.id)), null, { isApproval: true });
+    say(isBack ? 'Your approval is taken back.' : 'Approved.', true);
+  }, [editAt, say]);
   const sendNotice = useCallback((key) => {
     const place = g.locate(openGraph.current, key);
     setSending(g.placeOf(place.graph, place.id));
@@ -362,7 +373,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     const level = g.graphsAlong(board, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The start and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : task.kind === 'split' ? 'the split node' : task.kind === 'milestone' ? `the milestone${task.name ? ` “${task.name}”` : ''}` : `“${task.name || 'Untitled task'}”`;
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : task.kind === 'split' ? 'the split node' : task.kind === 'approval' ? `the approval node${task.name ? ` “${task.name}”` : ''}` : task.kind === 'milestone' ? `the milestone${task.name ? ` “${task.name}”` : ''}` : `“${task.name || 'Untitled task'}”`;
     const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id).filter((m) => m.kind === 'merge') : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
@@ -569,7 +580,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
         <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={onTimeline ? null : selected} folds={folds} lit={lit} onFold={setFold} onSelect={setSelected}
           onMove={moveNode}
           onConnect={connect}
-          onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
+          onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onApprove={approve} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         </div>
         {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} sideBySide={Boolean(doc.board.sideBySide)} onSideBySide={(isOn) => editAt([], (b) => { const { sideBySide, ...rest } = b; return isOn ? { ...rest, sideBySide: true } : rest; })} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
@@ -599,7 +610,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       </div>
 
       {pane && (
-        <Parameters graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
+        <Parameters onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />

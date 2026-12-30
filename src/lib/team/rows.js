@@ -7,6 +7,7 @@
 //   wire:KEY:ID
 //   comment:TASK:ID     TASK is the key of the task, so they stay with it when it moves
 //   history:TASK:ID
+//   approval:KEY:ID:PERSON       that someone approved an approval node. Only the account of that person can make it
 //   project:ID                   the name of a project and so on, next to its boards
 //   department:ID, template:ID   what a team shares outside of the projects
 //
@@ -51,10 +52,11 @@ export function toRows(main, known) {
     const { nodes, wires, context, ...rest } = graph;
     rows.set(`board:${board}`, clean(rest));
     for (const [id, node, order] of ordered(nodes, (n) => `node:${board}:${n.id}`, known)) {
-      const { inside, comments, history, ...fields } = node;
+      const { inside, comments, history, approvals, ...fields } = node;
       if (node.kind === 'start' && board !== MAIN) FROM_TASK.forEach((field) => delete fields[field]);
       rows.set(id, clean({ ...fields, order }));
       const owner = talkOwner(node, board);
+      approvals?.forEach((a) => rows.set(`approval:${board}:${node.id}:${a.id}`, { at: a.at }));
       comments?.forEach((c) => rows.set(`comment:${owner}:${c.id}`, clean(c)));
       history?.forEach((h) => rows.set(`history:${owner}:${h.id}`, clean(h)));
       if (inside) visit(inside, node.key);
@@ -89,9 +91,11 @@ function withOneOfEach(graph, title) {
 export function fromRows(rows) {
   const on = { node: new Map(), wire: new Map(), comment: new Map(), history: new Map() };
   const isWhole = { node: (r) => r.kind && r.id, wire: (r) => r.from && r.to, comment: (r) => r.at, history: (r) => r.at };
+  const approved = new Map(); // By the board and id of a node.
   const homes = new Map(); // The key of a task to the board it is on.
   for (const [id, row] of rows) {
-    const [type, owner] = id.split(':');
+    const [type, owner, nodeId, person] = id.split(':');
+    if (type === 'approval' && row.at) approved.set(`${owner}:${nodeId}`, [...(approved.get(`${owner}:${nodeId}`) || []), { id: person, at: row.at }]);
     if (!on[type] || !isWhole[type](row)) continue;
     if (!on[type].has(owner)) on[type].set(owner, []);
     on[type].get(owner).push(row);
@@ -116,7 +120,8 @@ export function fromRows(rows) {
     const nodes = mine.filter((n) => n.kind !== 'work' || (!used.has(n.key) && used.add(n.key))).map(({ order, ...node }) => {
       const owner = talkOwner(node, board);
       const [comments, history] = ['comment', 'history'].map((type) => on[type].get(owner)?.sort(byTime));
-      return { ...node, ...(comments ? { comments } : {}), ...(history ? { history } : {}), inside: null, ...(task && node.kind === 'start' ? Object.fromEntries(FROM_TASK.map((field) => [field, task[field]])) : {}) };
+      const approvals = approved.get(`${board}:${node.id}`)?.sort(byTime);
+      return { ...node, ...(approvals ? { approvals } : {}), ...(comments ? { comments } : {}), ...(history ? { history } : {}), inside: null, ...(task && node.kind === 'start' ? Object.fromEntries(FROM_TASK.map((field) => [field, task[field]])) : {}) };
     });
     for (const n of nodes) if (n.kind === 'work' && rows.has(`board:${n.key}`)) n.inside = build(n.key, n);
     const wires = (on.wire.get(board) || []).sort(byOrder).map(({ order, ...wire }) => wire);

@@ -11,6 +11,8 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
+import { ApprovalBody } from './Approval.jsx';
+import { countOf } from '../lib/approval.js';
 import Outlook from './Outlook.jsx';
 import { chartsOf, tasksAt } from '../lib/progress.js';
 import CombinedList from './Combined.jsx';
@@ -109,6 +111,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const isMilestone = node.kind === 'milestone';
+  const isApproval = node.kind === 'approval';
   const counted = isMilestone ? tasksAt(graph, node.id).filter((t) => t.flag !== 'cut') : [];
   const source = isMerge ? sourceOf(graph, node.id) : null;
   const departmentId = isTask ? departmentIdOf(graph, node.id) : null;
@@ -116,12 +119,12 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
   const flag = flagOf(graph, node.id);
   const combined = isCombine ? sourcesOf(graph, node.id) : [];
-  const name = isMerge || isNotify || isChart || isCombine || isSplit || isMilestone ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const name = isMerge || isNotify || isChart || isCombine || isSplit || isMilestone || isApproval ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const marking = (d) => (markable.includes(d) ? { task: name, onMark, isMarked: marked === d } : null);
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} {...marking(d)} />);
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart', 'split', 'milestone'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart', 'split', 'milestone', 'approval'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong><PriorityMark id={node.priority} />{name}</strong></button>
         {isTask && (
@@ -134,6 +137,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
         {isSplit && <p><span>{parts.length ? `${parts.filter((s) => statusOf(s.graph, s.id) === 'done').length} of ${parts.length} done` : sourcesOf(graph, node.id).length ? 'No sub-tasks to split' : 'Nothing wired in yet'}</span></p>}
+        {isApproval && <p><span>{countOf(node)}</span></p>}
         {isMilestone && <p><span>{counted.length ? `${counted.filter((t) => t.flag === 'done').length} of ${counted.length} done` : 'Nothing wired in yet'}</span></p>}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>
@@ -141,8 +145,8 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-      {(node.kind === 'done' || isMerge || parts.length > 0 || combined.length > 0 || (isMilestone && sourcesOf(graph, node.id).length > 0)) && (
-        <span className={`flag flag-${flag}`} role="img" title={isCombine || isSplit || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      {(node.kind === 'done' || isMerge || isApproval || parts.length > 0 || combined.length > 0 || (isMilestone && sourcesOf(graph, node.id).length > 0)) && (
+        <span className={`flag flag-${flag}`} role="img" title={isApproval ? (flag === 'ready' ? 'Awaiting approval' : flag === 'done' ? 'Approved' : flagName(flag)) : isCombine || isSplit || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
       {node.kind !== 'done' && !isNotify && !isSplit && <Port id={id} side="out" label={name} />}
@@ -183,7 +187,7 @@ function FoldRow({ id, name, flags, isFolded, found, onFold }) {
 }
 
 /** `lit` is what a search found (see litBy), or null. `id` is the key of the card on the canvas, `selected` the key that is selected if it is this card or a row on it. */
-function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onGo, onAddSubTask, onEnter }) {
+function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold, onMeasure, onOpenFlag, onOpenDepartment, onOpenTriggers, onOpenCharts, onSendNotice, onApprove, onGo, onAddSubTask, onEnter }) {
   const ref = useRef(null);
 
   // Wires need to know where every port is. Measure after each render and while something folds.
@@ -242,6 +246,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       <Head graph={graph} node={node} id={id} markable={markable} marked={marked} onMark={onMark} onOpenFlag={onOpenFlag} onOpenDepartment={onOpenDepartment} onOpenTriggers={onOpenTriggers} onOpenCharts={onOpenCharts} onEnter={onEnter} />
       {node.kind === 'milestone' && <p className="node-text milestone-date">{due ? <DueMark due={due} long /> : 'No date yet'}</p>}
       {node.kind === 'milestone' && <Outlook graph={graph} id={node.id} className="node-text" />}
+      {node.kind === 'approval' && <ApprovalBody graph={graph} id={node.id} onApprove={onApprove} />}
       {node.description && <p className="node-text node-description">{node.description}</p>}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />

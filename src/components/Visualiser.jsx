@@ -112,7 +112,7 @@ export function Chart({ graph, node }) {
   const charts = chartsOf(node);
   if (!charts.length) return null;
   const counted = charts.map((chart) => tasksAt(graph, node.id, scopeOf(node, chart)));
-  if (counted.every((tasks) => !tasks.length)) return <p className="node-text">{['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
+  if (counted.every((tasks) => !tasks.length)) return <p className="node-text">{['chart', 'notify', 'combine', 'split', 'milestone', 'approval'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
   // Charts that count something else say what.
   const isMixed = new Set(charts.map((chart) => scopeOf(node, chart))).size > 1;
   return charts.map((chart, i) => {

@@ -33,7 +33,7 @@ function holds(rule, names) {
   if (typeof rule === 'boolean') return rule;
   const keys = Object.keys(names);
   const id = `${keys} ${rule}`;
-  if (!compiled.has(id)) compiled.set(id, new Function(...keys, `return ${rule}`)); // eslint-disable-line no-new-func
+  if (!compiled.has(id)) compiled.set(id, new Function(...keys, `return ${rule.replaceAll('.beginsWith(', '.startsWith(').replaceAll('.contains(', '.includes(').replaceAll('.replace(', '.replaceAll(')}`)); // eslint-disable-line no-new-func
   try { return compiled.get(id)(...Object.values(names)) === true; } catch { return false; }
 }
 /** The rules on the way to a path: [{ rule, names, parts }]. */

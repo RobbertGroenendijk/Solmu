@@ -79,13 +79,19 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     const after = LISTS[key] ? listRows(LISTS[key], key === PROJECTS ? value.projects : value, before) : toRows(value.board, before);
     // A row that reading made up, because it was missing, has to be sent as a whole.
     const changes = diffRows(before, after).map((c) => ({ space: spaceFor(c.id), ...(c.gone === undefined && !rowsIn(spaceFor(c.id)).has(c.id) ? { id: c.id, set: after.get(c.id), gone: false } : c) }));
-    if (changes.length && account.role === 'viewer') throw new Error('You can only view this');
+    const isApproval = (c) => c.id.startsWith('approval:');
+    const isMine = (c) => c.id.endsWith(`:${account.id}`);
+    if (changes.some((c) => !isApproval(c) || !isMine(c)) && account.role === 'viewer') throw new Error('You can only view this');
+    // Nobody approves for someone else, also not by undoing or copying something. Then it has to be approved again.
+    const refused = changes.filter((c) => isApproval(c) && !c.gone && !isMine(c));
+    refused.forEach((c) => after.delete(c.id));
     const { open, paths } = place();
     if (key === PROJECTS) keepJson(PLACE, { open: value.open, paths });
     else if (!LISTS[key]) keepJson(PLACE, { open, paths: { ...paths, [projectOf(key)]: value.path } });
     texts.set(key, text);
     bases.set(key, after);
-    add(changes);
+    add(changes.filter((c) => !refused.includes(c)));
+    if (refused.length) setTimeout(() => { texts.delete(key); bases.delete(key); listeners.forEach((callback) => callback(key, read(key))); }, 0);
   }
 
   function remove(key) {

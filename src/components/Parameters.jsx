@@ -2,6 +2,7 @@ import { PRIORITIES, flagName, priorityName } from '../config.js';
 import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
+import { ApprovalFields, WaitingForApproval } from './Approval.jsx';
 import Decided from './Decided.jsx';
 import EstimateField, { SpentField } from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
@@ -222,6 +223,27 @@ function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, 
   );
 }
 
+/** An approval node: who has to approve, and who did. */
+function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, onOpen }) {
+  const node = g.nodeOf(graph, id);
+  const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
+  const reason = g.cutReason(graph, id);
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Approval" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+      </label>
+      <ApprovalFields graph={graph} id={id} people={people} set={set} onApprove={onApprove} />
+      {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
+      <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
+      <Visualisers node={node} onChange={(patch) => set(patch)} />
+      <Dependencies graph={graph} id={id} before="Has to be done first" editAt={editAt} onOpen={onOpen} />
+      <Talk key={`talk ${path.join('/')}/${id}`} node={node} onChange={(patch) => set(patch)} />
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete approval node</button></div>
+    </>
+  );
+}
+
 function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
   const inside = g.boardOf(graph, id);
   const here = [...path, id];
@@ -277,7 +299,8 @@ function Overview({ graph, path, withTime, onOpen }) {
           </ul>
         </>
       )}
-      <h3 className={late.length ? undefined : 'first'}>Awaiting</h3>
+      <WaitingForApproval graph={graph} isFirst={!late.length} onOpen={onOpen} />
+      <h3 className={late.length || g.toApprove(graph).length ? undefined : 'first'}>Awaiting</h3>
       {!tasks.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
         {tasks.map(({ path: inside, task, priority }) => (
@@ -378,7 +401,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
-  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, split: SplitPanel, milestone: MilestonePanel }[place && g.nodeOf(place.graph, place.id).kind];
+  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, split: SplitPanel, milestone: MilestonePanel, approval: ApprovalPanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">

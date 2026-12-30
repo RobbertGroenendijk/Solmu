@@ -1,4 +1,5 @@
 // Reads boards from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
+import { readApproval } from './approval.js';
 import { CHARTS, FLAGS, PRIORITIES, SCOPES, TRIGGERS } from '../config.js';
 import { addWire, hasLoop, linkEnds, newId, sharedTask, splitKey } from './graph.js';
 import { readDate } from './dates.js';
@@ -45,7 +46,7 @@ function readCharts({ charts, chart, kind }) {
   return list.length ? { charts: list } : {};
 }
 
-const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'split', 'milestone']; // Anything else is a task.
+const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'split', 'milestone', 'approval']; // Anything else is a task.
 
 // The start of a board was once a request.
 const kindOf = ({ kind }) => (kind === 'request' ? 'start' : KINDS.includes(kind) ? kind : 'work');
@@ -84,6 +85,7 @@ export function readGraph(input, place = null) {
       view: (CHARTS.find((c) => c.id === n.view) || CHARTS[0]).id,
       scope: (SCOPES.find((s) => s.id === n.scope) || SCOPES[0]).id,
     } : {}),
+    ...(n.kind === 'approval' ? readApproval(n) : {}),
     ...(n.kind === 'notify' ? {
       when: readTriggers(n.when),
       people: (Array.isArray(n.people) ? n.people : []).map((p) => ({ id: readId(p?.id), ...readRecipient(p) })),

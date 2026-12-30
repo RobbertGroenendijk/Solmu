@@ -195,6 +195,25 @@ It compares the working days until the date, today included, with the longest ro
 
 **What decides the date** in Parameters lists the tasks that set the date, in order, with the time each still takes. Making one of these shorter is what gets you there sooner. **Highlight them** fades everything else, on the board and on the timeline, as long as the milestone is selected. Tasks that will miss their due date show the same list.
 
+### Approval node
+
+A point where people have to say yes before the work goes on. What comes after it waits until everything before it is done **and** enough people approved.
+
+In Parameters you choose:
+
+- **Who approves**: one or more people.
+- **How many have to approve**: all of them, or at least the number you choose.
+
+Once the work before it is done, the node shows as awaiting. Everyone who can approve then sees an **Approve** button on the card and in Parameters. Others don't get that button, and nobody can set the status by hand. The card shows who approved and when. **Overview** lists everything that waits for approval, with what waits for you at the top.
+
+- **Take back my approval** undoes your own approval.
+- If work before the node is opened again, or something new and unfinished is wired in, the approvals go away and it has to be approved again.
+- Comments and the history, at the bottom of Parameters, show who approved and who changed the list.
+
+Who you are depends on where your projects are. In one browser it goes by **Your name** in Settings, so there it is an agreement and not a lock: anyone who uses that browser can fill in another name. When a [team shares its projects](sharing.md), you choose people from the team, and only they can approve, signed in to their own account. Someone who can only view the project can approve too.
+
+Anyone who can change the board can also change the list of people, or wire around the node. The history shows changes to the list.
+
 ### Visualiser node
 
 Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.

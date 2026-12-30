@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { editInside, graphsAlong } from './graph.js';
+import { editInside, graphsAlong, tidyApprovals } from './graph.js';
 import { noteChange } from './backups.js';
 import { withHistory } from './history.js';
 import { me } from './me.js';
@@ -17,7 +17,7 @@ const left = new Map();
 const pathOf = ({ board, path }) => path.slice(0, graphsAlong(board, path).length - 1);
 
 /** Does the step from one doc to another, on what the doc is now. Others may have changed it since. */
-const step = (from, to, doc) => (doc.board === from.board ? to : { board: settle(carryOver(from.board, to.board, doc.board)), path: to.path });
+const step = (from, to, doc) => (doc.board === from.board ? to : { board: canChange() ? settle(tidyApprovals(carryOver(from.board, to.board, doc.board))) : carryOver(from.board, to.board, doc.board), path: to.path });
 
 /**
  * The main board plus undo history. The document is saved after every change, and follows what other tabs and people save.
@@ -82,13 +82,18 @@ export function useDocument(project, onRefused = () => {}) {
 
   // Edits in the same group (typing in one field) become a single undo step. What changed goes into the history of each
   // task, unless it is quiet.
-  const change = useCallback((fn, group = null, { isQuiet = false } = {}) => {
-    if (!canChange()) { refused.current(); return; }
+  const change = useCallback((fn, group = null, { isQuiet = false, isApproval = false } = {}) => {
+    const isFree = canChange();
+    if (!isFree && !isApproval) { refused.current(); return; }
     edited.current = true;
     setState((s) => {
       let next = fn(s.doc);
       if (next === s.doc) return s;
-      if (next.board !== s.doc.board) next = { ...next, board: settle(isQuiet ? next.board : withHistory(s.doc.board, next.board, me())) };
+      // Someone who can only view, changes nothing but their approval.
+      if (next.board !== s.doc.board && isFree) {
+        const board = tidyApprovals(next.board);
+        next = { ...next, board: settle(isQuiet ? board : withHistory(s.doc.board, board, me())) };
+      }
       const isSame = group && group === s.group && s.past.length;
       const past = isSame ? [...s.past.slice(0, -1), { before: s.past.at(-1).before, after: next }] : [...s.past, { before: s.doc, after: next }].slice(-LIMIT);
       return { ...s, doc: next, past, future: [], group };

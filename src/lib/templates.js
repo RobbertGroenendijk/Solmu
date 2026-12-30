@@ -6,9 +6,9 @@ import { readShared, writeShared } from './shared.js';
 const KEY = 'solmu:templates';
 const ends = [{ id: 'start', kind: 'start' }, { id: 'done', kind: 'done', name: 'Done' }];
 
-/** A task as it is before anyone starts: without statuses, dates, links to Jira, time spent, comments and history. */
+/** A task as it is before anyone starts: without statuses, dates, links to Jira, time spent, approvals, comments and history. */
 function asNew(node) {
-  const { comments, history, spent, ...rest } = node;
+  const { comments, history, spent, approvals, ...rest } = node;
   return {
     ...rest, status: 'todo', due: null, jira: null,
     inside: node.inside && { ...node.inside, nodes: node.inside.nodes.map(asNew), wires: node.inside.wires.map(({ seen, ...w }) => w) },

@@ -214,7 +214,7 @@ textarea { resize: vertical; display: block; }
 .node-head { position: relative; display: flex; align-items: stretch; min-height: 44px; background: #d8d8d8; color: var(--ink); border-radius: 5px 5px 0 0; }
 .node-work .node-head, .node-merge .node-head { background: #616161; color: #fff; }
 .node-merge, .node-merge .node-head { border-radius: 22px 5px 5px 22px; }
-.node-notify .node-head, .node-chart .node-head, :is(.node-combine, .node-split) .node-head, .node-milestone .node-head { background: #616161; color: #fff; }
+.node-notify .node-head, .node-chart .node-head, :is(.node-combine, .node-split) .node-head, .node-milestone .node-head, .node-approval .node-head { background: #616161; color: #fff; }
 :is(.node-combine, .node-split) .node-head:last-child, :is(.node-combine, .node-split) .node-head:last-child .flag { border-bottom-right-radius: 5px; }
 .descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child), .descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child) .flag { border-bottom-right-radius: 5px; }
 :is(.node-combine, .node-split) .node-head:last-child { border-bottom-left-radius: 5px; }
@@ -868,3 +868,17 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .people-list li > .is-access { flex-basis: 100%; margin: 0 0 6px; }
 .sees-button { flex-basis: 100%; justify-content: flex-start; margin: -6px 0 0 -12px; }
 .invite .is-access { margin-top: 10px; }
+
+/* Approval nodes */
+.approvers { list-style: none; margin: 0; padding: 0; }
+.approvers li { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.approvers li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.approvers small { color: var(--muted); white-space: nowrap; }
+.approvers .dot { flex: none; }
+.node .approvers { padding: 6px 14px 8px; }
+.node .approve-button { margin: 0 14px 12px; }
+.approve-row { display: flex; gap: 8px; margin: 4px 0 14px; }
+.approver-add { display: flex; gap: 8px; margin-top: 6px; }
+.approver-add :is(input, select) { flex: 1; min-width: 0; }
+.need-count { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.need-count select { width: 70px; }

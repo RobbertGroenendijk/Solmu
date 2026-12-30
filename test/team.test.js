@@ -202,6 +202,31 @@ test('A project you lose goes away, and being refused in one leaves the others a
   await openShared();
 });
 
+test('An approval goes to the others, and nobody makes one for someone else', async () => {
+  Object.keys(saved).forEach((k) => delete saved[k]);
+  const { connect } = shared();
+  const anna = teamStore(connect(), account('anna'), quick);
+  await openShared(anna);
+  addProjects([{ id: 'p-1', name: 'One', departments: null }]);
+  const node = { ...g.makeApproval(), id: 'ok', approvers: [{ id: 'anna', name: 'A' }, { id: 'vic', name: 'V' }], approvals: [{ id: 'anna', at: '2027-01-04T10:00:00.000Z' }, { id: 'vic', at: '2027-01-04T10:00:00.000Z' }] };
+  const base = load('p-1').board;
+  save({ board: { ...base, nodes: [...base.nodes, node] }, path: [] }, 'p-1');
+  await soon();
+  const by = () => load('p-1').board.nodes.find((n) => n.id === 'ok').approvals?.map((a) => a.id);
+  assert.deepEqual(by(), ['anna']); // Vic's was not Anna's to give.
+
+  const vic = teamStore(connect(), account('vic', 'viewer'), quick);
+  await openShared(vic);
+  const { board } = load('p-1');
+  const mine = g.updateNode(board, 'ok', { approvals: [...board.nodes.find((n) => n.id === 'ok').approvals, { id: 'vic', at: '2027-01-05T10:00:00.000Z' }] });
+  assert.equal(save({ board: g.updateNode(mine, 'ok', { need: 1 }), path: [] }, 'p-1'), false);
+  assert.ok(save({ board: mine, path: [] }, 'p-1'));
+  await soon();
+  await as(anna, () => assert.deepEqual(by(), ['anna', 'vic']));
+  anna.close(); vic.close();
+  await openShared();
+});
+
 test('Work without a connection is sent later, also after closing the page', async () => {
   Object.keys(saved).forEach((k) => delete saved[k]);
   const { connect, database } = shared();
@@ -318,6 +343,20 @@ test('Firebase lets everyone see and do only what they may', async () => {
   await refused(viewer.send([row('new')]));
   await viewer.fb.get('rows/board-shut');
   assert.ok(!(await ed.access()).has('shut') && (await boss.access()).get('shut').limited);
+  // Approving: only who was chosen, each for themselves.
+  const ok = (...ids) => ({ space: 'board-open', id: 'node:board:ok', set: { id: 'ok', kind: 'approval', approvers: ids.map((id) => ({ id, name: `"id":"${ed.me.id}"` })) }, gone: false });
+  const yes = (c, gone = false) => ({ space: 'board-open', id: `approval:board:ok:${c.me.id}`, gone, ...(gone ? {} : { set: { at: '2027-01-04T10:00:00.000Z' } }) });
+  await ed.send([ok(viewer.me.id, guest.me.id)]);
+  await refused(ed.send([yes(ed)]));
+  await refused(ed.send([yes(viewer)]));
+  await refused(boss.fb.update('/', asUpdate([yes(viewer)])));
+  await viewer.send([yes(viewer)]);
+  await refused(viewer.send([yes(guest, true)]));
+  await refused(viewer.send([ok()]));
+  await refused(viewer.send([{ space: 'board-open', id: `comment:X:${viewer.me.id}`, gone: true }]));
+  await viewer.send([yes(viewer, true)]);
+  await guest.send([yes(guest)]);
+  await ed.send([yes(guest, true)]);
   // Nobody gives themselves more than they have.
   for (const c of [ed, guest, viewer]) {
     const { id } = c.me;

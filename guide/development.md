@@ -61,6 +61,7 @@ In `src/lib/`, without React unless noted:
 | `time.js` | Time estimates: reading, writing and adding up |
 | `dates.js` | Dates without a time, and working days |
 | `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
+| `approval.js` | Approval nodes: who can approve, and whether enough people did |
 | `outlook.js` | Whether a milestone will be made |
 | `keys.js` | Making and reading the keys of tasks |
 | `move.js` | Moving a task to another board, with its wires |
@@ -104,6 +105,7 @@ In `src/components/`, the main ones:
 | `Workload.jsx` | Work per person, and estimates next to time spent, in Overview |
 | `Talk.jsx` | Comments and history in the side panel |
 | `TemplateDialog.jsx` | Picks a template, and manages them |
+| `Approval.jsx` | Approval nodes, on the card, in the side panel and in Overview |
 | `Outlook.jsx` | Whether a milestone will be made, on its card and in Parameters |
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
@@ -158,6 +160,7 @@ node = {
 | `combine` | | Passes dependencies on, and nothing else |
 | `split` | | Passes dependencies on, one sub-task at a time. What it splits into is not saved: see `partsOf()` |
 | `milestone` | | Passes dependencies on. Uses `due` |
+| `approval` | `approvers: [{ id, name }]`, `need`, `approvals: [{ id, at }]` | Passes dependencies on once enough people approved. See `approval.js` |
 | `notify` | `when`, `people` | Nothing comes after it |
 
 **Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node, and `split/KEY` a single sub-task on a split node. Both act as a merge node with one source. After every edit, `tidySplits()` takes away wires from pins that no longer exist. A wire between two sub-tasks of the same task is stored in that task's own graph.
@@ -188,7 +191,7 @@ The tests also use a graph without a context that is not the main board. That wo
 
 1. A component calls an action in `App.jsx`, such as `setFlag`.
 2. The action calls a function from `graph.js` that returns a new graph. `editInside()` does this for a graph deeper inside.
-3. `useDocument.change()` compares it with the one before and adds what changed to the history of each task (`withHistory()`). Then it stores it, adds the old one to the undo history, and runs `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
+3. `useDocument.change()` compares it with the one before and adds what changed to the history of each task (`withHistory()`). Then it stores it, adds the old one to the undo history, and runs `tidyApprovals()`, which takes approvals away when work before them is opened again, and `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
 4. `buildScene()` works out the cards, frames and wires, and `BoardView` draws them.
 5. The document is saved 200 ms later, or right away when the page closes.
 

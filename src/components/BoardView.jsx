@@ -53,7 +53,7 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
 });
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
+export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onApprove, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
@@ -412,7 +412,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
           <TaskCard key={c.key} graph={c.graph} node={c.node} id={c.key} x={place(c).x} y={place(c).y} pins={c.pins} lit={lit}
             isFolded={folds[c.node.key] ?? settings.cards === 'collapsed'} onFold={fold}
             selected={chosenKey === c.key || chosenKey?.startsWith(`${c.key}/`) ? chosenKey : null}
-            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onGo={onGo} onAddSubTask={onAddSubTask} onEnter={onEnter} />
+            onMeasure={onMeasure} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onOpenTriggers={openTriggers} onOpenCharts={openCharts} onSendNotice={onSendNotice} onApprove={onApprove} onGo={onGo} onAddSubTask={onAddSubTask} onEnter={onEnter} />
         ))}
         {start && end && (
           <svg className="wires wires-front" aria-hidden="true">

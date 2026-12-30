@@ -155,6 +155,10 @@ const everyNode = () => dated({
     description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
   },
   { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. From the estimates it says whether that will work out. See Timeline at the top for all dates.' },
+  {
+    id: 'plan', kind: 'approval', name: 'Plan approved', approvers: [{ id: 'anna', name: 'Anna' }, { id: 'ben', name: 'Ben' }], need: 1, approvals: [{ id: 'anna', at: '2026-12-01T09:00:00.000Z' }],
+    description: 'Approval node: what comes after it waits until the right people approve. You choose who, and whether all of them have to. Everyone can only approve for themselves.',
+  },
   { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
   task('routes', 'design', 'Try the routes', 'Only waits for the blockout, through the split node. So it can start before the level is ready.', 'todo'),
   task('mix', 'audio', 'Mix the sound', 'Only waits for the background sound.', 'todo'),
@@ -165,7 +169,7 @@ const everyNode = () => dated({
   task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done. Its due date turns red when the work before it takes too long.', 'todo'),
   { id: 'all', kind: 'chart', view: 'departments', scope: 'before', charts: [{ view: 'number', scope: 'before' }], name: 'Everything by department', description: 'The same kind of node with two charts. Any node can show them: see Visualiser in Parameters.' },
 ], [
-  ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'],
+  ['start', 'layout'], ['layout', 'plan'], ['plan', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'],
   ['build', 'parts'], [`parts/${keyFor(`${NODES_ID}/build/blockout`)}`, 'routes'], [`parts/${keyFor(`${NODES_ID}/build/sound`)}`, 'mix'], ['routes', 'test'], ['mix', 'test'],
   ['date', 'all'], ['all', 'done'],
   // The team was last told when nothing had started, so there is something to send.
