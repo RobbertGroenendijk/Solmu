@@ -85,3 +85,53 @@ test('Saved without the fields that are empty, a project reads the same', () => 
   assert.deepEqual(readMain(JSON.parse(text).board).board, x);
   assert.ok(text.length < JSON.stringify({ board: x, path: [] }).length * 0.8);
 });
+
+test('A loose merge node before an approval can point at what comes after it', () => {
+  const later = 'LATERX';
+  const x = main({ ...raw([
+    { ...t('first', [{ ...t('in'), forApproval: true }, { id: 'loose', kind: 'merge', sources: [later] }, { id: 'date', kind: 'milestone' }], [['in', 'date']]) },
+    { id: 'a', kind: 'approval' }, { ...t('later'), key: later, forApproval: true },
+  ], [['first', 'a'], ['a', 'later']]) });
+  assert.deepEqual(tasksFor(x, 'a').map((k) => k.id), ['in']);
+  assert.deepEqual([g.flagOf(x, 'first'), g.flagOf(x, 'a'), g.flagOf(x, 'later')], ['ready', 'todo', 'todo']);
+});
+
+test('A cut sub-task before work that another sub-task of the same task waits for', () => {
+  const x = main(raw([t('big', [t('one', 'cut'), t('two')]), t('between')], [['big/one', 'between'], ['between', 'big/two']]));
+  assert.deepEqual([g.flagOf(x, 'between'), g.flagOf(x, 'big/two'), g.flagOf(x, 'big')], ['blocked', 'blocked', 'blocked']);
+  assert.equal(g.cutReason(x, 'between'), '“one” was cut');
+  const all = main(raw([t('big', [t('one', 'cut'), t('two', 'cut')]), t('after')], [['big/one', 'after']]));
+  assert.equal(g.cutReason(all, 'after'), '“big” was cut');
+});
+
+test('Random projects can always be worked out, whatever is in them', () => {
+  let seed = 5;
+  const roll = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  const keys = [];
+  let count = 0;
+  const board = (depth) => {
+    const nodes = Array.from({ length: 2 + roll(8) }, () => {
+      const id = `n${count += 1}`;
+      const kind = keys.length ? ['work', 'work', 'work', 'work', 'merge', 'approval', 'milestone', 'split'][roll(8)] : 'work';
+      if (kind !== 'work') return { id, kind, name: id, sources: [keys[roll(keys.length)]] };
+      const task = { ...t(id), key: Array.from({ length: 6 }, (_, i) => 'ABCDEFGHJK'[Math.floor(count / 10 ** i) % 10]).join(''), status: ['todo', 'todo', 'done', 'cut', 'blocked'][roll(5)], forApproval: !roll(2), estimate: roll(3) * 8 };
+      keys.push(task.key);
+      return depth && !roll(3) ? { ...task, inside: board(depth - 1) } : task;
+    });
+    const end = () => { const n = nodes[roll(nodes.length)]; const subs = n.inside?.nodes.filter((s) => s.kind === 'work') || []; return subs.length && roll(2) ? `${n.id}/${subs[roll(subs.length)].id}` : n.id; };
+    return raw(nodes, Array.from({ length: nodes.length * 2 }, () => [end(), roll(5) ? end() : 'done']));
+  };
+  for (let i = 0; i < 400; i += 1) {
+    keys.length = 0;
+    const x = main(board(2));
+    assert.ok(g.leafTasks(x).every((task) => task.flag));
+    workloadOf(x);
+    g.boardsOf(x).forEach((b) => b.nodes.forEach((n) => { g.needs(b, n.id); g.cutReason(b, n.id); tasksAt(b, n.id); }));
+  }
+});
+
+test('A wire that comes from a copy of a board gets an id of its own', () => {
+  const x = { ...graph([t('a'), t('b'), t('c')], [['a', 'b']]) };
+  const next = g.addWire(x, 'b', 'c', { id: x.wires[0].id });
+  assert.equal(new Set(next.wires.map((w) => w.id)).size, 2);
+});

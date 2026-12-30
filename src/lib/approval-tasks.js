@@ -13,10 +13,21 @@ export const tasksFor = (graph, id) => once(graph, `for approval ${id}`, () => {
     const isFirst = !g.wires.some((w) => w.to === nodeId && nodeOf(g, splitKey(w.from).card)?.kind !== 'start');
     if (g.context && isFirst) yield back(g.context.outer, g.context.id);
   };
-  /** Everything in the board of a task, from what nothing on it comes after. */
+  /**
+   * What the board of a task has to finish: work that nothing comes after, and what is wired to its end. A merge node that leads
+   * nowhere holds nothing up, so what it points at can come after this approval.
+   */
   const within = function* within(g) {
-    const goesOn = new Set(g.wires.filter((w) => !['done', 'notify'].includes(nodeOf(g, splitKey(w.to).card)?.kind)).map((w) => splitKey(w.from).card));
-    for (const n of g.nodes) if (!goesOn.has(n.id)) yield visit(g, n.id);
+    const kindAt = (key) => nodeOf(g, splitKey(key).card)?.kind;
+    // Work can go on to a node that leads nowhere itself, such as a milestone at the side.
+    const leads = new Set(g.nodes.filter((n) => ['work', 'approval'].includes(n.kind)).map((n) => n.id));
+    for (let size = -1; size !== leads.size;) {
+      size = leads.size;
+      for (const w of g.wires) if (kindAt(w.to) === 'done' || leads.has(splitKey(w.to).card)) leads.add(splitKey(w.from).card);
+    }
+    const goesOn = new Set(g.wires.filter((w) => kindAt(w.to) !== 'done' && leads.has(splitKey(w.to).card)).map((w) => splitKey(w.from).card));
+    const isWired = new Set(g.wires.filter((w) => kindAt(w.to) === 'done').map((w) => splitKey(w.from).card));
+    for (const n of g.nodes) if (!goesOn.has(n.id) && (n.kind === 'work' || isWired.has(n.id))) yield visit(g, n.id);
   };
   const visit = function* visit(g, nodeId) {
     const place = placeOf(g, nodeId);

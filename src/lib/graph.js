@@ -464,6 +464,12 @@ function prepare(root) {
   }
 }
 
+/**
+ * Whether a task is cut as a whole, by itself or because all of its sub-tasks are. This doesn't ask for its status: another
+ * sub-task of it can wait for the very work that wants to know.
+ */
+const isAllCut = (node) => node.status === 'cut' || (hasSubTasks(node) && subTasks(node).every(isAllCut) && !node.inside.wires.some((w) => find(node.inside, w.to)?.kind === 'done' && find(node.inside, w.from)?.kind === 'merge'));
+
 /** Names of the cut work that comes before a task, directly or through other work. */
 function causesBefore(graph, id) {
   return once(graph, `causes ${id}`, () => unique([
@@ -473,8 +479,8 @@ function causesBefore(graph, id) {
       if (status !== 'cut') return [];
       // When a whole task is cut, that is the one to name.
       const ids = s.key.split('/');
-      const outermost = ids.map((_, i) => ids.slice(0, i + 1).join('/')).find((key) => statusOf(s.graph, key) === 'cut');
-      return [labelOf(s.graph, outermost)];
+      const outermost = ids.map((_, i) => ids.slice(0, i + 1).join('/')).find((key) => isAllCut(find(s.graph, key)));
+      return [labelOf(s.graph, outermost || s.key)];
     }),
     ...(graph.context?.causes || []),
   ]));
@@ -748,7 +754,9 @@ export function addWire(graph, from, to, { seen, id = newId(), isPartial } = {})
   if (wireProblem(graph, from, to, isPartial)) return graph;
   const shared = sharedTask(from, to);
   if (shared) return editInside(graph, [shared], (g) => addWire(g, splitKey(from).sub, splitKey(to).sub, { seen, id, isPartial }));
-  return { ...graph, wires: [...graph.wires, { id, from, to, ...(seen ? { seen } : {}) }] };
+  // A wire that moves here from a copy of this board can have an id that is taken.
+  const own = graph.wires.some((w) => w.id === id) ? newId() : id;
+  return { ...graph, wires: [...graph.wires, { id: own, from, to, ...(seen ? { seen } : {}) }] };
 }
 
 export const removeWire = (graph, id) => ({ ...graph, wires: graph.wires.filter((w) => w.id !== id) });
