@@ -238,7 +238,7 @@ Tells people about the tasks wired into it. See below.
 
 Boxes keep a board tidy. They only organise what you see: they have no wires, and change nothing about statuses, progress or the timeline.
 
-Add one with **Add node**, or with Shift+O for a group box and Shift+P for a comment box. Click its title to change it in Parameters, or double-click to go straight to the title there. Both kinds have a title, a description below it, and a colour. Choose whether the colour fills the box or is only an outline.
+Add one with **Add node**, or with `Shift+O` for a group box and `Shift+P` for a comment box. Click its title to change it in Parameters, or double-click to go straight to the title there. Both kinds have a title, a description below it, and a colour. Choose whether the colour fills the box or is only an outline.
 
 A **group box** holds nodes together:
 
@@ -246,7 +246,7 @@ A **group box** holds nodes together:
 - Drag the box by its title, and everything in it moves along.
 - Drag the corner to make it larger. Cards that it reaches around then go in. It never gets too small for what is in it.
 - Double-click inside it to add a node there.
-- With a card selected, Shift+O makes a box around that card.
+- With a card selected, `Shift+O` makes a box around that card.
 - A node is in one group box at a time, and a group box can't be in another one.
 
 With **auto layout**, a group box is as large as its nodes need, and other cards stay out of it. Dragging a card in or out keeps auto layout on. Moving the whole box turns it off.
@@ -388,6 +388,8 @@ The **i** in the search bar explains all of this too, with examples to click.
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
 | Add a node | `Tab`, or double-click the canvas | Add node |
+| Add a group box, around the selected card if there is one | `Shift+O` | Add node |
+| Add a comment box | `Shift+P` | Add node |
 | Search tasks | `/` or `Ctrl+K` | The magnifying glass at the top right |
 | Connect | Drag between ports, or click one and then the other | The same |
 | Add a connected node | Pull a wire onto empty canvas | The same |
