@@ -222,6 +222,50 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     addInside([...here.current, ...key.split('/')]);
   }, [addInside, setFold]);
 
+  /** From here on the new task is what you work on, so its name is ready to type. */
+  const startOn = (at, id) => {
+    setSelected({ type: 'node', key: [...at, id].slice(path.length).join('/') });
+    setPane(true);
+    focusSoon('node-name');
+  };
+  // On the timeline there is no spot to choose. A new task goes inside the one that is selected, if that still shows there.
+  const chosenRow = (key) => {
+    const place = key && g.find(graph, key) && g.locate(graph, key);
+    const kind = place && g.nodeOf(place.graph, place.id).kind;
+    return ['work', 'milestone'].includes(kind) && !(kind === 'work' && ['done', 'cut'].includes(g.flagOf(place.graph, place.id))) ? { ...place, kind } : null;
+  };
+  const addOnTimeline = (key) => {
+    const row = chosenRow(key);
+    const at = !row ? path : [...g.pathOf(row.graph), ...(row.kind === 'work' ? [row.id] : [])];
+    const task = newTask();
+    editAt(at, (x) => {
+      const next = g.addBelow(x, dressed(task, x));
+      return inSequence ? g.afterPrevious(next, task.id) : next;
+    });
+    startOn(at, task.id);
+  };
+  const addAfter = (key) => {
+    const { graph: level, id } = g.locate(graph, key);
+    const at = g.pathOf(level);
+    const task = newTask();
+    editAt(at, (x) => g.addWire(g.addBelow(x, dressed(task, x)), id, task.id));
+    startOn(at, task.id);
+  };
+  /** The options behind a row of the timeline. */
+  const actOnRow = (action, key) => {
+    const { graph: level, id } = g.locate(graph, key);
+    const at = g.pathOf(level);
+    ({
+      details: () => { setSelected({ type: 'node', key }); setPane(true); },
+      open: () => enter(key),
+      show: () => { setOnTimeline(false); setTimeout(() => goToFound({ at, id }), 0); },
+      inside: () => addOnTimeline(key),
+      after: () => addAfter(key),
+      move: () => askMove(at, id),
+      delete: () => removeTask(at, id),
+    })[action]();
+  };
+
   const setDepartment = (key, department) => {
     const place = g.locate(graph, key);
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { department }));
@@ -365,11 +409,10 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   const toNotify = notifying && g.graphsAlong(board, notifying.path)[notifying.path.length];
   const chosenKey = selected?.type === 'node' && g.find(graph, selected.key) ? selected.key : null;
 
-  /** New nodes need a spot on the board, so that shows first. */
-  const askNode = () => {
-    setOnTimeline(false);
-    setTimeout(() => canvas.current.openMenu(), 0);
-  };
+  /** On the board you choose what to add and where. On the timeline it is always a task. */
+  const askNode = () => (onTimeline ? addOnTimeline(chosenKey) : canvas.current.openMenu());
+  const under = onTimeline ? chosenRow(chosenKey) : null;
+  const isUnder = under?.kind === 'work';
 
   const keys = useRef(null);
   keys.current = (e) => {
@@ -459,7 +502,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       </header>
 
       <div className="tools">
-        <button className="button is-main" title="Add node (Tab)" onClick={askNode}><Icon name="plus" />Add node</button>
+        <button className="button is-main" title={onTimeline ? (isUnder ? `Add a sub-task to “${g.labelOf(under.graph, under.id)}”` : 'Add a task to this board') : 'Add node (Tab)'} onClick={askNode}><Icon name="plus" />{!onTimeline ? 'Add node' : isUnder ? 'Sub-task' : 'Add task'}</button>
         <button className={`button auto-layout${onTimeline ? ' is-on' : ''}`} title="Timeline (T)" aria-label="Timeline" aria-pressed={onTimeline} onClick={() => setOnTimeline(!onTimeline)}><Icon name="timeline" /><span className="wide-only">Timeline</span></button>
         <LayoutMenu disabled={onTimeline} auto={graph.auto || expanded} fixed={expanded} spread={expanded} canSpread={hasNested(graph)} onSpread={toggleSpread} align={alignOf(graph)} snap={snap} onAuto={toggleAuto} onAlign={setAlign} onSnap={toggleSnap}
           onSnapAll={() => editGraph((x) => snapAll(x, Number(settings['grid-size'])))} onSettings={() => setSettingsOpen(true)} />
@@ -478,7 +521,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
         </div>
-        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => setSelected(key && { type: 'node', key })} onEnter={enter} onFill={fillEstimates} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
+        {onTimeline && <Timeline key={`timeline ${path.join(' ')}`} graph={graph} withTime={settings.time === 'on'} selected={selected?.type === 'node' ? selected.key : null} lit={lit} onSelect={(key) => { setSelected(key && { type: 'node', key }); if (key) setPane(true); }} onEnter={enter} onAct={actOnRow} onFill={fillEstimates} overtime={doc.board.overtime} onOvertime={(overtime) => editAt([], (b) => ({ ...b, overtime }), 'overtime')} />}
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />

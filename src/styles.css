@@ -603,10 +603,15 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .time-row.is-dim { opacity: .3; }
 .time-row.is-selected { background: #ffffff1a; }
 .time-name { position: sticky; left: 0; z-index: 3; flex: none; width: var(--names); height: 100%; display: flex; align-items: center; background: var(--pane); border-right: 1px solid var(--line); }
+.time-name { scroll-margin-top: calc(var(--head) + 4px); }
 .time-row.is-selected .time-name { background: var(--raised); }
 .time-name .fold-toggle { width: 24px; }
 .time-name .fold-toggle .icon { width: 15px; height: 15px; color: var(--text); }
-.time-title { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding-right: 8px; text-align: left; }
+.time-title { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding-right: 4px; text-align: left; }
+.time-more { flex: none; width: 28px; height: 100%; display: grid; place-items: center; color: var(--muted); }
+.time-more .icon { stroke-width: 2; }
+@media (hover: hover) { .time-more:hover { color: #fff; background: var(--raised); } .time-menu button:hover { background: var(--raised); } }
+.time-menu button:focus { background: var(--raised); outline: none; }
 .time-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .time-length { flex: none; margin-left: auto; display: flex; gap: 4px; font-variant-numeric: tabular-nums; }
 .time-length i { font-style: normal; }
@@ -696,6 +701,9 @@ input[type='date'] { color-scheme: dark; appearance: none; }
   .button, .icon-button { height: 42px; }
   .narrow-only { display: inline; }
   .timeline { top: 64px; }
+  /* Parameters take half the screen, so the timeline gets what is left of it. */
+  .has-pane .timeline { top: 0; border-top: 0; }
+  .has-pane:has(.timeline) :is(.search, .crumbs) { display: none; }
   .manage .bar { flex-wrap: nowrap; }
   .manage nav { flex: 1; max-width: 260px; }
   .manage-page { padding: 18px 14px 80px; }

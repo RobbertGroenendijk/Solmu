@@ -219,7 +219,9 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 - A bar runs from when a task can start to when it can be ready. It has the colour of its status. A dashed box is a task without an estimate.
 - To the right of the name is the estimate, such as `4h`, `3d`, `1w` or `1m`. For a task with sub-tasks they are added up, so its bar can be shorter when work happens at the same time. On a phone you see the two longest parts.
 - A white mark is a due date. Red means it won't be made. A diamond is a milestone.
-- Click a task to select it. Lines show what it waits for and what waits for it. Double-click to open its board.
+- Click a task to open its parameters. Lines show what it waits for and what waits for it. Double-click to open its board.
+- **Add a task** with the plus button at the top. With a task selected it says **Sub-task**, and the new one goes inside that task. Press an empty spot first to add a task to the board itself.
+- **The three dots** behind a task have more: open its board, show it on the board, add a sub-task or a task after it, move it, or delete it.
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.
 - Work that is done or cut is not shown. The line at the bottom says how much that is.
 
