@@ -168,6 +168,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       notify: () => g.makeNotify(settings.trigger),
       chart: () => g.makeChart(settings.chart),
       combine: g.makeCombine,
+      split: g.makeSplit,
       milestone: g.makeMilestone,
       task: newTask,
     }[type](), at, wire);
@@ -318,8 +319,8 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     const level = g.graphsAlong(board, at).at(-1);
     const task = g.nodeOf(level, id);
     if (!task || g.isEnd(task)) { say('The start and done nodes always stay.'); return; }
-    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : task.kind === 'milestone' ? `the milestone${task.name ? ` “${task.name}”` : ''}` : `“${task.name || 'Untitled task'}”`;
-    const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id) : [], level, id);
+    const name = task.kind === 'merge' ? `the merge node for “${g.labelOf(level, id)}”` : task.kind === 'notify' ? 'the notify node' : task.kind === 'chart' ? 'the visualiser' : task.kind === 'combine' ? 'the combine node' : task.kind === 'split' ? 'the split node' : task.kind === 'milestone' ? `the milestone${task.name ? ` “${task.name}”` : ''}` : `“${task.name || 'Untitled task'}”`;
+    const lost = lostMerges(task.kind === 'work' ? g.mergesOf(level, id).filter((m) => m.kind === 'merge') : [], level, id);
     editAt(at, (x) => g.removeTask(x, id));
     // Leave the panel on the task it was in, if it showed the one that is gone.
     const gone = [...at, id];

@@ -23,7 +23,7 @@ const DAYS = {
     'design/rules': 0.5, 'design/timing': 0.5, 'anim/pose': 1, 'anim/final': 3, 'code/input': 2, 'code/damage': 1,
     'vfx/trail': 2, 'vfx/impact': 1, 'audio/swing': 0.5, 'audio/impact': 0.5, qa: 1,
   },
-  'example-3-nodes': { layout: 1, 'build/blockout': 2, 'build/props': 4, 'build/light': 1, 'build/sound': 1, place: 0.5, test: 1 },
+  'example-3-nodes': { layout: 1, 'build/blockout': 2, 'build/props': 4, 'build/light': 1, 'build/sound': 1, routes: 0.5, mix: 1, place: 0.5, test: 1 },
 };
 const withTime = (nodes, days, path = '') => nodes.map((n) => ({
   ...n, estimate: days[path + n.id] * DAY || null, inside: n.inside ? { ...n.inside, nodes: withTime(n.inside.nodes, days, `${path}${n.id}/`) } : null,
@@ -152,6 +152,9 @@ const everyNode = () => dated({ 'build/props': { priority: 'high' }, place: { pr
     description: 'Notify node: collects changes of what is wired in, until you send them. Click its label to choose which changes. Press Send to see the message.',
   },
   { id: 'date', kind: 'milestone', name: 'Level is playable', due: inDays(15), description: 'Milestone node: a date that everything before it has to make. It turns red when that won’t work out. See Timeline at the top for all dates.' },
+  { id: 'parts', kind: 'split', name: 'Level in parts', description: 'Split node: the reverse of a combine node. One wire goes in, and each sub-task gets a wire of its own.' },
+  task('routes', 'design', 'Try the routes', 'Only waits for the blockout, through the split node. So it can start before the level is ready.', 'todo'),
+  task('mix', 'audio', 'Mix the sound', 'Only waits for the background sound.', 'todo'),
   { id: 'half', kind: 'chart', view: 'ring', scope: 'before', name: 'Level so far', description: 'Visualiser node: shows how everything before it is going. Click its label for another chart. Dependencies pass through it.' },
   { id: 'hero', kind: 'merge', sources: [keyFor('example-1-character/model'), keyFor('example-1-character/controls')], description: 'Merge node: follows one or more tasks on other boards. Click one to go there.' },
   { id: 'both', kind: 'combine', name: 'Level and character', description: 'Combine node: turns many wires into one. What comes after it waits for everything wired in.' },
@@ -159,7 +162,9 @@ const everyNode = () => dated({ 'build/props': { priority: 'high' }, place: { pr
   task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done. Its due date turns red when the work before it takes too long.', 'todo'),
   { id: 'all', kind: 'chart', view: 'departments', scope: 'before', name: 'Everything by department', description: 'The same kind of node with another chart.' },
 ], [
-  ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'], ['date', 'all'], ['all', 'done'],
+  ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'],
+  ['build', 'parts'], [`parts/${keyFor(`${NODES_ID}/build/blockout`)}`, 'routes'], [`parts/${keyFor(`${NODES_ID}/build/sound`)}`, 'mix'], ['routes', 'test'], ['mix', 'test'],
+  ['date', 'all'], ['all', 'done'],
   // The team was last told when nothing had started, so there is something to send.
   ['build', 'tell', 'todo'],
 ]));

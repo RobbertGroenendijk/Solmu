@@ -68,7 +68,7 @@ function KeyField({ value, onMessage }) {
 
 /** The boards a task is merged into. */
 function MergedInto({ graph, id, onGo }) {
-  const merges = g.mergesOf(graph, id, false);
+  const merges = g.mergesOf(graph, id, false).filter((m) => m.kind === 'merge');
   if (!merges.length) return null;
   return (
     <div className="field">
@@ -143,6 +143,27 @@ function VisualiserPanel({ graph, id, path, editAt, onRemove, onGo }) {
       <DescriptionField node={node} onChange={(description) => set({ description }, `${path.join('/')}/${id}:description`)} />
       <VisualiserFields graph={graph} node={node} set={set} onGo={onGo} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete visualiser</button></div>
+    </>
+  );
+}
+
+/** A split node: the task that is wired in, and what it splits into. */
+function SplitPanel({ graph, id, path, editAt, onGo, onRemove }) {
+  const node = g.nodeOf(graph, id);
+  const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
+  const isUsed = g.sourcesOf(graph, id).length > 0;
+  const parts = g.partsOf(graph, id);
+  return (
+    <>
+      <label className="field"><span>Name</span>
+        <input id="node-name" placeholder="Split" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+      </label>
+      <DependsOn graph={graph} id={id} editAt={editAt} label="Splits" />
+      {parts.length > 0 && <div className="field"><span>Into</span><MergedList graph={graph} id={id} onGo={onGo} /></div>}
+      <p className="hint">{parts.length ? 'Pull a wire from one of these on the card. What comes after it only waits for that one.' : isUsed ? 'This task has no sub-tasks yet. They show here once you add them.' : 'Pull one wire from a task with sub-tasks into this node. Each sub-task then gets a wire of its own.'}</p>
+      <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
+      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete split node</button></div>
     </>
   );
 }
@@ -344,7 +365,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
-  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, milestone: MilestonePanel }[place && g.nodeOf(place.graph, place.id).kind];
+  const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, split: SplitPanel, milestone: MilestonePanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">

@@ -62,7 +62,7 @@ test('paths go from the main board, and ** is any number of levels', () => {
 
 test('filters can be combined, listed and turned around', () => {
   const all = names('depth:1+').length;
-  assert.deepEqual(names('dept:audio depth:2'), ['Character sounds', 'Attack sounds']);
+  assert.deepEqual(names('dept:audio depth:2'), ['Character sounds', 'Attack sounds', 'Mix the sound']);
   assert.equal(names('dept:audio,vfx').length, names('dept:audio').length + names('dept:vfx').length);
   assert.equal(names('-dept:audio').length, all - names('dept:audio').length);
   assert.ok(names('dept:"game design"').includes('Review'));

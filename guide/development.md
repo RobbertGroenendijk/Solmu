@@ -133,10 +133,11 @@ node = {
 | `merge` | `sources: [key]` | Has no status of its own |
 | `chart` | `view`, `scope` | Passes dependencies on |
 | `combine` | | Passes dependencies on, and nothing else |
+| `split` | | Passes dependencies on, one sub-task at a time. What it splits into is not saved: see `partsOf()` |
 | `milestone` | | Passes dependencies on. Uses `due` |
 | `notify` | `when`, `people` | Nothing comes after it |
 
-**Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node. A wire between two sub-tasks of the same task is stored in that task's own graph.
+**Wire ends are paths of ids.** `model` is a task in the graph itself, and `model/textures` is a sub-task of it. The end `merge/KEY` is a single source of a merge node, and `split/KEY` a single sub-task on a split node. Both act as a merge node with one source. After every edit, `tidySplits()` takes away wires from pins that no longer exist. A wire between two sub-tasks of the same task is stored in that task's own graph.
 
 A wire into a notify node also has `seen`: the status that people were last told about.
 

@@ -1,5 +1,5 @@
 // Works out what is on the canvas and where, for one open graph.
-import { hasSubTasks, isEnd, linksOf, boardOf, passesOn, splitKey } from './graph.js';
+import { hasSubTasks, isEnd, linksOf, boardOf, partsOf, passesOn, splitKey } from './graph.js';
 import { GRID, arrange } from './layout.js';
 
 // A frame shows the board of a task in place: a head like that of a card, and the sub-tasks below it.
@@ -61,7 +61,7 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     // In the order of where the wires come from, so they cross less.
     const pinsOf = (id) => g.wires.filter((w) => w.to === id).map((w) => {
       const { card, sub } = splitKey(w.from);
-      const list = byId.get(card).sources || byId.get(card).inside?.nodes.map((n) => n.id) || [];
+      const list = byId.get(card).sources || (byId.get(card).kind === 'split' && partsOf(g, card).map((s) => s.key)) || byId.get(card).inside?.nodes.map((n) => n.id) || [];
       return { id: w.id, y: spots.get(card)?.y ?? 0, row: sub ? list.indexOf(splitKey(sub).card) : -1 };
     }).sort((a, b) => a.y - b.y || a.row - b.row).map((p) => p.id).join(' ');
     for (const n of nodes) {

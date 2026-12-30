@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flagName, priorityName } from '../config.js';
 import { departmentOf } from '../lib/departments.js';
-import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
+import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, partsOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { dueOf } from '../lib/schedule.js';
 import { displayName } from '../lib/people.js';
@@ -103,6 +103,8 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const isNotify = node.kind === 'notify';
   const isChart = node.kind === 'chart';
   const isCombine = node.kind === 'combine';
+  const isSplit = node.kind === 'split';
+  const parts = isSplit ? partsOf(graph, node.id) : [];
   const isTask = node.kind === 'work';
   const isMerge = node.kind === 'merge';
   const isMilestone = node.kind === 'milestone';
@@ -113,12 +115,12 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const others = (isTask && !isFrame) || isMerge ? departmentIdsOf(graph, node.id).filter((d) => d !== departmentId) : [];
   const flag = flagOf(graph, node.id);
   const combined = isCombine ? sourcesOf(graph, node.id) : [];
-  const name = isMerge || isNotify || isChart || isCombine || isMilestone ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
+  const name = isMerge || isNotify || isChart || isCombine || isSplit || isMilestone ? labelOf(graph, node.id) : node.name || (isTask ? 'Untitled task' : 'Untitled');
   const marking = (d) => (markable.includes(d) ? { task: name, onMark, isMarked: marked === d } : null);
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} {...marking(d)} />);
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart', 'milestone'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart', 'split', 'milestone'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
         <button title={name}><strong><PriorityMark id={node.priority} />{name}</strong></button>
         {isTask && (
@@ -130,6 +132,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
         {isChart && <ViewLabel view={node.view} onOpen={(rect) => onOpenCharts(id, rect)} />}
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
+        {isSplit && <p><span>{parts.length ? `${parts.filter((s) => statusOf(s.graph, s.id) === 'done').length} of ${parts.length} done` : sourcesOf(graph, node.id).length ? 'No sub-tasks to split' : 'Nothing wired in yet'}</span></p>}
         {isMilestone && <p><span>{counted.length ? `${counted.filter((t) => t.flag === 'done').length} of ${counted.length} done` : 'Nothing wired in yet'}</span></p>}
         {isMerge && <p>{labels.length > 0 && <span className="labels">{labels}</span>}<span>{originOf(graph, node.id)}</span></p>}
       </div>
@@ -137,11 +140,11 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
       {hasSubTasks(node) && <OpenButton id={id} name={name} onEnter={onEnter} />}
       {(isTask || source) && <JiraLink task={source ? source.node : node} />}
       {isTask && <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />}
-      {(node.kind === 'done' || isMerge || combined.length > 0 || (isMilestone && sourcesOf(graph, node.id).length > 0)) && (
-        <span className={`flag flag-${flag}`} role="img" title={isCombine || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
+      {(node.kind === 'done' || isMerge || parts.length > 0 || combined.length > 0 || (isMilestone && sourcesOf(graph, node.id).length > 0)) && (
+        <span className={`flag flag-${flag}`} role="img" title={isCombine || isSplit || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
-      {node.kind !== 'done' && !isNotify && <Port id={id} side="out" label={name} />}
+      {node.kind !== 'done' && !isNotify && !isSplit && <Port id={id} side="out" label={name} />}
     </header>
   );
 }
@@ -240,6 +243,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
+      {node.kind === 'split' && partsOf(graph, node.id).length > 0 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
       {node.kind === 'combine' && <CombinedList graph={graph} id={node.id} cardKey={id} pins={pins} onGo={onGo} />}
       {isEnd(node) && <LinkList graph={graph} cardKey={id} side={node.kind === 'start' ? 'in' : 'out'} onGo={onGo} />}
       {node.kind === 'notify' && <NotifyBody graph={graph} node={node} id={id} onSend={onSendNotice} />}

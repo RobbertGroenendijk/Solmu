@@ -5,7 +5,7 @@
 // anything was sent, by hand or with undo, leaves nothing behind.
 import { TRIGGERS, flagName } from '../config.js';
 import { departmentOf } from './departments.js';
-import { cutReason, departmentIdOf, flagOf, boardsOf, nodeOf, placeOf, sourcesOf, trailOf } from './graph.js';
+import { cutReason, departmentIdOf, flagOf, boardsOf, nodeOf, placeOf, sourcesOf, tidySplits, trailOf } from './graph.js';
 
 const listeners = (board) => boardsOf(board)
   .flatMap((graph) => graph.nodes.filter((n) => n.kind === 'notify').map(({ id }) => ({ graph, id })));
@@ -49,7 +49,8 @@ function withSeen(board, marks) {
 }
 
 /** After every edit: new wires start from how things are now, and changes nobody listens for are let go. */
-export function settle(board) {
+export function settle(edited) {
+  const board = tidySplits(edited);
   const marks = new Map();
   for (const { graph, id } of listeners(board)) {
     const inputs = inputsOf(graph, id);

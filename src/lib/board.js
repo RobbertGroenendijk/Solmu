@@ -69,6 +69,6 @@ export function importInto(graph, file, main = graph) {
   other.nodes.filter(isEnd).forEach((n) => ids.set(n.id, graph.nodes.find((o) => o.kind === n.kind).id));
   const renamed = (end) => { const { card, sub } = splitKey(end); return sub ? `${ids.get(card)}/${sub}` : ids.get(card); };
   let next = other.nodes.filter((n) => !isEnd(n)).reduce((b, n) => addBelow(b, { ...n, id: ids.get(n.id) }), graph);
-  next = other.wires.reduce((b, w) => addWire(b, renamed(w.from), renamed(w.to), { seen: w.seen }), next);
+  next = other.wires.reduce((b, w) => addWire(b, renamed(w.from), renamed(w.to), { seen: w.seen, isPartial: true }), next);
   return { graph: next, added: other.nodes.filter((n) => !isEnd(n)).map((n) => ids.get(n.id)) };
 }

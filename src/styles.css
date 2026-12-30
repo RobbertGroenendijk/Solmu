@@ -214,11 +214,11 @@ textarea { resize: vertical; display: block; }
 .node-head { position: relative; display: flex; align-items: stretch; min-height: 44px; background: #d8d8d8; color: var(--ink); border-radius: 5px 5px 0 0; }
 .node-work .node-head, .node-merge .node-head { background: #616161; color: #fff; }
 .node-merge, .node-merge .node-head { border-radius: 22px 5px 5px 22px; }
-.node-notify .node-head, .node-chart .node-head, .node-combine .node-head, .node-milestone .node-head { background: #616161; color: #fff; }
-.node-combine .node-head:last-child, .node-combine .node-head:last-child .flag { border-bottom-right-radius: 5px; }
-.descriptions-hidden .node-combine .node-head:has(+ .node-description:last-child), .descriptions-hidden .node-combine .node-head:has(+ .node-description:last-child) .flag { border-bottom-right-radius: 5px; }
-.node-combine .node-head:last-child { border-bottom-left-radius: 5px; }
-.descriptions-hidden .node-combine .node-head:has(+ .node-description:last-child) { border-bottom-left-radius: 5px; }
+.node-notify .node-head, .node-chart .node-head, :is(.node-combine, .node-split) .node-head, .node-milestone .node-head { background: #616161; color: #fff; }
+:is(.node-combine, .node-split) .node-head:last-child, :is(.node-combine, .node-split) .node-head:last-child .flag { border-bottom-right-radius: 5px; }
+.descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child), .descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child) .flag { border-bottom-right-radius: 5px; }
+:is(.node-combine, .node-split) .node-head:last-child { border-bottom-left-radius: 5px; }
+.descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child) { border-bottom-left-radius: 5px; }
 .node-notify, .node-notify .node-head { border-top-right-radius: 22px; }
 .node-notify { border-bottom-right-radius: 22px; }
 .node-notify .bell { display: flex; align-items: center; justify-content: center; gap: 3px; width: 52px; background: #525252; color: #cfcfcf; border-top-right-radius: 22px; }

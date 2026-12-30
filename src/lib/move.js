@@ -52,7 +52,7 @@ export function moveTo(main, at, id, to) {
   const inNewPlace = (end) => (startsWith(end, old) ? [...path, ...end.slice(old.length)] : end).join('/');
   let lost = 0;
   const board = wires.reduce((g, w) => {
-    const next = addWire(g, inNewPlace(w.from), inNewPlace(w.to), { seen: w.seen, id: w.id });
+    const next = addWire(g, inNewPlace(w.from), inNewPlace(w.to), { seen: w.seen, id: w.id, isPartial: true });
     if (next === g) lost += 1;
     return next;
   }, placed);

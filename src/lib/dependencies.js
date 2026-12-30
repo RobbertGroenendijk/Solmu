@@ -1,5 +1,5 @@
 // What a task waits for and what waits for it, as lists to read and change. The rules themselves are in graph.js.
-import { boardsOf, flagOf, flowOf, isEnd, labelOf, locate, mergedOf, mergesOf, nodeOf, passesOn, pathOf, placeOf, rootOf, seenFrom, sourcesOf, titleOf, trailOf } from './graph.js';
+import { boardsOf, flagOf, flowOf, isEnd, labelOf, locate, mergedOf, mergesOf, nodeOf, passesOn, pathOf, splitKey, placeOf, rootOf, seenFrom, sourcesOf, titleOf, trailOf } from './graph.js';
 
 /** Nodes nobody works on, so what counts is what is behind them. A milestone does count: it has a name and a date. */
 const isBetween = (node) => (passesOn(node) && node.kind !== 'milestone') || node.kind === 'merge';
@@ -20,9 +20,11 @@ function collect(graph, id) {
     if (!node || isEnd(node) || seen.has(place)) return null;
     seen.add(place);
     const where = pathOf(at.graph).join('/') === pathOf(graph).join('/') ? null : `in ${titleOf(at.graph)}`;
+    const { card, sub } = splitKey(at.id);
+    const through = sub ? `through “${labelOf(at.graph, card)}”` : null; // One task on a merge or split node.
     list.push({
-      place, graph: at.graph, id: at.id, kind: node.kind, name: labelOf(there, key), wire: wire || null, path: path || null,
-      about: [where, why].filter(Boolean).join(', '), flag: node.kind === 'notify' ? null : flagOf(at.graph, at.id),
+      place, graph: at.graph, id: card, kind: node.kind, name: labelOf(there, key), wire: wire || null, path: path || null,
+      about: [where, why, through].filter(Boolean).join(', '), flag: node.kind === 'notify' ? null : flagOf(at.graph, at.id),
     });
     return { ...at, node };
   };
@@ -60,12 +62,12 @@ export function neededBy(graph, id) {
   const next = (found) => {
     if (!found || !isBetween(found.node)) return;
     const why = `through “${labelOf(found.graph, found.id)}”`;
-    targetsOf(found.graph, found.id).forEach((t) => next(add(t.graph, t.key, { why })));
+    targetsOf(found.graph, found.id, found.node.kind === 'split' ? (from, at) => from.startsWith(`${at}/`) : undefined).forEach((t) => next(add(t.graph, t.key, { why })));
   };
   const merged = (g, nodeId) => {
     const { key } = nodeOf(g, nodeId);
     mergesOf(g, nodeId, false).forEach((m) => targetsOf(m.graph, m.id, (from, at) => from === at || from === `${at}/${key}`)
-      .forEach((t) => next(add(t.graph, t.key, { why: 'through a merge node' }))));
+      .forEach((t) => next(add(t.graph, t.key, { why: `through a ${m.kind} node` }))));
   };
   targetsOf(graph, id).forEach((t) => next(add(t.graph, t.key, t)));
   merged(graph, id);

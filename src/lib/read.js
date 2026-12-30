@@ -36,7 +36,7 @@ function readTriggers(when) {
   return known.length ? known : ['change'];
 }
 
-const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'milestone']; // Anything else is a task.
+const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'split', 'milestone']; // Anything else is a task.
 
 // The start of a board was once a request.
 const kindOf = ({ kind }) => (kind === 'request' ? 'start' : KINDS.includes(kind) ? kind : 'work');
@@ -98,7 +98,7 @@ export function readGraph(input, place = null) {
   const all = { ...empty, wires: wires.map(({ seen, ...w }) => (seen ? { ...w, seen } : w)) };
   const pairs = new Set(wires.map((w) => `${w.from} ${w.to}`));
   if (pairs.size === wires.length && wires.every((w) => linkEnds(empty, w.from, w.to)) && !hasLoop(all)) return all;
-  return wires.reduce((graph, { from, to, ...rest }) => addWire(graph, from, to, rest), empty);
+  return wires.reduce((graph, { from, to, ...rest }) => addWire(graph, from, to, { ...rest, isPartial: true }), empty);
 }
 
 /**

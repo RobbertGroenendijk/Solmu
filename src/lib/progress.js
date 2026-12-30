@@ -19,7 +19,7 @@ export const chartOf = (node) => (node.kind === 'chart' ? node : node.chart || n
 
 /** What a chart on this node can count, as far as there is a choice. */
 export function scopesOf(node) {
-  if (['chart', 'notify', 'combine', 'milestone'].includes(node.kind)) return SCOPES;
+  if (['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind)) return SCOPES;
   return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
 }
 /** What it counts now. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
@@ -53,6 +53,8 @@ export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
     const place = placeOf(g, taskId);
     if (seen.has(place)) return;
     seen.add(place);
+    // A pin of a split node stands for the sub-task itself.
+    if (nodeOf(g, taskId).isPart) { mergedOf(g, taskId).filter((s) => !s.missing).forEach((s) => visit(s.graph, s.id)); return; }
     const leaves = leavesOf(g, taskId);
     leaves.forEach(add);
     const node = nodeOf(g, taskId);

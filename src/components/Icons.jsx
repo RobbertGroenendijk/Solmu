@@ -17,6 +17,7 @@ const PATHS = {
   enter: 'M9 2.5h4.5v11H9M2 8h7.5M6.5 4.8 9.7 8l-3.2 3.2',
   merge: 'M2 3.5h2.5L9 8h5M2 12.5h2.5L9 8M11.5 5.5 14 8l-2.5 2.5',
   combine: 'M2 3h4.5M2 8h4.5M2 13h4.5M6.5 2v12M6.5 8H14',
+  split: 'M2 8h7.5M9.5 2v12M9.5 3H14M9.5 8H14M9.5 13H14',
   copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
   project: 'M2 4.2h4.2l1.4 1.6H14v7H2z',
   check: 'm3 8.5 3.2 3.2L13 5',

@@ -6,6 +6,7 @@ const TYPES = [
   { id: 'task', name: 'Task node', hint: 'A piece of work, with a board of its own' },
   { id: 'merge', name: 'Merge node', hint: 'Follows tasks on other boards', off: { out: 'Nothing can come before it' } },
   { id: 'combine', name: 'Combine node', hint: 'Turns many wires into one' },
+  { id: 'split', name: 'Split node', hint: 'Gives each sub-task of a task its own wire', off: { in: 'Wire a task into it first' } },
   { id: 'milestone', name: 'Milestone node', hint: 'A date that everything before it has to make' },
   { id: 'chart', name: 'Visualiser node', hint: 'Shows progress at this point' },
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },

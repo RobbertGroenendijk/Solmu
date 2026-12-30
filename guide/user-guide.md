@@ -165,6 +165,16 @@ When a task already has several wires coming in, select it and press **Combine w
 
 A combine node works with wires on the board you are on. To wait for tasks on other boards, use a merge node.
 
+### Split node
+
+The reverse of a combine node. Wire a task with sub-tasks into it, and every sub-task gets a pin of its own on the right, with its name and status. What you wire to a pin only waits for that sub-task, so it can start before the whole task is done.
+
+- It takes one wire. New sub-tasks show up on the node by themselves. When you delete a sub-task, the wire from its pin goes too.
+- Wire a combine node into it to get the separate tasks back.
+- Wire a pin to another split node to go a level deeper.
+- Pull wires from the pins, not from the node as a whole.
+- Deleting a split node wires the sub-tasks directly to what came after them.
+
 ### Milestone node
 
 A date that everything before it has to make, such as a vertical slice or an alpha. Wire in the last tasks that belong to it; what comes before those counts too. The card shows the date and how much is done, and turns red when the date won't be made. Work after a milestone waits for it.

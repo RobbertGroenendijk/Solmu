@@ -36,6 +36,10 @@ import { GRID, toGrid } from './layout.js';
 // A node of kind 'milestone' does too, and has a date by which everything before it has to be done: { id, kind, name, due, x, y }.
 // See schedule.js for due dates.
 //
+// A node of kind 'split' is the other way around: { id, kind, name, x, y }. One wire goes in, and every sub-task of the task
+// it comes from can be wired on its own. Such a wire starts at "split/KEY", with the key of the sub-task, and that end acts
+// as a merge node with only that sub-task. See partsOf().
+//
 // A wire end is a path of ids, also called key here: "task" for a task in the graph, or "task/subtask" for one inside it, however deep.
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -47,7 +51,12 @@ export const splitKey = (key) => {
 };
 
 /** One source of a merge node, as a merge node of its own. */
-const partOf = (merge, key) => (merge.sources.includes(key) ? { ...merge, id: subKey(merge.id, key), name: '', sources: [key] } : undefined);
+const partOf = (node, key) => {
+  if (!hasPins(node) || !(node.kind === 'split' ? key && !key.includes('/') : node.sources.includes(key))) return undefined;
+  return { ...node, kind: 'merge', isPart: node.kind === 'split', id: subKey(node.id, key), name: '', sources: [key] };
+};
+/** Nodes that a wire can start at in several places, by the key of a task. */
+const hasPins = (node) => node.kind === 'merge' || node.kind === 'split';
 
 export function nodeOf(graph, id) {
   const { card, sub } = splitKey(id);
@@ -62,7 +71,7 @@ export const isEnd = (node) => node.kind === 'start' || node.kind === 'done';
 export const MAIN = 'board';
 export const isMain = (graph) => !graph.context && graph.id === MAIN;
 /** Whether what comes after a node waits for what is wired into it, as if the node was not there. */
-export const passesOn = (node) => ['chart', 'combine', 'milestone'].includes(node.kind);
+export const passesOn = (node) => ['chart', 'combine', 'split', 'milestone'].includes(node.kind);
 const work = (graph) => graph.nodes.filter((n) => n.kind === 'work');
 
 /** The task a key points at, or undefined. */
@@ -70,13 +79,13 @@ export function find(graph, key) {
   const { card, sub } = splitKey(key);
   const node = nodeOf(graph, card);
   if (!sub || !node) return node;
-  if (node.kind === 'merge') return partOf(node, sub);
+  if (hasPins(node)) return partOf(node, sub);
   return node.inside ? find({ nodes: node.inside.nodes.filter((n) => !isEnd(n)) }, sub) : undefined;
 }
 
 export function labelOf(graph, key) {
   const node = find(graph, key);
-  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress', combine: 'Combine', milestone: 'Milestone' }[node?.kind] || 'Untitled');
+  if (node?.kind !== 'merge' || node.name) return node?.name || ({ notify: 'Notify', chart: 'Progress', combine: 'Combine', split: 'Split', milestone: 'Milestone' }[node?.kind] || 'Untitled');
   return at(graph, key, (g, id) => {
     const merged = mergedOf(g, id);
     return merged.length > 1 ? `Merge of ${merged.length} tasks` : merged[0]?.name || 'Missing task';
@@ -133,7 +142,7 @@ export const pathOf = (graph) => graph.context?.path || [];
 /** The graph a key's task is in, and its id there. This makes a sub-task the same as any other task. */
 export function locate(graph, key) {
   const { card, sub } = splitKey(key);
-  return sub && nodeOf(graph, card).kind !== 'merge' ? locate(boardOf(graph, card), sub) : { graph, id: key };
+  return sub && !hasPins(nodeOf(graph, card)) ? locate(boardOf(graph, card), sub) : { graph, id: key };
 }
 const at = (graph, key, ask) => {
   const place = locate(graph, key);
@@ -213,14 +222,39 @@ export const trailOf = (graph) => [...(graph.context && !isMain(graph.context.ou
  * What a merge node points at: [{ key, graph, id, node, name, trail }]. One that is gone has only its key
  * and `missing`.
  */
-export const mergedOf = (graph, id) => nodeOf(graph, id).sources
-  .map((key) => places(graph).get(key) || { key, name: 'Missing task', trail: [], missing: true });
+export const mergedOf = (graph, id) => (nodeOf(graph, id).kind === 'split' ? partsOf(graph, id) : nodeOf(graph, id).sources
+  .map((key) => places(graph).get(key) || { key, name: 'Missing task', trail: [], missing: true }));
 
 /** The same for a merge node with one source, or null when it has more or its source is gone. */
 export const sourceOf = (graph, id) => {
   const merged = mergedOf(graph, id);
   return merged.length === 1 && !merged[0].missing ? merged[0] : null;
 };
+
+/** The tasks a wire brings in, looking through nodes that pass them on. */
+const broughtIn = (graph, key) => at(graph, key, (g, id) => {
+  const node = nodeOf(g, id);
+  if (node.kind === 'merge') return mergedOf(g, id).filter((s) => !s.missing);
+  if (passesOn(node)) return sourcesOf(g, id).flatMap((s) => broughtIn(s.graph, s.key));
+  return node.kind === 'work' ? [{ key: node.key, graph: g, id, node, name: node.name || 'Untitled task', trail: trailOf(g) }] : [];
+});
+/**
+ * What comes out of a split node, in the same form as mergedOf(): the sub-tasks of the task that is wired in. When several
+ * tasks come in through a combine or merge node, it is those.
+ */
+export const partsOf = (graph, id) => once(graph, `parts ${id}`, () => {
+  const tasks = [...new Map(sourcesOf(graph, id).flatMap((s) => broughtIn(s.graph, s.key)).map((s) => [s.key, s])).values()];
+  if (tasks.length !== 1) return tasks;
+  const [task] = tasks;
+  if (!hasSubTasks(task.node)) return [];
+  const inside = boardOf(task.graph, task.id);
+  return work(inside).map((n) => broughtIn(inside, n.id)[0]);
+});
+/** Whether a wire can start there, as far as split nodes go: a sub-task that is gone has no pin. */
+const isPinThere = (graph, key) => at(graph, key, (g, id) => {
+  const { card, sub } = splitKey(id);
+  return !sub || nodeOf(g, card).kind !== 'split' || partsOf(g, card).some((s) => s.key === sub);
+});
 
 // Merge nodes that make a loop are refused, but files from different moments can still add up to one.
 const following = new Set();
@@ -234,12 +268,12 @@ const follow = (node, question, graph, ask, otherwise) => mergedOf(graph, node.i
 /** The answer all sources agree on, or null. */
 const shared = (answers) => (new Set(answers).size === 1 ? answers[0] : null);
 
-/** Every merge node on every board: [{ graph, id, sources }]. */
+/** Every merge and split node on every board: [{ graph, id, kind, sources }]. */
 const allMerges = (graph) => once(rootOf(graph), 'merges', () => boardsOf(rootOf(graph))
-  .flatMap((g) => g.nodes.filter((n) => n.kind === 'merge').map(({ id, sources }) => ({ graph: g, id, sources }))));
+  .flatMap((g) => g.nodes.filter(hasPins).map(({ id, kind }) => ({ graph: g, id, kind, sources: mergedOf(g, id).map((s) => s.key) }))));
 
 /**
- * The merge nodes that point at a task or at something inside it: [{ graph, id, via }], where via has the keys
+ * The merge and split nodes that point at a task or at something inside it: [{ graph, id, kind, via }], where via has the keys
  * that do.
  */
 export function mergesOf(graph, id, withInside = true) {
@@ -247,7 +281,7 @@ export function mergesOf(graph, id, withInside = true) {
   const keys = new Set([node.key]);
   const inside = node.kind === 'work' && node.inside ? boardOf(graph, id) : null;
   if (withInside && inside) boardsOf(inside).forEach((g) => work(g).forEach((n) => keys.add(n.key)));
-  return allMerges(graph).map((m) => ({ graph: m.graph, id: m.id, via: m.sources.filter((k) => keys.has(k)) })).filter((m) => m.via.length);
+  return allMerges(graph).map((m) => ({ graph: m.graph, id: m.id, kind: m.kind, via: m.sources.filter((k) => keys.has(k)) })).filter((m) => m.via.length);
 }
 
 // ---- Statuses ----
@@ -477,6 +511,8 @@ export const flowOf = (graph) => once(graph, 'flow', () => {
   const next = new Map();
   const outputs = new Map(); // By the key of a task.
   const merges = [];
+  const splits = new Set();
+  const pulled = new Set(); // Where wires start.
   const link = (a, b) => (next.has(a) ? next.get(a).push(b) : next.set(a, [b]));
   const walk = (level, prefix) => {
     // The graph being edited can be newer than the one its root remembers.
@@ -485,6 +521,7 @@ export const flowOf = (graph) => once(graph, 'flow', () => {
       const me = `${prefix}/${n.id}`;
       link(`${me}:in`, `${me}:out`);
       if (n.kind === 'merge') n.sources.forEach((source) => merges.push([source, `${me}:in`], [source, `${me}/${source}:out`]));
+      if (n.kind === 'split') splits.add(me);
       if (n.kind !== 'work') continue;
       outputs.set(n.key, `${me}:out`);
       for (const s of subTasks(n)) {
@@ -496,9 +533,14 @@ export const flowOf = (graph) => once(graph, 'flow', () => {
         walk(n.inside, me);
       }
     }
-    for (const w of current.wires) link(`${prefix}/${w.from}:out`, `${prefix}/${w.to}:in`);
+    for (const w of current.wires) { link(`${prefix}/${w.from}:out`, `${prefix}/${w.to}:in`); pulled.add(`${prefix}/${w.from}`); }
   };
   walk(rootOf(graph), rootOf(graph).id);
+  // A pin of a split node only waits for its own sub-task.
+  for (const from of pulled) {
+    const i = from.lastIndexOf('/');
+    if (splits.has(from.slice(0, i))) merges.push([from.slice(i + 1), `${from}:out`]);
+  }
   for (const [source, input] of merges) if (outputs.has(source)) link(outputs.get(source), input);
   return { next, outputs };
 });
@@ -516,7 +558,12 @@ function reach(next, start) {
   return seen;
 }
 
-const createsLoop = (graph, from, to) => reach(flowOf(graph).next, `${placeOf(graph, to)}:in`).has(`${placeOf(graph, from)}:out`);
+function createsLoop(graph, from, to) {
+  const { next, outputs } = flowOf(graph);
+  // A pin of a split node is only in the flow once there is a wire, so look at the task itself.
+  const start = find(graph, from).isPart ? outputs.get(find(graph, from).sources[0]) : `${placeOf(graph, from)}:out`;
+  return reach(next, `${placeOf(graph, to)}:in`).has(start);
+}
 
 /**
  * What a merge node in a graph can point at, with what is far away before what is near. Leaves out what a plain wire can do,
@@ -546,6 +593,8 @@ export function sharedTask(from, to) {
 function endsProblem(graph, from, to) {
   if (find(graph, from).kind === 'done') return 'Nothing can come after the done node.';
   if (find(graph, from).kind === 'notify') return 'A notify node only listens, so nothing can come after it.';
+  if (find(graph, from).kind === 'split') return 'Pull the wire from one of the tasks on the split node.';
+  if (find(graph, to).kind === 'split' && find(graph, from).kind === 'start') return 'The start has no sub-tasks to split.';
   if (find(graph, to).kind === 'start') return 'Nothing can come before the start.';
   if (find(graph, to).kind === 'merge') return 'A merge node only follows its source, so nothing can come before it.';
   if (find(graph, to).kind === 'notify' && find(graph, from).kind === 'start') return 'The start has no status that changes. Wire a task to the notify node.';
@@ -553,12 +602,21 @@ function endsProblem(graph, from, to) {
   return null;
 }
 
-/** Returns a message when the wire is not allowed, or null when it is fine. */
-export function wireProblem(graph, from, to) {
+/** What is wrong with a wire to or from a split node, looking at what is wired into it now. */
+function splitProblem(graph, from, to) {
+  if (!isPinThere(graph, from)) return 'That task is not on the split node any more.';
+  return at(graph, to, (g, id) => (nodeOf(g, id).kind === 'split' && sourcesOf(g, id).length ? 'A split node takes one wire. Remove the other one first, or lead them through a combine node.' : null));
+}
+
+/**
+ * Returns a message when the wire is not allowed, or null when it is fine. isPartial is for adding many wires one by one:
+ * those of a split node can come in any order then, and tidySplits() has the last word.
+ */
+export function wireProblem(graph, from, to, isPartial = false) {
   if (!find(graph, from) || !find(graph, to)) return 'That task no longer exists.';
   const shared = sharedTask(from, to);
-  if (shared) return wireProblem(boardOf(graph, shared), splitKey(from).sub, splitKey(to).sub);
-  const problem = endsProblem(graph, from, to);
+  if (shared) return wireProblem(boardOf(graph, shared), splitKey(from).sub, splitKey(to).sub, isPartial);
+  const problem = endsProblem(graph, from, to) || (!isPartial && splitProblem(graph, from, to));
   if (problem) return problem;
   if (from === to || createsLoop(graph, from, to)) {
     return `That would make a loop: “${labelOf(graph, from)}” already depends on “${labelOf(graph, to)}”.`;
@@ -588,14 +646,24 @@ export function hasLoop(graph) {
 
 // ---- Edits. Each returns a new graph. ----
 
-export function addWire(graph, from, to, { seen, id = newId() } = {}) {
-  if (wireProblem(graph, from, to)) return graph;
+export function addWire(graph, from, to, { seen, id = newId(), isPartial } = {}) {
+  if (wireProblem(graph, from, to, isPartial)) return graph;
   const shared = sharedTask(from, to);
-  if (shared) return editInside(graph, [shared], (g) => addWire(g, splitKey(from).sub, splitKey(to).sub, { seen, id }));
+  if (shared) return editInside(graph, [shared], (g) => addWire(g, splitKey(from).sub, splitKey(to).sub, { seen, id, isPartial }));
   return { ...graph, wires: [...graph.wires, { id, from, to, ...(seen ? { seen } : {}) }] };
 }
 
 export const removeWire = (graph, id) => ({ ...graph, wires: graph.wires.filter((w) => w.id !== id) });
+
+/** After every edit: takes away wires from a split node that start at a task it no longer splits into. */
+export function tidySplits(board) {
+  const boards = boardsOf(board);
+  if (!boards.some((g) => g.nodes.some((n) => n.kind === 'split'))) return board;
+  const stale = boards.map((g) => ({ path: pathOf(g), wires: g.wires.filter((w) => !isPinThere(g, w.from)) })).filter((x) => x.wires.length);
+  if (!stale.length) return board;
+  // One split node can be wired to another, so look again.
+  return tidySplits(stale.reduce((b, { path, wires }) => wires.reduce((x, w) => editInside(x, path, (g) => removeWire(g, w.id)), b), board));
+}
 
 export const updateNode = (graph, id, patch) => ({
   ...graph,
@@ -633,6 +701,8 @@ export const makeMilestone = () => ({ ...makeTask(), key: null, kind: 'milestone
 
 export const makeCombine = () => ({ ...makeTask(), key: null, kind: 'combine' });
 
+export const makeSplit = () => ({ ...makeTask(), key: null, kind: 'split' });
+
 /** Leads all wires into a task through a node that passes them on, so only one is left. */
 export function combineWires(graph, to, node = makeCombine()) {
   const wires = graph.wires.filter((w) => w.to === to);
@@ -662,6 +732,17 @@ export function removeTask(graph, id) {
     wires: graph.wires.filter((w) => splitKey(w.from).card !== id && splitKey(w.to).card !== id),
   };
   if (!passesOn(node)) return next;
+  if (node.kind === 'split') {
+    // What waited for one sub-task, waits for that directly.
+    const here = pathOf(graph);
+    const direct = new Map(partsOf(graph, id).filter((s) => here.every((step, i) => pathOf(s.graph)[i] === step))
+      .map((s) => [subKey(id, s.key), [...pathOf(s.graph).slice(here.length), s.id].join('/')]));
+    const before = graph.wires.find((w) => w.to === id)?.from;
+    return graph.wires.filter((w) => splitKey(w.from).card === id).reduce((g, w) => {
+      const from = direct.get(w.from) || before;
+      return from ? addWire(g, from, w.to, { seen: w.seen }) : g;
+    }, next);
+  }
   // What stood on both sides of it stays connected.
   return graph.wires.filter((w) => w.to === id).reduce((g, a) => graph.wires.filter((w) => w.from === id).reduce((h, b) => addWire(h, a.from, b.to), g), next);
 }
