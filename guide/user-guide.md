@@ -196,7 +196,7 @@ Press **Timeline** at the top, or `T`, to see the open board on a calendar. Pres
 ![The timeline of the main board](images/timeline.png)
 
 - A bar runs from when a task can start to when it can be ready. It has the colour of its status. A dashed box is a task without an estimate.
-- Behind the name is the estimate, such as `4h`, `3d`, `1w` or `1m`. For a task with sub-tasks they are added up, so its bar can be shorter when work happens at the same time. On a phone you see the two longest parts.
+- To the right of the name is the estimate, such as `4h`, `3d`, `1w` or `1m`. For a task with sub-tasks they are added up, so its bar can be shorter when work happens at the same time. On a phone you see the two longest parts.
 - A white mark is a due date. Red means it won't be made. A diamond is a milestone.
 - Click a task to select it. Lines show what it waits for and what waits for it. Double-click to open its board.
 - The arrow in front of a name shows its sub-tasks, and **−** and **+** zoom.

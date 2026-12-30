@@ -608,7 +608,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .time-name .fold-toggle .icon { width: 15px; height: 15px; color: var(--text); }
 .time-title { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding-right: 8px; text-align: left; }
 .time-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.time-length { flex: none; display: flex; gap: 4px; font-variant-numeric: tabular-nums; }
+.time-length { flex: none; margin-left: auto; display: flex; gap: 4px; font-variant-numeric: tabular-nums; }
 .time-length i { font-style: normal; }
 .time-bar-row { position: absolute; z-index: 1; height: 20px; border-radius: 3px; display: flex; align-items: center; padding-left: 5px; }
 .time-bar-row.is-open { height: 7px; opacity: .8; }
