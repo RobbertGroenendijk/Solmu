@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mainWith } from '../src/lib/board.js';
+import { toDay, workDay } from '../src/lib/dates.js';
+import { refreshExamples, resetExamples, taskPrint } from '../src/lib/examples.js';
+import * as g from '../src/lib/graph.js';
+import { readGraph } from '../src/lib/read.js';
+import { sampleGraphs } from '../src/lib/sample.js';
+import { dueOf, lateIn } from '../src/lib/schedule.js';
+
+const before = () => readGraph(JSON.parse(readFileSync(new URL('./examples-before-dates.json', import.meta.url))));
+const milestones = (board) => g.boardsOf(board).flatMap((x) => x.nodes).filter((n) => n.kind === 'milestone').length;
+const mine = g.makeTask('Mine');
+
+test('Untouched examples are replaced, in place and with their wires', () => {
+  let board = g.updateNode(g.addTask(before(), mine), 'example-2-attack', { x: 720, y: 48 });
+  board = g.addWire(board, 'example-1-character/model', mine.id);
+  const next = refreshExamples(board);
+  assert.equal(milestones(next), 3);
+  assert.deepEqual([g.nodeOf(next, 'example-2-attack').x, g.nodeOf(next, 'example-2-attack').inside.auto], [720, false]);
+  assert.ok(next.wires.some((w) => w.from === 'example-1-character/model' && w.to === mine.id));
+  assert.equal(g.nodeOf(next, mine.id), g.nodeOf(board, mine.id));
+  assert.equal(refreshExamples(next), next);
+});
+
+test('Changed examples are kept, whatever was changed', () => {
+  const changes = [{ status: 'done' }, { name: 'Other' }, { estimate: 99 }, { due: '2027-01-08' }, { priority: 'low' }, { owner: { name: 'Anna', slack: '' } }];
+  for (const patch of changes) {
+    const board = g.editInside(before(), ['example-1-character', 'concept'], (x) => g.updateNode(x, 'sheet', patch));
+    assert.equal(g.nodeOf(refreshExamples(board), 'example-1-character'), g.nodeOf(board, 'example-1-character'), JSON.stringify(patch));
+  }
+});
+
+test('Resetting replaces changed examples, brings back deleted ones, and leaves the rest alone', () => {
+  let board = g.addTask(before(), mine);
+  board = g.updateNode(board, 'example-1-character', { name: 'Changed', inside: null });
+  board = g.removeTask(board, 'example-3-nodes');
+  const next = resetExamples(board);
+  assert.equal(milestones(next), 3);
+  assert.equal(g.nodeOf(next, 'example-1-character').name, 'Make a character model');
+  assert.equal(g.nodeOf(next, mine.id).name, 'Mine');
+  assert.ok(!g.hasLoop(next));
+  assert.equal(resetExamples(next).nodes.length, next.nodes.length);
+});
+
+test('Resetting never leaves a loop', () => {
+  // Without its merge node the attack does not wait for the character, so this wire is allowed.
+  let board = g.editInside(before(), ['example-2-attack'], (x) => g.removeTask(x, x.nodes.find((n) => n.kind === 'merge').id));
+  board = g.addWire(board, 'example-2-attack', 'example-1-character');
+  assert.ok(board.wires.some((w) => w.from === 'example-2-attack' && w.to === 'example-1-character'));
+  assert.ok(!g.hasLoop(resetExamples(board)));
+});
+
+test('The examples show one task that is late, on any day of the week', () => {
+  const board = mainWith(sampleGraphs());
+  assert.deepEqual(lateIn(board).map((l) => l.id), ['vfx']);
+  assert.ok(dueOf(g.boardOf(board, 'example-2-attack'), 'vfx').late >= 1);
+  assert.ok(toDay(g.nodeOf(g.boardOf(board, 'example-3-nodes'), 'date').due) === workDay(Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5), 15));
+  assert.equal(taskPrint(g.nodeOf(board, 'example-1-character')), null);
+});

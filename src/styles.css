@@ -569,6 +569,7 @@ code { font: inherit; font-variant-numeric: tabular-nums; letter-spacing: .04em;
 .due .icon { width: 15px; height: 15px; }
 .due.is-late, .late-note { color: #ff9483; }
 .card-foot .due { padding-right: 14px; }
+.card-foot .add-task { white-space: nowrap; }
 .milestone-date { font-size: 19px; font-weight: 600; color: #fff; }
 .milestone-date .due { color: inherit; }
 .milestone-date .due.is-late { color: #ff9483; }

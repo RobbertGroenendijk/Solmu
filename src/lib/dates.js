@@ -19,10 +19,10 @@ export function today() {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / LENGTH;
 }
 
-/** For example 14 Jan, with the year when it is not this one. */
+/** For example 14 Jan, with the year when that is not clear: another year, and more than half a year away. */
 export function formatDate(day, style = 'short') {
   const date = new Date(day * LENGTH);
-  const year = style !== 'month' && date.getUTCFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
+  const year = style !== 'month' && date.getUTCFullYear() !== new Date().getFullYear() && Math.abs(day - today()) > 183 ? { year: 'numeric' } : {};
   return date.toLocaleDateString('en-GB', { ...FORMATS[style], ...year, timeZone: 'UTC' });
 }
 

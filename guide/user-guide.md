@@ -298,6 +298,8 @@ Your work is saved in the browser you use, after every change. That means:
 
 In the `...` menu, **Export everything** saves the main board with all that is in it as a file. That is the best backup. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 
+**Reset the examples** in the `...` menu makes the three example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
+
 ## Problems
 
 **"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export everything** before you close the page.

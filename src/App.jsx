@@ -16,6 +16,7 @@ import TimeBar from './components/TimeBar.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
+import { resetExamples } from './lib/examples.js';
 import { asFile, importInto, withBoard } from './lib/board.js';
 import { loadFolds, saveFolds } from './lib/folds.js';
 import * as g from './lib/graph.js';
@@ -334,6 +335,12 @@ export default function App() {
   const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download(file, g.titleOf(file)); };
   const exportAll = () => download({ board }, `${APP_NAME} main board`);
 
+  const newExamples = () => {
+    editAt([], resetExamples);
+    setSelected(null);
+    say('The examples on the main board are new again. Your other tasks stay as they are.', true);
+  };
+
   const importFile = async (e) => {
     const picked = e.target.files[0];
     e.target.value = '';
@@ -432,6 +439,7 @@ export default function App() {
                 <button onClick={exportAll}>Export everything</button>
                 <button onClick={() => file.current.click()}>Import a file</button>
                 <hr />
+                <button onClick={newExamples}>Reset the examples</button>
                 <button onClick={() => setSettingsOpen(true)}>Settings</button>
               </div>
             </>

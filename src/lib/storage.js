@@ -1,6 +1,7 @@
 // Where the work is kept. For now that is this browser only.
 // To share boards between people, replace load() and save() with calls to a backend.
 import { mainWith, readMain } from './board.js';
+import { refreshExamples as refreshTasks } from './examples.js';
 import { newId } from './graph.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
@@ -110,6 +111,7 @@ export function load() {
     if (text) {
       const raw = JSON.parse(isOld ? text : reworded(text));
       const doc = isOld ? fromSeparate(raw) : { ...readMain(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
+      doc.board = refreshTasks(doc.board);
       if (doc.unreadable) keepCopy(text);
       return doc;
     }

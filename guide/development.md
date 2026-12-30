@@ -62,6 +62,7 @@ In `src/lib/`, without React unless noted:
 | `folds.js` | Which cards are collapsed, kept in this browser |
 | `search.js` | Finding tasks on every board, and the patterns and filters for it |
 | `sample.js` | The example tasks |
+| `examples.js` | Bringing the examples on someone's main board up to date |
 | `settings.js` | Preferences and their options |
 | `storage.js` | Loading and saving |
 | `useDocument.js` | React hook with the main board and the undo history |
@@ -222,7 +223,9 @@ In older data the `start` node has the kind `request`, and a file or saved text 
 
 ### Changing the examples
 
-People may have changed the examples they got. An example is only replaced when it is untouched, which `fingerprint()` in `storage.js` checks. To replace one, give the new one a new id, and add the old id and its fingerprint to `REPLACED`.
+People may have changed the examples they got. An example is only replaced when it is untouched. `taskPrint()` in `examples.js` gives the code of an example, and `EARLIER` lists the codes of earlier versions. Keep the ids of tasks the same, because wires and merge nodes lead to them. Examples with due dates can't be recognised as untouched, so people get newer versions of those with **Reset the examples**.
+
+`REPLACED` and `fingerprint()` in `storage.js` do the same for saves from before the main board.
 
 ## Speed
 
