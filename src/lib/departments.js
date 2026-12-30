@@ -5,12 +5,16 @@ import { readShared, writeShared } from './shared.js';
 
 export const DEPARTMENTS_KEY = 'solmu:departments';
 const KEY = DEPARTMENTS_KEY;
-export const COLORS = ['#b9a7dc', '#cbb99e', '#dd9f90', '#8fb6dc', '#d9a1c3', '#a5b8a0', '#a4a3e4', '#7fc2bf', '#9fcbe3', '#d3a878', '#bdbdbd', '#e0c56e', '#9ccf9a', '#e59aa8', '#b8cf73', '#c2a6e8'];
+// As far apart as possible, also for people who see red and green alike, and light enough for dark text.
+export const COLORS = ['#a76aea', '#ae7d52', '#f66280', '#76acff', '#ef7dde', '#0fcf4b', '#abe621', '#0cdfbb', '#95defe', '#fe9d00', '#f3f3f3', '#fffb79', '#f234bc', '#949b02', '#ffbcd9', '#91ffb3'];
+// The colours there were before, in the same order. They were too much alike, so saved departments get the new ones.
+const EARLIER = ['#b9a7dc', '#cbb99e', '#dd9f90', '#8fb6dc', '#d9a1c3', '#a5b8a0', '#a4a3e4', '#7fc2bf', '#9fcbe3', '#d3a878', '#bdbdbd', '#e0c56e', '#9ccf9a', '#e59aa8', '#b8cf73', '#c2a6e8'];
+const renewed = (color) => COLORS[EARLIER.indexOf(color.toLowerCase())] || color;
 
 /** A department as saved: { id, name, color, isRemoved }, or null when it is something else. */
 function read(raw) {
   if (!raw || typeof raw.id !== 'string' || !/^[\w-]+$/.test(raw.id) || typeof raw.name !== 'string') return null;
-  const color = /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : COLORS[10];
+  const color = /^#[0-9a-f]{6}$/i.test(raw.color) ? renewed(raw.color) : COLORS[10];
   return { id: raw.id, name: raw.name, color, ...(raw.isRemoved === true ? { isRemoved: true } : {}) };
 }
 function readList() {

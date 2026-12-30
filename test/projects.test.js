@@ -74,3 +74,10 @@ test('A project file brings its departments along', () => {
   assert.throws(() => readProjectFile({ nodes: [], wires: [] }));
   d.learnDepartments('nonsense');
 });
+
+test('Departments with the earlier, softer colours get the new ones', () => {
+  saved['solmu:departments'] = JSON.stringify([{ id: 'design', name: 'Design', color: '#b9a7dc' }, { id: 'mine', name: 'Mine', color: '#123456' }]);
+  d.reloadDepartments();
+  assert.deepEqual(d.allDepartments().map((x) => x.color), [d.COLORS[0], '#123456']);
+  assert.equal(new Set(d.COLORS).size, 16);
+});

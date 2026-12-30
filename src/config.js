@@ -3,17 +3,17 @@ export const APP_NAME = 'Solmu';
 // The departments everyone starts with, and the colour of their label. After that they are changed in the app.
 // Keep the ids stable: saved tasks refer to them.
 export const DEPARTMENTS = [
-  { id: 'design', name: 'Game design', color: '#b9a7dc' },
-  { id: 'narrative', name: 'Narrative', color: '#cbb99e' },
-  { id: 'concept', name: 'Concept art', color: '#dd9f90' },
-  { id: 'art3d', name: '3D art', color: '#8fb6dc' },
-  { id: 'animation', name: 'Animation', color: '#d9a1c3' },
-  { id: 'level', name: 'Level design', color: '#a5b8a0' },
-  { id: 'vfx', name: 'VFX', color: '#a4a3e4' },
-  { id: 'code', name: 'Code', color: '#7fc2bf' },
-  { id: 'ui', name: 'UI', color: '#9fcbe3' },
-  { id: 'audio', name: 'Audio', color: '#d3a878' },
-  { id: 'qa', name: 'QA', color: '#bdbdbd' },
+  { id: 'design', name: 'Game design', color: '#a76aea' },
+  { id: 'narrative', name: 'Narrative', color: '#ae7d52' },
+  { id: 'concept', name: 'Concept art', color: '#f66280' },
+  { id: 'art3d', name: '3D art', color: '#76acff' },
+  { id: 'animation', name: 'Animation', color: '#ef7dde' },
+  { id: 'level', name: 'Level design', color: '#0fcf4b' },
+  { id: 'vfx', name: 'VFX', color: '#abe621' },
+  { id: 'code', name: 'Code', color: '#0cdfbb' },
+  { id: 'ui', name: 'UI', color: '#95defe' },
+  { id: 'audio', name: 'Audio', color: '#fe9d00' },
+  { id: 'qa', name: 'QA', color: '#f3f3f3' },
 ];
 
 // To do turns into awaiting by itself, once everything a task depends on is done.
