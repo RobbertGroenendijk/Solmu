@@ -901,7 +901,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .box.is-target .box-frame { box-shadow: 0 0 0 3px var(--ready); }
 .box-head { flex: none; display: flex; flex-direction: column; justify-content: flex-end; }
 .box [data-grab='move'] { cursor: grab; touch-action: none; }
-.box-group .box-title { padding: 0 2px 4px; }
+.box-group .box-title { color: var(--box); padding: 0 2px 4px; }
 .box-note .box-frame { padding: 6px 14px 8px; color: var(--box-ink); }
 .box-title { margin: 0; font-size: 1em; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .box-title.is-empty { font-weight: 400; opacity: .75; }
