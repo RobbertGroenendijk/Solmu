@@ -5,7 +5,8 @@ import { newId } from './graph.js';
 import { FIRST, boardKey, loadProjects } from './projects.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
-import { listenShared, readShared, removeShared, writeShared } from './shared.js';
+import { isTeam, listenShared, readShared, removeShared, writeShared } from './shared.js';
+import { carryOver } from './team/rows.js';
 
 // From when every board was a request apart from the others, and from when nodes held tasks. They are read once and never
 // changed, so they stay behind as a copy.
@@ -104,36 +105,52 @@ const REWORDED = [
 ];
 const reworded = (text) => REWORDED.reduce((said, [from, to]) => said.replaceAll(from, to), text);
 
-/** The saved work of a project: { board, path, unreadable }. Without any, the first project starts with the examples. */
+/**
+ * The saved work of a project: { board, path, unreadable }. Without any, the first project starts with the examples.
+ * What a team shares is always in the newest form, and is left as it is.
+ */
 export function load(project = FIRST) {
   let text = null;
   try {
     text = readShared(boardKey(project));
-    if (!text && project !== FIRST) return { board: emptyMain(), path: [], unreadable: 0 };
+    if (!text && (project !== FIRST || isTeam())) return { board: emptyMain(), path: [], unreadable: 0 };
     const isOld = !text;
     if (isOld) text = OLD_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) || null;
     if (text) {
       const raw = JSON.parse(isOld ? text : reworded(text));
       const doc = isOld ? fromSeparate(raw) : { ...readMain(raw.board), path: Array.isArray(raw.path) ? raw.path.map(String) : [] };
-      doc.board = refreshTasks(doc.board);
+      if (!isTeam()) doc.board = refreshTasks(doc.board);
       // Once, so an estimate you remove stays away.
-      if (!localStorage.getItem(TIMES_KEY)) doc.board = addTimes(doc.board);
+      if (!isTeam() && !localStorage.getItem(TIMES_KEY)) doc.board = addTimes(doc.board);
       if (doc.unreadable) keepCopy(text);
       return doc;
     }
   } catch { /* Not readable at all, or storage is unavailable. */ }
   if (text) keepCopy(text);
-  return { board: project === FIRST ? mainWith(sampleGraphs()) : emptyMain(), path: [], unreadable: text ? 1 : 0 };
+  return { board: project === FIRST && !isTeam() ? mainWith(sampleGraphs()) : emptyMain(), path: [], unreadable: text ? 1 : 0 };
 }
 
-/** Returns false when the browser refused to store the data, or the project was deleted in another tab. */
-export function save(doc, project = FIRST) {
+/** What is stored for a project right now, to give to save() later. */
+export function storedText(project = FIRST) {
+  try { return readShared(boardKey(project)); } catch { return null; }
+}
+
+/**
+ * Returns false when the browser refused to store the data, or the project was deleted by someone else. Otherwise it gives
+ * { doc, text } as it was stored. `base` is that of the save or load before: { board, text }. If something else is stored
+ * now, someone else changed it in the meantime, and only what you changed since is put on top.
+ */
+export function save(mine, project = FIRST, base = null) {
   try {
     if (!loadProjects().projects.some((p) => p.id === project)) return false;
-    writeShared(boardKey(project), JSON.stringify(doc));
+    const now = base && readShared(boardKey(project));
+    const theirs = now && now !== base.text ? JSON.parse(now).board : null;
+    const doc = theirs && !isSameWork(theirs, base.board) ? { ...mine, board: carryOver(base.board, mine.board, readMain(theirs).board) } : mine;
+    const text = JSON.stringify(doc);
+    writeShared(boardKey(project), text);
     localStorage.setItem(EXAMPLES_KEY, 'nodes');
     localStorage.setItem(TIMES_KEY, 'added');
-    return true;
+    return { doc, text };
   } catch {
     return false;
   }

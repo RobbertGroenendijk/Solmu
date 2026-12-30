@@ -12,7 +12,7 @@
 
 ## Overview
 
-Solmu is a React app without a server. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
+Solmu is a React app that works without a server. An [optional server](server.md) lets a team share projects. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
 
 ```mermaid
 flowchart LR
@@ -69,7 +69,11 @@ In `src/lib/`, without React unless noted:
 | `sample.js` | The example tasks |
 | `examples.js` | Bringing the examples on someone's main board up to date |
 | `settings.js` | Preferences and their options |
-| `shared.js` | Where everything is kept that a team will share. The place to connect a database |
+| `shared.js` | Where everything is kept that a team can share: in the browser, or in a database |
+| `team/rows.js` | Boards as rows, what changed between two, and putting the work of two people together |
+| `team/store.js` | Keeps everything in a database, and what waits to be sent |
+| `team/server.js`, `team/firebase.js` | The two databases it can use |
+| `team/index.js` | Which of those is used, and the team that is open |
 | `storage.js` | Loading and saving the work of a project, also from earlier versions |
 | `history.js` | Comments, and what changed on a task |
 | `me.js` | Who you are |
@@ -88,6 +92,8 @@ In `src/components/`, the main ones:
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
 | `LinkList.jsx` | What comes in from outside and goes out, on the start and done nodes |
 | `Combined.jsx` | The pins of a combine node |
+| `Gate.jsx` | Signing in, before the app opens. Only used when a team shares its projects |
+| `Team.jsx` | People, and the state of the connection |
 | `Root.jsx` | Shows the open project, or the page to manage them |
 | `Manage.jsx` | The page to manage projects and departments |
 | `Timeline.jsx` | The open board on a calendar |
@@ -204,13 +210,15 @@ Everything is in the browser's `localStorage`:
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:example-times` | That older examples got time estimates |
 | `solmu:examples` | That the example of every node was added |
+| `solmu:session`, `solmu:account` | With a team: your session, and who you are |
+| `solmu:place`, `solmu:copy`, `solmu:waiting:...` | With a team: which board you have open, what the database had last, and what still has to be sent |
 | `solmu:snap`, `solmu:grid-size` and so on | Settings, one for each id in `settings.js` |
 
-A tab saves only when it has a change of its own, and takes over what other tabs save. If two tabs change something within the same 200 ms, the last one to save wins.
+A tab saves only when it has a change of its own, and takes over what other tabs save. If two tabs change something at the same moment, `save()` puts the changes together.
 
 ### Connecting a backend
 
-See [Sharing](sharing.md) for the plan, and what is ready for it.
+See [Sharing](sharing.md). It is built, and switched off.
 
 ## Changing things
 
@@ -274,7 +282,7 @@ What keeps it fast:
 
 ## Tests
 
-`npm test` runs the tests in `test/` with Node's own test runner. They cover `src/lib/`; there are no automatic tests for the components.
+`npm test` runs the tests in `test/` with Node's own test runner. They cover `src/lib/` and `server/`; there are no automatic tests for the components.
 
 `test/helpers.js` makes small graphs:
 

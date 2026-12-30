@@ -1,3 +1,9 @@
+// Where a team shares its projects. With 'none', everything stays in the browser and nobody signs in.
+//   { kind: 'server', address: 'https://solmu.example.com' }   Solmu's own server, see guide/server.md. When that server
+//                                                              also serves the app, it says so itself: leave this at 'none'.
+//   { kind: 'firebase', options: { apiKey: '...' } }           Firebase, see guide/firebase.md.
+export const CONNECTION = { kind: 'none' };
+
 export const APP_NAME = 'Solmu';
 
 // The departments everyone starts with, and the colour of their label. After that they are changed in the app.

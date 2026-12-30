@@ -37,7 +37,9 @@ import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
 import { litBy, litWith } from './lib/search.js';
 import { defaults, loadSettings, saveSetting } from './lib/settings.js';
+import { canChange, isTeam } from './lib/shared.js';
 import { useDocument } from './lib/useDocument.js';
+import { TeamMenu, TeamState } from './components/Team.jsx';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
 const focusSoon = (id) => setTimeout(() => {
@@ -47,7 +49,7 @@ const focusSoon = (id) => setTimeout(() => {
 }, 30);
 
 export default function App({ project, projects, onOpenProject, onManage }) {
-  const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id);
+  const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id, () => setTimeout(() => say('You can view this, but not change it.'), 0));
   const { board } = doc;
   const graph = graphs.at(-1); // The open graph: the main board, or that of a task
   const onMain = !path.length;
@@ -176,6 +178,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   const dressed = useCallback((task, level) => (task.kind !== 'work' || department === 'none' || level.context?.department || !departments().some((d) => d.id === department) ? task : { ...task, department }), [department]);
 
   const addNode = (type, at, wire) => {
+    if (!canChange()) { say('You can view this, but not change it.'); return; }
     if (type === 'template') { setPicking({ at, wire }); return; }
     if (type === 'merge') {
       const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
@@ -539,12 +542,14 @@ export default function App({ project, projects, onOpenProject, onManage }) {
                 <button onClick={() => onManage('projects')}>Manage projects</button>
                 <button onClick={() => onManage('departments')}>Manage departments</button>
                 <button onClick={() => setSettingsOpen(true)}>Settings</button>
+                <TeamMenu onManage={onManage} />
               </div>
             </>
           )}
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
         </div>
-        {!saved && <p className="unsaved" role="alert">Not saved. This browser blocks storage, so export your work.</p>}
+        <TeamState />
+        {!saved && canChange() && <p className="unsaved" role="alert">Not saved. This browser blocks storage, so export your work.</p>}
       </header>
 
       <div className="tools">
@@ -571,7 +576,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />
-        {isDue && !message && (
+        {isDue && !isTeam() && !message && (
           <div className="message is-backup" role="status">
             {backup.last ? `Your last backup is from ${formatDate(Math.floor(Date.parse(backup.last) / 864e5))}.` : 'You have no backup yet.'} Your work is only in this browser.
             <button onClick={backUp}>Back up now</button>

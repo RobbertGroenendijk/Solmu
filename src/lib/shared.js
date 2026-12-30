@@ -1,5 +1,5 @@
-// Everything that a team will share one day goes through here: projects, their boards, departments and templates. For now
-// it is kept in this browser. See guide/sharing.md for what a database has to do.
+// Everything that a team can share goes through here: projects, their boards, departments and templates. Without a
+// connection it is kept in this browser. With one it is teamStore() in team/store.js. See guide/sharing.md.
 //
 // What is only about you or this device does not belong here: settings, collapsed cards, your name and backups.
 
@@ -28,3 +28,13 @@ export const readShared = (key) => store.read(key);
 export const writeShared = (key, text) => store.write(key, text);
 export const removeShared = (key) => store.remove(key);
 export const listenShared = (callback) => store.listen(callback);
+/** Whether a team shares this, instead of it being only in this browser. */
+export const isTeam = () => store !== browser;
+/** Someone who can only view what a team shares can't change anything. */
+export const canChange = () => store.canChange !== false;
+/** Does something with what is kept in this browser, while a team is open. It can't wait for anything. */
+export function inBrowser(fn) {
+  const was = store;
+  store = browser;
+  try { return fn(); } finally { store = was; }
+}

@@ -5,6 +5,7 @@
   "description": "Node-based dependency tracker for game development.",
   "type": "module",
   "scripts": {
+    "server": "node server/index.js",
     "dev": "node build.mjs --watch",
     "build": "node build.mjs",
     "test": "node --test"

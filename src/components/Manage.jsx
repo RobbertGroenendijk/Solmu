@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '../config.js';
 import { COLORS, allDepartments, currentDepartments, departmentOf, learnDepartments, makeDepartment, nameOf as departmentName, setDepartments } from '../lib/departments.js';
-import { backupName, isBackup, makeBackup, noteBackup, readBackup } from '../lib/backups.js';
+import { backupName, browserBackup, isBackup, makeBackup, noteBackup, readBackup } from '../lib/backups.js';
 import { loadTemplates, saveTemplates } from '../lib/templates.js';
 import { momentOf } from './Talk.jsx';
 import { download, projectFile, readProjectFile } from '../lib/files.js';
 import { boardsOf, leafTasks } from '../lib/graph.js';
 import { ORDER } from '../lib/progress.js';
-import { makeProject, nameOf, toggleDepartment } from '../lib/projects.js';
+import { loadProjects, makeProject, nameOf, toggleDepartment } from '../lib/projects.js';
+import { canChange, isTeam } from '../lib/shared.js';
 import { forget, load, save } from '../lib/storage.js';
 import { Icon } from './Icons.jsx';
+import { BringOver, People } from './Team.jsx';
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -79,6 +81,7 @@ function Project({ project, stats, isOpen, isOnly, onOpen, onChange, onDuplicate
 
 function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
   const file = useRef(null);
+  const [bringing, setBringing] = useState(null);
   const [restoring, setRestoring] = useState(null); // A backup that was opened, until you choose what to do with it.
   /** Puts back what is in a backup. Projects that are not in it stay. As copies, everything in it is added next to what is here. */
   const restore = (asCopies) => {
@@ -145,8 +148,14 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
         <button className="button is-main" onClick={() => add(makeProject('New project'))}><Icon name="plus" />New project</button>
         <button className="button" onClick={() => file.current.click()}>Import a project or backup</button>
         <button className="button" onClick={backUp}>Back up everything</button>
+        {isTeam() && <button className="button" onClick={() => setBringing(browserBackup())}>Bring projects from this browser</button>}
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
       </div>
+      {bringing && (
+        <div className="project-ask is-tall">
+          <BringOver backup={bringing} onDone={() => { setBringing(null); onChange((a) => ({ ...loadProjects(), open: a.open })); onRefresh(); }} onCancel={() => setBringing(null)} />
+        </div>
+      )}
       {restoring && (
         <div className="project-ask" role="alert">
           <p>This backup{restoring.at ? ` from ${momentOf(restoring.at)}` : ''} has {restoring.projects.map((p) => `“${nameOf(p)}”`).join(', ')}. {restoring.projects.some((p) => all.projects.some((o) => o.id === p.id)) ? 'Restoring replaces the projects that are here too, and you can’t undo that.' : 'None of them are here now.'}</p>
@@ -160,9 +169,10 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
 }
 
 function Departments({ all, stats, onMessage }) {
-  const [list, setList] = useState(allDepartments);
+  const [, redraw] = useState(0);
+  const list = allDepartments(); // Someone else can change it too.
   const [colouring, setColouring] = useState(null);
-  const change = (next) => { setDepartments(next); setList(next); };
+  const change = (next) => { setDepartments(next); redraw((n) => n + 1); };
   const patch = (id, values) => change(allDepartments().map((d) => (d.id === id ? { ...d, ...values } : d)));
   const usage = (id) => [...stats.values()].reduce((sum, s) => sum + (s.used.get(id) || 0), 0);
   const projectsOff = (id) => all.projects.filter((p) => p.departments && !p.departments.includes(id)).length;
@@ -217,7 +227,7 @@ function Departments({ all, stats, onMessage }) {
   );
 }
 
-const PAGES = [['projects', 'Projects'], ['departments', 'Departments']];
+const PAGES = [['projects', 'Projects'], ['departments', 'Departments'], ['people', 'People']];
 
 /** The page to manage projects and departments. The boards are closed while it is open, so what it changes shows everywhere. */
 export default function Manage({ page, onPage, all, onChange, onOpen, onClose }) {
@@ -241,17 +251,21 @@ export default function Manage({ page, onPage, all, onChange, onOpen, onClose })
     <div className="manage">
       <header className="bar">
         <button className="button" onClick={onClose}><Icon name="up" /><span className="wide-only">Back to {nameOf(open)}</span><span className="narrow-only">Back</span></button>
-        <nav className="segments is-two" aria-label="Manage">
-          {PAGES.map(([id, name]) => <button key={id} aria-pressed={page === id} onClick={() => onPage(id)}>{name}</button>)}
+        <nav className={`segments ${isTeam() ? 'is-three' : 'is-two'}`} aria-label="Manage">
+          {PAGES.filter(([id]) => id !== 'people' || isTeam()).map(([id, name]) => <button key={id} aria-pressed={page === id} onClick={() => onPage(id)}>{name}</button>)}
         </nav>
       </header>
       <main>
         <div className="manage-page">
           <h2>{PAGES.find(([id]) => id === page)[1]}</h2>
-          {page === 'projects'
-            ? <Projects all={all} stats={stats} onRefresh={() => setChanges((n) => n + 1)} onChange={onChange} onOpen={onOpen} onMessage={say} />
-            : <Departments all={all} stats={stats} onMessage={say} />}
-          <p className="hint">Changes are saved right away, in this browser only.</p>
+          {page === 'people' ? <People onMessage={say} /> : (
+            <div inert={!canChange()}>
+              {page === 'projects'
+                ? <Projects all={all} stats={stats} onRefresh={() => setChanges((n) => n + 1)} onChange={onChange} onOpen={onOpen} onMessage={say} />
+                : <Departments all={all} stats={stats} onMessage={say} />}
+            </div>
+          )}
+          {page !== 'people' && <p className="hint">{!isTeam() ? 'Changes are saved right away, in this browser only.' : canChange() ? 'Changes are saved right away, for everyone in the team.' : 'You can view this, but not change it.'}</p>}
         </div>
       </main>
       {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { message.undo(); setMessage(null); }}>Undo</button>}</div>}

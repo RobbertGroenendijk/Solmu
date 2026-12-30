@@ -1,42 +1,62 @@
 # Sharing
 
-Solmu keeps everything in one browser. Shared projects with a database come later, and will come for sure. This page is the plan, and says what new code has to keep possible.
+Solmu can keep projects in one browser, or share them with a team through a database. **Sharing is built, and switched off.** The published app does not use it and nobody signs in.
 
-## What is ready
-
-- **One door.** Projects, boards, departments and templates are only read and written through `src/lib/shared.js`. A database takes the place of the five functions there: `open`, `read`, `write`, `remove` and `listen`. Nothing is shown before `open()` is done, so it can log in and fetch first. `test/backups.test.js` runs the app's storage on another store.
-- **Yours and the team's are apart.** Settings, collapsed cards, your name and backups stay on your device, and do not go through that door.
-- **Changes from elsewhere** already come in through `listen()`, because two tabs work like two people.
-- **Every change has an author.** `me()` in `src/lib/me.js` gives an id and a name. With accounts, the id comes from there.
-- **Lists that only grow.** Comments and history have an id, a time and an author on every entry, so the lists of two people can be put together without losing anything.
-- **Knowing what changed.** `changesBetween()` in `src/lib/history.js` compares two boards and gives the changes for each task.
-- **Ids that don't clash.** Tasks have a key that stays the same when they move, and it is made at random.
-
-## What still has to be made
-
-1. **Save per change.** `save()` writes a whole project at a time, so the last one to save would undo the work of others. Store each task and each wire as its own row, and send only what changed. `changesBetween()` covers the fields people care about; it leaves out where cards are, visualisers and notify nodes, so those have to be added.
-2. **Put changes together.** When two people change different fields of a task, keep both. For the same field the last one wins, and the history shows it. After that, check for loops with `hasLoop()`: two wires can be fine apart and make a loop together. The wire that came last goes.
-3. **Undo your own changes only.** Undo goes back to an earlier version of everything now. When others work along, it has to turn around just the change you made.
-4. **Accounts and rights.** Who can see a project, and who can change it. This has to be checked by the database, because anyone can change the code in their browser.
-5. **Working without a connection.** Keep a copy in the browser, and send what is waiting later.
-6. **Moving over.** Offer to put the projects in this browser into the shared place. A backup file has everything that is needed (`makeBackup()`).
-7. **Sending messages.** Slack and email need a secret, so they belong on the server and never in this code. `noticeText()` and `messageFor()` already make the texts.
-
-GitHub Pages only serves files, so the database is a service next to it.
-
-## Rows to expect
-
-| Table | What is in it |
+| To turn it on with | |
 | --- | --- |
-| projects | id, name, departments it uses, overtime, whether people do one task at a time |
-| members | project, person, what they may do |
-| nodes | project, id, the board it is on, kind, and the fields in the [data format](development.md#data-format) |
-| wires | project, id, the board it is on, from, to |
-| comments, history | task, id, time, author, and the rest of the entry |
-| departments, templates | shared by a team instead of by all projects in a browser |
+| [Your own server](server.md) | Node.js and one SQLite file. Tested from end to end |
+| [Firebase](firebase.md) | A service from Google, without a server. Not tried on a real project yet |
 
-## Until then
+## How it fits together
+
+```mermaid
+flowchart LR
+  app[The app<br/>storage.js, departments.js, ...] <--> door[shared.js]
+  door <-->|switched off| browser[This browser]
+  door <-->|switched on| store[team/store.js<br/>rows, waiting changes]
+  store <--> server[team/server.js] <--> node[server/<br/>Node.js, SQLite]
+  store <--> firebase[team/firebase.js] <--> google[Firebase]
+```
+
+- **One door.** Projects, boards, departments and templates are only read and written through `src/lib/shared.js`. The rest of the app does not know where they are.
+- **Rows.** `team/rows.js` turns a board into a row for every task, wire, comment and change. Only fields that changed are sent.
+- **Working at the same time.** If two people change different fields of a task, both stay. For the same field, the last one wins. Removing a task wins from working on it. If two wires make a loop together, the later one goes.
+- **Undo** turns around only your own change, on the board as it is now. See `step()` in `useDocument.js`.
+- **Without a connection** you go on working. Changes wait in the browser, also when you close the page, and are sent later. Solmu opens with a copy of what was there last, as long as that fits in the browser.
+- **Your own things stay yours.** Settings, collapsed cards and which board you have open are not shared.
+
+`CONNECTION` in `src/config.js` chooses. Solmu's own server puts a mark in the page it serves, so the same build works with and without one.
+
+## A connection
+
+Another database needs an object like the ones in `team/server.js` and `team/firebase.js`:
+
+| | |
+| --- | --- |
+| `account()` | Who is signed in, `{ id, name, email, role }`, or null |
+| `onAccount(fn)` | Calls back with null when someone is signed out, or with the account when their role changed |
+| `signIn`, `join`, `signOut`, `rename` | Accounts |
+| `start(onRows, onState)` | Gives `{ all: true, rows }` once, then `{ rows }` for everything that anyone changes, your own changes too. Goes on trying without a connection |
+| `send(changes)` | Carries out all changes, or none. They are explained at the top of `rows.js` |
+| `reload()`, `stop()` | |
+| `people`, `invite`, `setRole`, `removePerson` | The team |
+| `forgot` or `resetFor` | A new password, by email or with a link from a manager |
+
+A row is `{ space, id, fields }`, or `{ space, id, gone: true }`. The space is `team` for the lists, and `board-ID` for a project. Errors have a `kind`: `offline` to try again later, `refused` to take the change back, or `signed-out`.
+
+The database has to check who may do what, because anyone can change the app in their own browser.
+
+## Not there yet
+
+- **Projects for some people only.** Everyone in a team sees every project.
+- **Seeing who else is there**, and what they have selected.
+- **Sending Slack messages and email.** They need a secret, so they belong on the server. `noticeText()` and `messageFor()` already make the texts.
+- **Signing in with Google** or another account.
+- **Fetching only the open project.** Everything is fetched at the start, which gets slower for a team with a lot of work.
+
+## In new code
 
 - Read and write anything that a team shares through `shared.js`, never `localStorage`.
-- Give everything new an id, and keep it out of places that only one list can hold.
-- Add a watched field to `WATCHED` in `history.js` when people want to know that it changed.
+- Give everything new an id. A new field on a task or wire needs nothing else to be shared.
+- A list on a task counts as one field, so the last change wins. Give it rows of its own in `rows.js` if two people will add to it, as with comments.
+- `canChange()` says whether someone may change things, and `isTeam()` whether a team shares them.

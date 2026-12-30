@@ -1,0 +1,40 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "people": {
+      ".read": "auth != null && root.child('people').child(auth.uid).exists()",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && ((root.child('people').child(auth.uid).child('role').val() === 'admin' && data.exists() && auth.uid !== $uid) || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val()) || (auth.uid === $uid && !data.exists() && newData.child('code').isString() && root.child('invites').child(newData.child('code').val()).child('until').val() > now && root.child('invites').child(newData.child('code').val()).child('role').val() === newData.child('role').val() && !newData.parent().parent().child('invites').child(newData.child('code').val()).exists()))",
+        ".validate": "newData.hasChildren(['name', 'email', 'role'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100" },
+        "email": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "role": { ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'" },
+        "code": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "$other": { ".validate": false }
+      }
+    },
+    "invites": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((root.child('people').child(auth.uid).child('role').val() === 'admin' && !data.exists()) || (data.exists() && !newData.exists()))",
+        ".validate": "newData.hasChildren(['role', 'until'])",
+        "role": { ".validate": "newData.val() === 'admin' || newData.val() === 'editor' || newData.val() === 'viewer'" },
+        "until": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "rows": {
+      ".read": "auth != null && root.child('people').child(auth.uid).exists()",
+      "$space": {
+        "$id": {
+          ".write": "auth != null && (root.child('people').child(auth.uid).child('role').val() === 'admin' || root.child('people').child(auth.uid).child('role').val() === 'editor')",
+          "gone": { ".validate": "newData.val() === true" },
+          "f": { "$field": { ".validate": "newData.isString()" } },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

@@ -1,10 +1,11 @@
 // Everything in one file, and when it is time to make one. As long as the work is only in this browser, clearing its data
 // deletes it all.
 import { readMain } from './board.js';
-import { allDepartments } from './departments.js';
-import { loadProjects } from './projects.js';
-import { load } from './storage.js';
-import { loadTemplates, readTemplates } from './templates.js';
+import { DEPARTMENTS_KEY, allDepartments, learnDepartments, reloadDepartments, setDepartments } from './departments.js';
+import { changeProjects, loadProjects, makeProject } from './projects.js';
+import { inBrowser, readShared } from './shared.js';
+import { load, save } from './storage.js';
+import { loadTemplates, readTemplates, saveTemplates } from './templates.js';
 
 const KEY = 'solmu:backups';
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,6 +32,28 @@ export function readBackup(file) {
   if (!projects.length) throw new Error('Nothing in it');
   return { at: Number.isNaN(Date.parse(file.at)) ? null : file.at, projects, departments: file.departments, templates: readTemplates(file.templates) };
 }
+
+/** The same as a backup, of what is kept in this browser while a team is open. */
+export function browserBackup() {
+  const backup = inBrowser(() => { reloadDepartments(); return makeBackup(); });
+  reloadDepartments();
+  return backup;
+}
+/** Puts projects from a backup in with what a team shares. They get ids of their own, because every browser has a first project. */
+export function bringOver(backup, ids) {
+  if (readShared(DEPARTMENTS_KEY)) learnDepartments(backup.departments); else setDepartments(backup.departments);
+  const templates = loadTemplates();
+  const news = backup.templates.filter((t) => !templates.some((o) => o.id === t.id));
+  if (news.length) saveTemplates([...templates, ...news]);
+  const list = backup.projects.filter((p) => ids.includes(p.id)).map((p) => ({ ...makeProject(p.name, p.uses), board: p.board }));
+  addProjects(list.map(({ board, ...p }) => p));
+  list.forEach((p) => save({ board: p.board, path: [] }, p.id));
+}
+/** A team starts without projects, so the list does not begin with the usual first one. */
+export const addProjects = (list) => changeProjects((all) => {
+  const there = readShared('solmu:projects') ? all.projects : [];
+  return { open: there.length ? all.open : list[0]?.id, projects: [...there, ...list] };
+});
 
 /** { last, since, later }: when the last backup was made, when the first change after it was, and until when not to ask. */
 export function backupState() {

@@ -365,7 +365,7 @@ Your work is saved in the browser you use, after every change. That means:
 
 - Nobody else can see them, and you won't find them in another browser or on another device.
 - Clearing the browser's data for the site removes them.
-- Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
+- Two tabs with Solmu follow each other, and changes from both are kept. Undo only takes back what you did in that tab.
 
 **Back up everything** in the `...` menu saves all projects, departments and templates in one file. Solmu reminds you when there are changes that no backup has: after a week, or as you choose in Settings. To put a backup back, open **Manage projects** and choose **Import a project or backup**. **Restore** replaces the projects that are here too, and leaves others alone. **Add as copies** keeps both.
 

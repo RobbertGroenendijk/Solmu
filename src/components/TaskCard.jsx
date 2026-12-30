@@ -189,6 +189,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
   // Wires need to know where every port is. Measure after each render and while something folds.
   const measure = () => {
     const el = ref.current;
+    if (!el) return; // It just closed.
     const middle = (child) => {
       let px = child.offsetWidth / 2;
       let py = child.offsetHeight / 2;
