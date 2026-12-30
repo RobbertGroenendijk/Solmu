@@ -1,4 +1,5 @@
 // Where cards go: the grid, and auto layout.
+import { boxesOf, roomIn } from './boxes.js';
 import { splitKey } from './graph.js';
 
 export const GRID = 20;
@@ -9,7 +10,10 @@ const SPACE = { compact: [24, 64], normal: [44, 96], wide: [80, 160] };
 
 export const alignOf = (graph) => graph.align || (graph.context ? alignOf(graph.context.outer) : 'center');
 
-export const snapAll = (graph, step = GRID) => ({ ...graph, nodes: graph.nodes.map((n) => ({ ...n, x: toGrid(n.x, step), y: toGrid(n.y, step) })) });
+export const snapAll = (graph, step = GRID) => {
+  const snap = (item) => ({ ...item, x: toGrid(item.x, step), y: toGrid(item.y, step) });
+  return { ...graph, nodes: graph.nodes.map(snap), ...(graph.boxes ? { boxes: graph.boxes.map(snap) } : {}) };
+};
 
 /**
  * Places nodes in columns from left to right. Work that comes after other work goes in a later column,
@@ -17,8 +21,35 @@ export const snapAll = (graph, step = GRID) => ({ ...graph, nodes: graph.nodes.m
  * align says which side of the columns lines up.
  * sizes = { id: { w, h } }
  * step  = the size of the grid to keep cards on, or 0
+ * heads = the height of the title and text of each group box, by its id
+ *
+ * What is in a group box is placed by itself first. The box then goes among the others as if it were one card, so nothing
+ * else ends up inside it.
  */
-export function arrange(graph, sizes = {}, step = 0, space = 'normal') {
+export function arrange(graph, sizes = {}, step = 0, space = 'normal', heads = {}) {
+  const groups = boxesOf(graph).map((box) => ({ box, nodes: graph.nodes.filter((n) => box.nodes.includes(n.id)) })).filter((g) => g.nodes.length);
+  if (!groups.length) return columns(graph, sizes, step, space);
+  const home = new Map();
+  const large = { ...sizes };
+  const cards = groups.map(({ box, nodes }) => {
+    const id = `box ${box.id}`;
+    const ids = new Set(nodes.map((n) => n.id));
+    ids.forEach((n) => home.set(n, id));
+    const placed = columns({ ...graph, nodes, wires: graph.wires.filter((w) => ids.has(splitKey(w.from).card) && ids.has(splitKey(w.to).card)) }, sizes, step, space).nodes;
+    const [left, top] = ['x', 'y'].map((side) => Math.min(...placed.map((n) => n[side])));
+    const room = roomIn(heads[box.id], step);
+    const size = (n) => ({ w: 264, h: 160, ...sizes[n.id] });
+    large[id] = { w: Math.max(...placed.map((n) => n.x - left + size(n).w)) + 2 * room.side, h: Math.max(...placed.map((n) => n.y - top + size(n).h)) + room.top + room.side };
+    const kind = nodes.find((n) => ['start', 'done'].includes(n.kind))?.kind || 'box';
+    return { id, kind, x: 0, y: nodes.reduce((sum, n) => sum + n.y, 0) / nodes.length, placed: placed.map((n) => ({ ...n, x: n.x - left + room.side, y: n.y - top + room.top })) };
+  });
+  const end = (key) => home.get(splitKey(key).card) || key;
+  const around = columns({ ...graph, nodes: [...graph.nodes.filter((n) => !home.has(n.id)), ...cards], wires: graph.wires.map((w) => ({ ...w, from: end(w.from), to: end(w.to) })) }, large, step, space);
+  const spots = new Map(around.nodes.flatMap((n) => (n.placed ? n.placed.map((o) => [o.id, { x: n.x + o.x, y: n.y + o.y }]) : [[n.id, { x: n.x, y: n.y }]])));
+  return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, ...spots.get(n.id) })) };
+}
+
+function columns(graph, sizes, step, space) {
   const [GAP, BETWEEN] = SPACE[space];
   const align = alignOf(graph);
   // Cards differ in height, so lining up their bottoms and being on the grid don't go together.

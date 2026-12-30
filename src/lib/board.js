@@ -1,6 +1,7 @@
 // The main board: the one graph that holds everything. A board has tasks on it, and every task has a board of its own.
 // So a board on its own, as in a file, is the board of one task, with the name and the rest of that task on its start.
 import { MAIN, addBelow, addTask, addWire, emptyGraph, isEnd, makeTask, boardOf, newId, nodeOf, splitKey } from './graph.js';
+import { boxesOf, withBoxes } from './boxes.js';
 import { GRID, toGrid } from './layout.js';
 import { readGraph, withOwnKeys } from './read.js';
 
@@ -76,5 +77,11 @@ export function importInto(graph, file, main = graph) {
   const renamed = (end) => { const { card, sub } = splitKey(end); return sub ? `${ids.get(card)}/${sub}` : ids.get(card); };
   let next = other.nodes.filter((n) => !isEnd(n)).reduce((b, n) => addBelow(b, { ...n, id: ids.get(n.id) }), graph);
   next = other.wires.reduce((b, w) => addWire(b, renamed(w.from), renamed(w.to), { seen: w.seen, isPartial: true }), next);
+  // The boxes come along: comment boxes below what was here, and group boxes around their nodes.
+  const below = Math.max(...graph.nodes.map((n) => n.y)) + 400;
+  const notes = boxesOf(other).filter((b) => b.kind === 'note' || !b.nodes.length);
+  const [left, top] = ['x', 'y'].map((side) => Math.min(...notes.map((b) => b[side])));
+  const boxes = boxesOf(other).map((b) => ({ ...b, id: newId(), nodes: b.nodes.map((id) => ids.get(id)), ...(notes.includes(b) ? { x: b.x - left, y: b.y - top + below } : { w: 0, h: 0 }) }));
+  next = withBoxes(next, [...boxesOf(next), ...boxes]);
   return { graph: next, added: other.nodes.filter((n) => !isEnd(n)).map((n) => ids.get(n.id)) };
 }

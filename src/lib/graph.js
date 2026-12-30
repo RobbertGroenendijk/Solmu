@@ -12,6 +12,8 @@ import { GRID, toGrid } from './layout.js';
 // kind  = 'work' for a task, or 'start' and 'done' for the two ends that every graph has
 // inside = the graph with the sub-tasks of a task, or null
 //
+// A graph can also have boxes to organise what you see: see boxes.js.
+//
 // A graph is what a board shows. The outermost one is the main board, where you start (see board.js).
 //
 // A node of kind 'merge' brings in tasks from other boards: { id, kind, name, sources, x, y }, where sources are

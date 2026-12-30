@@ -234,6 +234,27 @@ Not a kind of node, but a task you saved before. Select a task and press **Save 
 
 Tells people about the tasks wired into it. See below.
 
+## Group boxes and comment boxes
+
+Boxes keep a board tidy. They only organise what you see: they have no wires, and change nothing about statuses, progress or the timeline.
+
+Add one with **Add node**, or with Shift+O for a group box and Shift+P for a comment box. Click its title to change it in Parameters, or double-click to go straight to the title there. Both kinds have a title, a description below it, and a colour. Choose whether the colour fills the box or is only an outline.
+
+A **group box** holds nodes together:
+
+- Drag a card into the box to put it in, and out of it to take it out. You can do the same with the list in Parameters.
+- Drag the box by its title, and everything in it moves along.
+- Drag the corner to make it larger. Cards that it reaches around then go in. It never gets too small for what is in it.
+- Double-click inside it to add a node there.
+- With a card selected, Shift+O makes a box around that card.
+- A node is in one group box at a time, and a group box can't be in another one.
+
+With **auto layout**, a group box is as large as its nodes need, and other cards stay out of it. Dragging a card in or out keeps auto layout on. Moving the whole box turns it off.
+
+A **comment box** is a note that goes anywhere, and never holds nodes. It stays where you put it, also with auto layout. Cards that end up in the same place are drawn over it. Comment boxes don't show while the boards of sub-tasks are shown in place.
+
+Deleting a box leaves the nodes in it on the board.
+
 ## Telling people
 
 A **notify node** listens for the changes you choose:

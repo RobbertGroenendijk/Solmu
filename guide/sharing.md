@@ -19,7 +19,7 @@ flowchart LR
 ```
 
 - **One door.** Projects, boards, departments and templates are only read and written through `src/lib/shared.js`. The rest of the app does not know where they are.
-- **Rows.** `team/rows.js` turns a board into a row for every task, wire, comment and change. Only fields that changed are sent.
+- **Rows.** `team/rows.js` turns a board into a row for every task, wire, box, comment and change. Only fields that changed are sent.
 - **Working at the same time.** If two people change different fields of a task, both stay. For the same field, the last one wins. Removing a task wins from working on it. If two wires make a loop together, the later one goes.
 - **Undo** turns around only your own change, on the board as it is now. See `step()` in `useDocument.js`.
 - **Without a connection** you go on working. Changes wait in the browser, also when you close the page, and are sent later. Solmu opens with a copy of what was there last, as long as that fits in the browser.

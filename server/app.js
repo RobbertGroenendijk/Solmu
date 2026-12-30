@@ -35,7 +35,7 @@ function checkApprovals(changes, me, rowOf) {
 
 /** Only what a change is made of, or it is refused. What the fields say is up to the app, which trusts nothing it reads. */
 function readChange(raw) {
-  const isGood = isPlain(raw) && (raw.space === 'team' ? /^(department|template):[\w-]{1,200}$/ : /^(project|board|node|wire|comment|history|approval):[\w:~-]{1,200}$/).test(raw.id)
+  const isGood = isPlain(raw) && (raw.space === 'team' ? /^(department|template):[\w-]{1,200}$/ : /^(project|board|node|wire|box|comment|history|approval):[\w:~-]{1,200}$/).test(raw.id)
     && (raw.space === 'team' || /^board-[\w-]{1,90}$/.test(raw.space)) && (!raw.id.startsWith('project:') || raw.space === `board-${raw.id.slice(8)}`)
     && [undefined, true, false].includes(raw.gone)
     && (raw.set === undefined || (isPlain(raw.set) && Object.keys(raw.set).every(isField)))

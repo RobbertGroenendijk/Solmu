@@ -4,6 +4,8 @@ import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { toApprove } from '../lib/approval-tasks.js';
 import { ApprovalFields, ApprovalNote, WaitingForApproval } from './Approval.jsx';
+import BoxPanel from './BoxPanel.jsx';
+import { boxOf } from '../lib/boxes.js';
 import Decided from './Decided.jsx';
 import EstimateField, { SpentField } from './EstimateField.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
@@ -407,17 +409,18 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
 
 export default function Parameters({ graph, selected, onClose, ...rest }) {
   const place = selected?.type === 'node' && g.find(graph, selected.key) && g.locate(graph, selected.key);
+  const box = selected?.type === 'box' && boxOf(graph, selected.id);
   const path = place ? g.pathOf(place.graph) : g.pathOf(graph);
   const Fields = { merge: MergeFields, notify: NotifyPanel, chart: VisualiserPanel, combine: CombinePanel, split: SplitPanel, milestone: MilestonePanel, approval: ApprovalPanel }[place && g.nodeOf(place.graph, place.id).kind];
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head">
-        <h2>{place ? 'Parameters' : 'Overview'}</h2>
+        <h2>{place || box ? 'Parameters' : 'Overview'}</h2>
         <button className="icon-button" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
       </div>
       <datalist id="people">{rest.people.map((p) => <option key={p.name} value={p.name} />)}</datalist>
-      <div className="pane-body" key={place ? [...path, place.id].join(' ') : 'overview'}>
-        {Fields ? <Fields graph={place.graph} id={place.id} path={path} {...rest} /> : place
+      <div className="pane-body" key={place ? [...path, place.id].join(' ') : box ? box.id : 'overview'}>
+        {box ? <BoxPanel graph={graph} box={box} path={path} editAt={rest.editAt} onRemove={rest.onRemoveBox} onOpen={rest.onOpen} /> : Fields ? <Fields graph={place.graph} id={place.id} path={path} {...rest} /> : place
           ? <TaskFields graph={place.graph} id={place.id} path={path} isSub={selected.key.includes('/')} {...rest} />
           : <Overview graph={graph} path={path} withTime={rest.withTime} onOpen={rest.onOpen} />}
       </div>

@@ -11,6 +11,8 @@ const TYPES = [
   { id: 'approval', name: 'Approval node', hint: 'Waits until the right people approve' },
   { id: 'chart', name: 'Visualiser node', hint: 'Shows progress at this point' },
   { id: 'notify', name: 'Notify node', hint: 'Tells people about changes', off: { in: 'Nothing can come after it' } },
+  { id: 'group', name: 'Group box', hint: 'Holds nodes together, so they move along', off: { in: 'Boxes have no wires', out: 'Boxes have no wires' } },
+  { id: 'note', name: 'Comment box', hint: 'A title and text, anywhere on the board', off: { in: 'Boxes have no wires', out: 'Boxes have no wires' } },
   { id: 'template', name: 'From a template', hint: 'A task you saved, with everything in it' },
 ];
 

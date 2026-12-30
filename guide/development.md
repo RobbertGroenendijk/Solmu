@@ -50,6 +50,7 @@ In `src/lib/`, without React unless noted:
 | `board.js` | The main board, and tasks to and from files |
 | `layout.js` | The grid and auto layout |
 | `read.js` | Reading and cleaning saved boards and files, also from older versions |
+| `boxes.js` | Group boxes and comment boxes: `graph.boxes`, apart from the nodes |
 | `scene.js` | Which cards, frames and wires are on the canvas, and where |
 | `wires.js` | The shapes of wires and their arrows |
 | `progress.js` | What a visualiser counts |
@@ -106,6 +107,7 @@ In `src/components/`, the main ones:
 | `Workload.jsx` | Work per person, and estimates next to time spent, in Overview |
 | `Talk.jsx` | Comments and history in the side panel |
 | `TemplateDialog.jsx` | Picks a template, and manages them |
+| `Box.jsx`, `BoxPanel.jsx` | Group boxes and comment boxes, on the board and in the side panel |
 | `Approval.jsx` | Approval nodes, on the card, in the side panel and in Overview |
 | `Outlook.jsx` | Whether a milestone will be made, on its card and in Parameters |
 | `Visualiser.jsx` | The charts |

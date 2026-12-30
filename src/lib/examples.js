@@ -11,6 +11,7 @@ export function taskPrint(task) {
   let isTouched = false;
   const said = (n) => {
     if (n.due || n.priority || n.spent || n.comments || n.forApproval) isTouched = true;
+    if (n.inside?.boxes) isTouched = true;
     return [n.id, n.kind, n.name, n.description, n.department, n.owner, n.status, n.jira, n.estimate, n.sources, n.charts, n.when, n.people, n.view, n.scope,
       n.inside && [n.inside.nodes.map(said), n.inside.wires.map((w) => [w.from, w.to])]].map((v) => v || null);
   };

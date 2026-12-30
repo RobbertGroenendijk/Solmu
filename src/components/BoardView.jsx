@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { find, flagOf, linkAt, nodeOf, locate, pathOf, wireFor, statusOf, wireProblem } from '../lib/graph.js';
+import { isInside, smallest } from '../lib/boxes.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
 import { isLit } from '../lib/search.js';
@@ -7,6 +8,7 @@ import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
 import { CHARTS, TRIGGERS } from '../config.js';
 import { departments } from '../lib/departments.js';
 import AddMenu from './AddMenu.jsx';
+import Box from './Box.jsx';
 import { DepartmentMenu } from './Department.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
 import { TriggerMenu } from './Notify.jsx';
@@ -53,13 +55,13 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
 });
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
-export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onApprove, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
+export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onMoveBox, onResizeBox, onEditBox, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onApprove, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const [sizes, setSizes] = useState({});
   const scene = useMemo(() => buildScene(graph, { expanded, sizes, step, space: settings.space }), [graph, expanded, sizes, step, settings.space]);
   const chosenKey = selected?.type === 'node' ? selected.key : null;
-  const [moving, setMoving] = useState(null); // { key, x, y } while a card is dragged
+  const [moving, setMoving] = useState(null); // { key, x, y } while a card is dragged, or { boxKey, x, y, dx, dy, nodes } or { boxKey, w, h } for a box
   const [wire, setWire] = useState(null); // { key, side, at, sticky } while a wire is pulled
   const [menu, setMenu] = useState(null); // { x, y, world, wire }
   const [flagMenu, setFlagMenu] = useState(null); // { x, y, key }
@@ -93,7 +95,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   /** Fits the cards and frames with these keys in view, or everything. A row counts as its card. */
   const frame = useCallback((keys, minZoom = ZOOM[0]) => {
     const { scene: { cards, frames }, sizes: s } = now.current;
-    const boxes = [...cards.filter((c) => s[c.key]).map((c) => ({ ...c, w: s[c.key].w, h: s[c.key].h })), ...frames]
+    const boxes = [...cards.filter((c) => s[c.key]).map((c) => ({ ...c, w: s[c.key].w, h: s[c.key].h })), ...frames, ...now.current.scene.boxes.map((b) => ({ ...b, key: `box:${b.key}` }))]
       .filter((n) => !keys || keys.some((k) => k === n.key || (k.startsWith(`${n.key}/`) && !frames.includes(n))));
     if (!boxes.length) return;
     const left = Math.min(...boxes.map((n) => n.x));
@@ -146,6 +148,12 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     frame,
     /** The nodes of the open graph, where they are on screen now. */
     placed: () => now.current.scene.placed,
+    /** The same for the boxes of the open graph: { id: { x, y, w, h } }. */
+    boxes: () => Object.fromEntries(now.current.scene.boxes.filter((b) => b.graph === graph).map(({ box: { id }, x, y, w, h }) => [id, { x, y, w, h }])),
+    /** The group box at a spot on the board. */
+    groupAt: (at) => groupAt(at)?.box.id,
+    /** The middle of the screen, or where the mouse is, as a spot on the board. */
+    spot: () => toWorld(mouse.current || { x: box.current.clientWidth / 2, y: box.current.clientHeight / 2 }),
     openMenu: () => {
       const { clientWidth: W, clientHeight: H } = box.current;
       openMenu(mouse.current || { x: W / 2 - 105, y: H / 2 - 60 });
@@ -214,7 +222,12 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
 
   const cards = useMemo(() => new Map(scene.cards.map((c) => [c.key, c])), [scene]);
   const frames = useMemo(() => new Map(scene.frames.map((f) => [f.key, f])), [scene]);
-  const place = useCallback((c) => (moving?.key === c.key ? moving : c), [moving]);
+  const place = useCallback((c) => (moving?.key === c.key ? moving : moving?.nodes?.has(c.key) ? { x: c.x + moving.dx, y: c.y + moving.dy } : c), [moving]);
+  const placeBox = (b) => (moving?.boxKey === b.key ? { ...b, ...moving } : b);
+  /** The group box at a spot, the last one on top. */
+  const groupAt = (at) => scene.boxes.findLast((b) => b.box.kind === 'group' && b.graph === graph && isInside(b, at));
+  const middleOf = (item, key) => ({ x: item.x + (sizes[key]?.w || 264) / 2, y: item.y + Math.min(sizes[key]?.h || 160, 120) / 2 });
+  const over = moving?.key && !expanded ? groupAt(middleOf(moving, moving.key))?.key : null; // Where a dragged card would go in.
   /** Where a port is. Work that is folded away or inside a closed card shares the port of what holds it. */
   const portAt = useCallback((key, side, pin) => {
     const f = frames.get(key);
@@ -299,10 +312,16 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     const on = e.button === 0 ? e.target : null;
     const key = on?.closest('[data-key]')?.dataset.key || on?.closest('[data-node]')?.dataset.node;
     const card = cards.get(on?.closest('[data-node]')?.dataset.node);
+    const boxKey = on?.closest('[data-box]')?.dataset.box;
+    const boxItem = scene.boxes.find((b) => b.key === boxKey && b.graph === graph);
+    if (boxItem && !expanded && on.closest('[data-grab]')) {
+      press.current = { type: on.closest('[data-grab]').dataset.grab, start: p, item: boxItem, boxId: boxItem.box.id };
+      return;
+    }
     // With boards shown in place everything has its spot, so dragging a card moves the view.
     press.current = card && !expanded
       ? { type: 'node', start: p, card, key }
-      : { type: 'pan', start: p, view, key, wireId: on?.closest('[data-wire]')?.dataset.wire };
+      : { type: 'pan', start: p, view, key, boxId: boxItem?.box.id, wireId: on?.closest('[data-wire]')?.dataset.wire };
     if (e.button === 1) e.preventDefault();
   };
 
@@ -331,8 +350,19 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
       setWire({ ...wire, at: toWorld(p), target: targetAt(e, wire) });
     } else if (pr?.dragging && pr.type === 'pan') {
       setView({ ...pr.view, x: pr.view.x + p.x - pr.start.x, y: pr.view.y + p.y - pr.start.y });
-    } else if (pr?.dragging && pr.type === 'node') {
+    } else if (pr?.dragging && ['node', 'move', 'resize'].includes(pr.type)) {
       const land = step && !e.altKey ? (v) => toGrid(v, step) : Math.round; // Alt moves freely.
+      const [dx, dy] = [(p.x - pr.start.x) / view.z, (p.y - pr.start.y) / view.z];
+      if (pr.type === 'move') {
+        const [x, y] = [land(pr.item.x + dx), land(pr.item.y + dy)];
+        setMoving({ boxKey: pr.item.key, x, y, dx: x - pr.item.x, dy: y - pr.item.y, nodes: new Set(pr.item.box.nodes) });
+        return;
+      }
+      if (pr.type === 'resize') {
+        const least = smallest(pr.item.box.kind);
+        setMoving({ boxKey: pr.item.key, w: Math.max(least.w, land(pr.item.x + pr.item.w + dx) - pr.item.x), h: Math.max(least.h, land(pr.item.y + pr.item.h + dy) - pr.item.y) });
+        return;
+      }
       setMoving({
         key: pr.card.key,
         x: land(pr.card.x + (p.x - pr.start.x) / view.z),
@@ -360,20 +390,33 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     } else if (wire?.sticky && !pr.dragging) {
       swallowClick.current = true;
       finishWire(e, wire);
+    } else if (pr.type === 'move' || pr.type === 'resize') {
+      if (pr.dragging && moving) {
+        if (pr.type === 'move') onMoveBox(pr.boxId, moving);
+        else {
+          // What the new size reaches around, goes in.
+          const rect = { ...pr.item, ...moving };
+          onResizeBox(pr.boxId, { x: rect.x, y: rect.y, w: rect.w, h: rect.h }, pr.item.box.kind === 'group' ? scene.cards.filter((c) => isInside(rect, middleOf(c, c.key))).map((c) => c.key) : []);
+        }
+        setMoving(null);
+      }
+      onSelect({ type: 'box', id: pr.boxId });
     } else if (pr.type === 'node') {
       if (pr.dragging && moving) {
-        onMove(moving.key, moving.x, moving.y);
+        onMove(moving.key, moving.x, moving.y, groupAt(middleOf(moving, moving.key))?.box.id || null);
         setMoving(null);
       }
       onSelect({ type: 'node', key: pr.key });
     } else if (!pr.dragging) {
       if (pr.key) onSelect({ type: 'node', key: pr.key });
-      else onSelect(pr.wireId ? { type: 'wire', id: pr.wireId } : null);
+      else onSelect(pr.wireId ? { type: 'wire', id: pr.wireId } : pr.boxId ? { type: 'box', id: pr.boxId } : null);
     }
   };
 
   const onDoubleClick = (e) => {
     if (e.target.closest('.menu, .scrim, .flag, .label, .send-notice, .merged-source, a, .task-inside, [data-port], .add-task, .fold')) return;
+    const grabbed = e.target.closest('[data-grab]') && e.target.closest('[data-box]');
+    if (grabbed) { onEditBox(grabbed.dataset.box); return; }
     const card = e.target.closest('.node, .frame');
     if (card) {
       if (card.matches('.node-work, .node-merge, .frame')) onEnter(e.target.closest('[data-key]')?.dataset.key || card.dataset.node);
@@ -405,6 +448,9 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
       onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
       onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } }}>
       <div className="world" style={{ '--wire': `${width}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        {scene.boxes.map((b) => (
+          <Box key={b.key} item={placeBox(b)} isSelected={b.graph === graph && selected?.type === 'box' && selected.id === b.box.id} isTarget={over === b.key} canResize={!expanded && !b.isFit} onMeasure={onMeasure} />
+        ))}
         {scene.frames.map((f) => <FrameBack key={f.key} item={f} isDim={Boolean(lit) && !isLit(lit, f.key)} selected={chosenKey === f.key} onAddSubTask={onAddSubTask} />)}
         <Wires scene={scene} between={between} byStatus={settings['wire-color'] === 'status'} chosen={chosen} chosenKey={chosenKey} frames={frames} />
         {scene.frames.map((f) => <FrameHead key={f.key} item={f} isDim={Boolean(lit) && !isLit(lit, f.key)} onOpenFlag={openFlag} onOpenDepartment={openDepartment} onEnter={onEnter} />)}

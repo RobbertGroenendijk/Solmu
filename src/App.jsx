@@ -37,6 +37,7 @@ import { contactsIn, peopleIn } from './lib/people.js';
 import { hasNested } from './lib/scene.js';
 import { litBy, litWith } from './lib/search.js';
 import { defaults, loadSettings, saveSetting } from './lib/settings.js';
+import { addBox, boxOf, groupOf, makeBox, putIn, removeBox, updateBox, withBoxes, boxesOf } from './lib/boxes.js';
 import { withApproval, withoutApproval, youIn } from './lib/approval.js';
 import { canChange, isTeam } from './lib/shared.js';
 import { useDocument } from './lib/useDocument.js';
@@ -180,6 +181,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
 
   const addNode = (type, at, wire) => {
     if (!canChange()) { say('You can view this, but not change it.'); return; }
+    if (type === 'group' || type === 'note') { placeBox(type, at); return; }
     if (type === 'template') { setPicking({ at, wire }); return; }
     if (type === 'merge') {
       const place = wire && expanded ? g.locate(graph, wire.key) : { graph, id: wire?.key };
@@ -196,6 +198,39 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       task: newTask,
     }[type](), at, wire);
     if (pane && window.innerWidth > 760) focusSoon('node-name');
+  };
+
+  /** A new group box or comment box. A group box can start around a node. */
+  const placeBox = (kind, at, nodes = []) => {
+    if (expanded) { say('Boxes can only be added while sub-task boards are not shown in place.'); return; }
+    const made = makeBox(kind, land(at.x), land(at.y), nodes);
+    editGraph((x) => addBox(x, made));
+    setSelected({ type: 'box', id: made.id });
+    if (pane && window.innerWidth > 760) focusSoon('box-title');
+  };
+  const editBox = (id) => { setSelected({ type: 'box', id }); setPane(true); focusSoon('box-title'); };
+  /** Without auto layout, with everything where it is on screen now. */
+  const asPlaced = () => {
+    const [placed, rects] = [canvas.current.placed(), canvas.current.boxes()];
+    return (x) => (x.auto ? withBoxes({ ...x, nodes: placed, auto: false }, boxesOf(x).map((b) => ({ ...b, ...rects[b.id] }))) : x);
+  };
+  const moveBox = (id, { x, y, dx, dy }) => {
+    const rect = canvas.current.boxes()[id];
+    const inside = new Set(boxOf(graph, id).nodes);
+    const holds = graph.nodes.some((n) => inside.has(n.id));
+    const free = holds ? asPlaced() : (v) => v; // Auto layout has no say in a box without nodes.
+    editGraph((v) => {
+      const next = free(v);
+      return updateBox({ ...next, nodes: holds ? next.nodes.map((n) => (inside.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)) : next.nodes }, id, { x, y, w: rect.w, h: rect.h });
+    });
+    if (holds && graph.auto) say('Auto layout is off, because you moved a group box.', true);
+  };
+  const resizeBox = (id, rect, around) => editGraph((x) => putIn(updateBox(x, id, rect), around.filter((n) => !groupOf(x, n)), id));
+  const deleteBox = (id) => {
+    const { kind, nodes } = boxOf(graph, id);
+    editGraph((x) => removeBox(x, id));
+    setSelected(null);
+    say(kind === 'note' ? 'Deleted the comment box.' : `Deleted the group box.${nodes.length ? ' The nodes in it are still there.' : ''}`, true);
   };
 
   const pickSources = (sources) => {
@@ -241,9 +276,11 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       setSelected({ type: 'node', key: task.id });
       return;
     }
+    const group = !into.length && !expanded && canvas.current.groupAt(at); // Added on a group box, it goes in there.
     editAt([...path, ...into], (x) => {
       // The spot on screen says nothing about the cards' own spots while boards are shown in place.
-      const next = (expanded ? g.addBelow : g.addTask)(x, dressed(task, x));
+      const added = (expanded ? g.addBelow : g.addTask)(x, dressed(task, x));
+      const next = group ? putIn(added, [task.id], group) : added;
       if (!wire) return inSequence && task.kind === 'work' ? g.afterPrevious(next, task.id) : next;
       return wire.side === 'out' ? g.addWire(next, source, task.id) : g.addWire(next, task.id, source);
     });
@@ -420,14 +457,18 @@ export default function App({ project, projects, onOpenProject, onManage }) {
   // Turning it off keeps every node where auto layout had put it.
   const toggleAuto = () => {
     if (expanded) return; // Boards shown in place are always laid out.
-    const placed = canvas.current.placed();
-    editGraph((x) => (x.auto ? { ...x, nodes: placed, auto: false } : { ...x, auto: true }));
+    const free = asPlaced();
+    editGraph((x) => (x.auto ? free(x) : { ...x, auto: true }));
     if (!graph.auto) setTimeout(() => canvas.current.frame(), 0);
   };
 
-  const moveNode = (id, x, y) => {
-    const placed = canvas.current.placed();
-    editGraph((v) => g.updateNode(v.auto ? { ...v, nodes: placed, auto: false } : v, id, { x, y }));
+  /** `group` is the id of the group box where it was let go, or null. */
+  const moveNode = (id, x, y, group) => {
+    const isSame = (groupOf(graph, id)?.id || null) === group;
+    // With auto layout, going into a group box or out of it is all that a move has to say.
+    if (graph.auto && !isSame) { editGraph((v) => putIn(v, [id], group)); return; }
+    const free = asPlaced();
+    editGraph((v) => { const next = g.updateNode(free(v), id, { x, y }); return isSame ? next : putIn(next, [id], group); });
     if (graph.auto) say('Auto layout is off, because you moved a task.', true);
   };
 
@@ -494,9 +535,10 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     // Everywhere else it keeps moving the keyboard focus.
     if (key === 't') { setOnTimeline(!onTimeline); return; }
     if (key === 'tab' && !onTimeline && !e.shiftKey && canvas.current.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
-    if ((key === 'delete' || key === 'backspace') && (chosenKey || selected?.type === 'wire')) {
+    if ((key === 'delete' || key === 'backspace') && (chosenKey || ['wire', 'box'].includes(selected?.type))) {
       e.preventDefault();
       if (selected.type === 'wire') canvas.current.removeSelectedWire();
+      else if (selected.type === 'box') { if (boxOf(graph, selected.id)) deleteBox(selected.id); }
       else {
         const place = g.locate(graph, chosenKey);
         removeTask(g.pathOf(place.graph), place.id);
@@ -504,10 +546,16 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     }
     if (key === 'i' && chosenKey && !g.isEnd(g.find(graph, chosenKey))) enter(chosenKey);
     if (key === 'u') goUp(path.length - 1);
-    if (key === 'p') setPane((v) => !v);
+    if (key === 'p' && !e.shiftKey) setPane((v) => !v);
     if (onTimeline) return; // The others are for the canvas.
+    // As in Houdini, with the selected node in the group box.
+    if (e.shiftKey && (key === 'o' || key === 'p')) {
+      e.preventDefault();
+      placeBox(key === 'o' ? 'group' : 'note', canvas.current.spot(), key === 'o' && chosenKey && !chosenKey.includes('/') ? [chosenKey] : []);
+      return;
+    }
     if (key === 'h') canvas.current.frame();
-    if (key === 'f') canvas.current.frame(chosenKey ? [chosenKey] : null);
+    if (key === 'f') canvas.current.frame(chosenKey ? [chosenKey] : selected?.type === 'box' ? [`box:${selected.id}`] : null);
     if (key === 'l') toggleAuto();
     if (key === 'g') toggleSnap();
     if (key === 'e') toggleSpread();
@@ -578,7 +626,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
         <div className={onTimeline ? 'behind' : 'in-front'} inert={onTimeline}>
         <ListLimit value={settings['list-length'] === 'all' ? Infinity : Number(settings['list-length'])}>
         <BoardView key={path.join(' ')} ref={canvas} graph={graph} expanded={expanded} settings={settings} step={step} selected={onTimeline ? null : selected} folds={folds} lit={lit} onFold={setFold} onSelect={setSelected}
-          onMove={moveNode}
+          onMove={moveNode} onMoveBox={moveBox} onResizeBox={resizeBox} onEditBox={editBox}
           onConnect={connect}
           onAdd={addNode} onRemoveWire={removeWire} onInsertChart={insertChart} onChart={setChart} onFlag={setFlag} onDepartment={setDepartment} onTrigger={setTrigger} onSendNotice={sendNotice} onApprove={approve} onGo={goToPlace} onAddSubTask={addSubTask} onEnter={enter} onMessage={say} />
         </ListLimit>
@@ -610,7 +658,7 @@ export default function App({ project, projects, onOpenProject, onManage }) {
       </div>
 
       {pane && (
-        <Parameters onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
+        <Parameters onRemoveBox={deleteBox} onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />

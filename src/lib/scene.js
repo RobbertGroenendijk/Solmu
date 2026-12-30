@@ -1,4 +1,5 @@
 // Works out what is on the canvas and where, for one open graph.
+import { boxesOf, rectOf } from './boxes.js';
 import { hasSubTasks, isEnd, linksOf, boardOf, partsOf, passesOn, splitKey } from './graph.js';
 import { GRID, arrange } from './layout.js';
 
@@ -23,9 +24,11 @@ export const hasNested = (graph) => graph.nodes.some((n) => isWork(n) && hasSubT
  *          Those that come from outside start or end at a pin on the start or done node, and are in an outer graph
  * loose  = the same without a wire: how work without wires fits in. source is the id of the node it comes from
  *
+ * boxes  = [{ key, box, graph, x, y, w, h, isFit }], see boxes.js. Comment boxes only show on a board that shows alone
+ *
  * Keys are paths from the open graph. With `expanded`, every task with sub-tasks becomes a frame. The start
  * and done nodes inside it are left out, since the two sides of the frame already stand for them.
- * sizes = { key: { w, h } } of the cards. step and space are those of arrange().
+ * sizes = { key: { w, h } } of the cards, and of the heads of group boxes as 'box:KEY'. step and space are those of arrange().
  */
 export function buildScene(graph, { expanded = false, sizes = {}, step = 0, space = 'normal' } = {}) {
   const level = (g, prefix, depth) => {
@@ -45,14 +48,22 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     const byId = new Map(g.nodes.map((n) => [n.id, n]));
     const shown = new Set(nodes.map((n) => n.id));
     const between = g.wires.filter((w) => [w.from, w.to].every((k) => shown.has(splitKey(k).card)));
-    const placed = expanded || g.auto ? arrange({ ...g, nodes, wires: between }, size, step, space).nodes : nodes;
+    const isFit = expanded || g.auto;
+    const heads = Object.fromEntries(boxesOf(g).map((b) => [b.id, sizes[`box:${keyOf(b.id)}`]?.h]));
+    const placed = isFit ? arrange({ ...g, nodes, wires: between }, size, step, space, heads).nodes : nodes;
     const spots = new Map(placed.map((n) => [n.id, n]));
-    const left = nested ? Math.min(...placed.map((n) => n.x)) : 0;
-    const top = nested ? Math.min(...placed.map((n) => n.y)) : 0;
+    const boxes = boxesOf(g).map((box) => {
+      const inBox = box.nodes.filter((id) => spots.has(id)).map((id) => ({ ...size[id], x: spots.get(id).x, y: spots.get(id).y }));
+      return expanded && !inBox.length ? null : { key: keyOf(box.id), box, graph: g, isFit: isFit && inBox.length > 0, ...rectOf(box, inBox, { head: heads[box.id], step, isFit }) };
+    }).filter(Boolean);
+    const things = [...placed.map((n) => ({ ...size[n.id], x: n.x, y: n.y })), ...boxes];
+    const left = nested ? Math.min(...things.map((n) => n.x)) : 0;
+    const top = nested ? Math.min(...things.map((n) => n.y)) : 0;
 
-    const scene = { cards: [], frames: [], wires: [], loose: [] };
+    const scene = { boxes: boxes.map((b) => ({ ...b, x: b.x - left, y: b.y - top })), cards: [], frames: [], wires: [], loose: [] };
     const add = (dx, dy, other) => {
       const move = (item) => ({ ...item, x: item.x + dx, y: item.y + dy });
+      scene.boxes.push(...other.boxes.map(move));
       scene.cards.push(...other.cards.map(move));
       scene.frames.push(...other.frames.map(move));
       scene.wires.push(...other.wires);
@@ -111,8 +122,8 @@ export function buildScene(graph, { expanded = false, sizes = {}, step = 0, spac
     return {
       ...scene,
       placed,
-      w: Math.max(0, ...placed.map((n) => n.x - left + size[n.id].w)),
-      h: Math.max(0, ...placed.map((n) => n.y - top + size[n.id].h)),
+      w: Math.max(0, ...things.map((n) => n.x - left + n.w)),
+      h: Math.max(0, ...things.map((n) => n.y - top + n.h)),
     };
   };
   const scene = level(graph, '', 0);
