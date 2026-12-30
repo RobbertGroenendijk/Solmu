@@ -131,7 +131,7 @@ A wire means that the task on the right waits for the one on the left. You can w
 - *Before everything here* means that the whole board waits for it. *After everything here* means that it waits for the whole board.
 - Click a name to go there.
 
-**In Parameters.** At the bottom of a task's Parameters, *Depends on* lists what it waits for and *Needed by* lists what waits for it. You see this in every view, also on the timeline.
+**In Parameters.** At the bottom of a task's Parameters, *Depends on* lists what it waits for and *Needed by* lists what waits for it. Each shows its status and the departments that work on it. You see this in every view, also on the timeline.
 
 - Press **Add a task** under either list and pick one from any board. This adds a wire. Tasks that would have to wait for themselves are left out. The list stays open until you press **Done**, so you can add several.
 - Click a name to go to that task.
