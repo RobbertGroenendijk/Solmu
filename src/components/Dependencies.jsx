@@ -9,11 +9,11 @@ const SHOWN = 40; // Enough to scroll through. Typing finds the rest.
 
 const Dot = ({ flag }) => (flag ? <i className={`dot flag-${flag}`} title={flagName(flag)}><FlagMark status={flag} /></i> : <i className="dot"><Icon name="notify" /></i>);
 
-/** The status of a task in words, with a label for each department that works on it. */
-export function Facts({ graph, id, flag }) {
+/** A label for each department that works on a task. */
+export function Departments({ graph, id }) {
   const ids = departmentIdsOf(graph, id);
-  if (!flag && !ids.length) return null;
-  return <span className="labels facts">{flag && <span className={`label flag-${flag}`}>{flagName(flag)}</span>}{ids.map((d) => <DepartmentLabel key={d} id={d} />)}</span>;
+  if (!ids.length) return null;
+  return <span className="labels departments-of">{ids.map((d) => <DepartmentLabel key={d} id={d} />)}</span>;
 }
 
 /** Finds a task to wire to. It stays open, so you can add several. */
@@ -43,7 +43,7 @@ function Picker({ graph, id, side, onPick, onClose }) {
       </div>
       <ul>
         {found.slice(0, SHOWN).map((t) => (
-          <li key={t.at}><button onClick={() => pick(t)}><Dot flag={flagOf(t.graph, t.id)} /><span>{t.name}{!t.isHere && <small>{t.trail.join(' / ')}</small>}<Facts graph={t.graph} id={t.id} flag={flagOf(t.graph, t.id)} /></span></button></li>
+          <li key={t.at}><button onClick={() => pick(t)}><Dot flag={flagOf(t.graph, t.id)} /><span>{t.name}{!t.isHere && <small>{t.trail.join(' / ')}</small>}<Departments graph={t.graph} id={t.id} /></span></button></li>
         ))}
       </ul>
       {found.length > SHOWN && <p className="hint">{found.length - SHOWN} more. Type a name to find them.</p>}
@@ -65,7 +65,7 @@ function List({ title, empty, entries, side, graph, id, editAt, onOpen, children
       <ul>
         {entries.map((d) => (
           <li key={d.place}>
-            <button className="dependency" title="Go to it" onClick={() => onOpen(pathOf(d.graph), d.id)}><Dot flag={d.flag} /><span>{d.name}{d.about && <small>{d.about}</small>}<Facts graph={d.graph} id={d.id} flag={d.flag} /></span></button>
+            <button className="dependency" title="Go to it" onClick={() => onOpen(pathOf(d.graph), d.id)}><Dot flag={d.flag} /><span>{d.name}{d.about && <small>{d.about}</small>}<Departments graph={d.graph} id={d.id} /></span></button>
             {d.wire && <button className="icon-button" title="Remove this dependency" aria-label={`Remove the dependency ${side === 'in' ? 'on' : 'of'} ${d.name}`} onClick={() => editAt(d.path, (x) => removeWire(x, d.wire.id))}><Icon name="close" /></button>}
           </li>
         ))}

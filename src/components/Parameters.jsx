@@ -8,7 +8,7 @@ import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueField } from './Due.jsx';
 import { formatDate } from '../lib/dates.js';
 import { lateIn } from '../lib/schedule.js';
-import Dependencies, { Facts } from './Dependencies.jsx';
+import Dependencies, { Departments } from './Dependencies.jsx';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
@@ -41,7 +41,7 @@ function DependsOn({ graph, id, editAt, label = 'Depends on' }) {
           return (
             <li key={s.wire.id}>
               <i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>
-              <span>{s.name}{s.parent && <small> in {s.parent}</small>}<Facts {...idAt(s)} flag={flag} /></span>
+              <span>{s.name}{s.parent && <small> in {s.parent}</small>}<Departments {...idAt(s)} /></span>
               <button className="icon-button" aria-label={`Remove dependency on ${s.name}`} onClick={() => editAt(s.path, (x) => g.removeWire(x, s.wire.id))}>
                 <Icon name="close" />
               </button>

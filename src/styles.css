@@ -398,7 +398,7 @@ h3.first { margin-top: 0; }
 .dependency .dot, .picker .dot { flex: none; }
 .dependency > span, .picker li span { min-width: 0; overflow-wrap: anywhere; }
 .dependencies small { display: block; }
-.facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.departments-of { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
 .dependency, .picker li button { align-items: flex-start; }
 .dependency-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .dependencies + .notify-button { margin-top: 18px; }
