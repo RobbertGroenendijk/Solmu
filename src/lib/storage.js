@@ -130,6 +130,12 @@ export function load(project = FIRST) {
   return { board: project === FIRST && !isTeam() ? mainWith(sampleGraphs()) : emptyMain(), path: [], unreadable: text ? 1 : 0 };
 }
 
+/**
+ * A project as text, without the fields that say nothing. Most tasks have many of those, and a browser only has room for about five
+ * million characters. Reading fills them in again. A database gets everything, so that emptying a field is a change too.
+ */
+export const asText = (doc) => JSON.stringify(doc, isTeam() ? undefined : (_, value) => (value === null || value === '' ? undefined : value));
+
 /** What is stored for a project right now, to give to save() later. */
 export function storedText(project = FIRST) {
   try { return readShared(boardKey(project)); } catch { return null; }
@@ -146,7 +152,7 @@ export function save(mine, project = FIRST, base = null) {
     const now = base && readShared(boardKey(project));
     const theirs = now && now !== base.text ? JSON.parse(now).board : null;
     const doc = theirs && !isSameWork(theirs, base.board) ? { ...mine, board: carryOver(base.board, mine.board, readMain(theirs).board) } : mine;
-    const text = JSON.stringify(doc);
+    const text = asText(doc);
     writeShared(boardKey(project), text);
     localStorage.setItem(EXAMPLES_KEY, 'nodes');
     localStorage.setItem(TIMES_KEY, 'added');
@@ -162,7 +168,7 @@ export function onOtherTab(callback, project = FIRST) {
 }
 
 /** Whether two main boards say the same, however they were made. */
-export const isSameWork = (a, b) => JSON.stringify(readGraph(a)) === JSON.stringify(readGraph(b));
+export const isSameWork = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b) || JSON.stringify(readGraph(a)) === JSON.stringify(readGraph(b));
 
 /** Deletes the boards of a project. */
 export function forget(project) {

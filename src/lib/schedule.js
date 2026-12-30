@@ -9,7 +9,7 @@
 import { PRIORITIES } from '../config.js';
 import { crewOf, nameKey, weekOf, workerId } from './crew.js';
 import { allDepartments, departmentsVersion } from './departments.js';
-import { boardOf, boardsOf, departmentIdOf, editInside, flagOf, flowOf, graphsAlong, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, ownerOf, passesOn, pathOf, placeOf, priorityOf, rootOf, sourcesOf, updateNode } from './graph.js';
+import { boardOf, boardsOf, departmentIdOf, editInside, flagOf, flowOf, graphsAlong, hasSame, hasSubTasks, isEnd, locate, mergedOf, nodeOf, once, ownerOf, passesOn, pathOf, placeOf, priorityOf, rootOf, sourcesOf, updateNode } from './graph.js';
 import { today, toDay, workDay } from './dates.js';
 import { DAY, spentOn, timeIn } from './time.js';
 
@@ -62,6 +62,22 @@ const workerOf = (owner) => (owner ? nameKey(owner.name || owner.slack) : null);
  */
 const plan = (graph) => planned(rootOf(graph), 'plan', () => {
   const root = rootOf(graph);
+  // Typing a name changes the project, but not when anything is ready.
+  if (!last || last.version !== departmentsVersion() || !isSamePlan(last.root, root)) last = { version: departmentsVersion(), answer: makePlan(root) };
+  last.root = root;
+  return last.answer;
+});
+let last = null; // The plan that was made last: { root, version, answer }.
+
+// What a plan does not look at. Anything else counts, so a field that is new does too.
+const ASIDE = new Set(['name', 'description', 'x', 'y', 'jira', 'due', 'comments', 'history', 'charts', 'view', 'scope', 'when', 'people', 'inside']);
+const isSameTask = (n, m) => {
+  const isSame = (field) => ASIDE.has(field) || n[field] === m[field] || JSON.stringify(n[field] ?? null) === JSON.stringify(m[field] ?? null);
+  return Object.keys(n).every(isSame) && Object.keys(m).every(isSame);
+};
+const isSamePlan = (a, b) => a.overtime === b.overtime && hasSame(a, b, isSameTask);
+
+function makePlan(root) {
   const { next } = flowOf(root);
   const load = loads(root);
   const waits = new Map();
@@ -87,7 +103,12 @@ const plan = (graph) => planned(rootOf(graph), 'plan', () => {
   const starts = new Map();
   const takes = new Map();
   const free = [...waits.keys()].filter((place) => !waits.get(place));
-  const queues = new Map(); // What can start, for each owner or department: { crew, tasks: [{ place, since, load }], soonest }
+  // One person can choose from their own work and that of the department.
+  const isBefore = (a, b) => (a.load.rank - b.load.rank || behind.get(`${b.place}:out`) - behind.get(`${a.place}:out`) || a.since - b.since || a.load.order - b.load.order) < 0;
+  // What can start, for each owner or department. A task is { place, since, load }. `next` has those that can start by now, the
+  // first one to do on top, and `later` the others. `soonest` has all of them by time, also some that were taken already.
+  const queues = new Map();
+  const bySince = (a, b) => a.since < b.since;
   const busy = new Map(); // { until, place } by person
   const deliver = (from, to, hours, isGuess) => {
     const then = at.get(to);
@@ -107,10 +128,11 @@ const plan = (graph) => planned(rootOf(graph), 'plan', () => {
         const crew = task?.hours ? crewFor(task) : null;
         if (crew) {
           const name = task.owner ? workerId(task.owner) : task.department;
-          if (!queues.has(name)) queues.set(name, { crew, tasks: [], soonest: Infinity });
+          if (!queues.has(name)) queues.set(name, { crew, next: heap(isBefore), later: heap(bySince), soonest: heap(bySince), upTo: 0 });
           const queue = queues.get(name);
-          queue.tasks.push({ place, since: now.hours, load: task });
-          queue.soonest = Math.min(queue.soonest, now.hours);
+          const item = { place, since: now.hours, load: task };
+          queue.later.push(item);
+          queue.soonest.push(item);
         }
         else {
           if (task?.hours) takes.set(place, timeFor(task, task.owner));
@@ -120,23 +142,30 @@ const plan = (graph) => planned(rootOf(graph), 'plan', () => {
     }
     // Whoever can start first goes first. Anything that is still to come, can only start later than that.
     let soonest = Infinity;
-    const canStart = (worker, queue) => Math.max(busy.get(worker.id)?.until || 0, queue.soonest);
-    const open = [...queues.values()].filter((queue) => queue.tasks.length);
-    for (const queue of open) for (const worker of queue.crew) soonest = Math.min(soonest, canStart(worker, queue));
+    const canStart = (worker, queue) => Math.max(busy.get(worker.id)?.until || 0, queue.soonest.top().since);
+    const open = [];
+    for (const queue of queues.values()) {
+      while (queue.soonest.top()?.isTaken) queue.soonest.pop();
+      if (!queue.soonest.top()) continue;
+      open.push(queue);
+      for (const worker of queue.crew) soonest = Math.min(soonest, canStart(worker, queue));
+    }
     if (soonest === Infinity) break;
-    // One person can choose from their own work and that of the department.
-    const isBefore = (a, b) => (a.load.rank - b.load.rank || behind.get(`${b.place}:out`) - behind.get(`${a.place}:out`) || a.since - b.since || a.load.order - b.load.order) < 0;
     let turn = null;
     for (const queue of open) {
       const worker = queue.crew.find((w) => canStart(w, queue) <= soonest + SLACK);
       if (!worker) continue;
-      const task = queue.tasks.reduce((best, t) => (t.since <= soonest + SLACK && (!best || isBefore(t, best)) ? t : best), null);
+      // What comes after something that is done already, can start before what was looked at last.
+      if (soonest < queue.upTo) for (const item of queue.next.clear()) queue.later.push(item);
+      queue.upTo = soonest;
+      while (queue.later.top()?.since <= soonest + SLACK) queue.next.push(queue.later.pop());
+      const task = queue.next.top();
       if (!turn || isBefore(task, turn.task)) turn = { queue, worker, task };
     }
     const { queue, worker, task: first } = turn;
     const start = canStart(worker, queue);
-    queue.tasks = queue.tasks.filter((t) => t !== first);
-    queue.soonest = queue.tasks.reduce((least, t) => Math.min(least, t.since), Infinity);
+    queue.next.pop();
+    first.isTaken = true;
     const begin = Math.max(start, first.since);
     starts.set(first.place, { hours: begin, after: begin > first.since + SLACK ? busy.get(worker.id).place : null });
     takes.set(first.place, timeFor(first.load, worker.who));
@@ -145,7 +174,34 @@ const plan = (graph) => planned(rootOf(graph), 'plan', () => {
     deliver(`${first.place}:in`, `${first.place}:out`, until, at.get(`${first.place}:in`).isGuess);
   }
   return { at, starts, load, takes };
-});
+}
+
+/** A pile that always has the first one on top. */
+function heap(isBefore) {
+  const items = [];
+  const swap = (i, j) => { [items[i], items[j]] = [items[j], items[i]]; };
+  return {
+    top: () => items[0],
+    clear: () => items.splice(0),
+    push(item) {
+      items.push(item);
+      for (let i = items.length - 1, up; i && isBefore(items[i], items[up = (i - 1) >> 1]); i = up) swap(i, up);
+    },
+    pop() {
+      const first = items[0];
+      const end = items.pop();
+      if (!items.length) return first;
+      items[0] = end;
+      for (let i = 0; ;) {
+        let least = i;
+        for (const child of [2 * i + 1, 2 * i + 2]) if (child < items.length && isBefore(items[child], items[least])) least = child;
+        if (least === i) return first;
+        swap(i, least);
+        i = least;
+      }
+    },
+  };
+}
 const NOW = { hours: 0, isGuess: false };
 
 /** The most time that work takes that still come after each place, one after another. */

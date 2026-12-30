@@ -608,7 +608,7 @@ export default function App({ project, projects, onOpenProject, onManage, startO
           <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
         </div>
         <TeamState />
-        {!saved && canChange() && <p className="unsaved" role="alert">Not saved. This browser blocks storage, so export your work.</p>}
+        {!saved && canChange() && <p className="unsaved" role="alert">Not saved. This browser is full or blocks storage. Choose Back up everything to keep your work.</p>}
       </header>
 
       <div className="tools">

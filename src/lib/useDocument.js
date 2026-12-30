@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { tidyApprovals } from './approval-tasks.js';
-import { editInside, graphsAlong } from './graph.js';
+import { editInside, graphsAlong, letGo } from './graph.js';
 import { noteChange } from './backups.js';
 import { withHistory } from './history.js';
 import { me } from './me.js';
@@ -36,6 +36,10 @@ export function useDocument(project, onRefused = () => {}) {
   });
   const [saved, setSaved] = useState(true);
   const { doc } = state;
+  // What was worked out for a large project takes megabytes, and undo keeps up to a hundred versions of it.
+  useEffect(() => {
+    for (const { before, after } of [...state.past, ...state.future]) for (const { board } of [before, after]) if (board !== doc.board) letGo(board);
+  }, [state]);
 
   // What the browser has now. Without a change there is nothing to save, so a tab that closes leaves the work of
   // another tab alone.

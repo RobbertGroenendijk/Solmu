@@ -1,7 +1,7 @@
 // What a visualiser shows: how the work before it stands.
 import { FLAGS, SCOPES } from '../config.js';
 import { departmentOf, departmentRank } from './departments.js';
-import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, boardOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
+import { departmentIdOf, flagOf, goThrough, hasSubTasks, isEnd, leafTasks, locate, mergedOf, boardOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
 function leavesOf(graph, id) {
@@ -48,28 +48,28 @@ export const tasksAt = (graph, id, scope = scopeOf(nodeOf(graph, id))) => once(g
   const seen = new Set();
   const add = (leaf) => found.set(placeOf(leaf.graph, leaf.id), leaf);
   /** Everything wired into a task, or into a task around it in the visualiser's own board. */
-  const back = (g, taskId) => {
+  const back = function* back(g, taskId) {
     for (let at = g, key = taskId; ; key = at.context.id, at = at.context.outer) {
-      sourcesOf(at, key).forEach((s) => { const place = locate(s.graph, s.key); visit(place.graph, place.id); });
+      for (const s of sourcesOf(at, key)) { const place = locate(s.graph, s.key); yield visit(place.graph, place.id); }
       if (!at.context || pathOf(at).length <= home) break;
     }
   };
-  const visit = (g, taskId) => {
+  const visit = function* visit(g, taskId) {
     const place = placeOf(g, taskId);
     if (seen.has(place)) return;
     seen.add(place);
     // A pin of a split node stands for the sub-task itself.
-    if (nodeOf(g, taskId).isPart) { mergedOf(g, taskId).filter((s) => !s.missing).forEach((s) => visit(s.graph, s.id)); return; }
+    if (nodeOf(g, taskId).isPart) { for (const s of mergedOf(g, taskId)) if (!s.missing) yield visit(s.graph, s.id); return; }
     const leaves = leavesOf(g, taskId);
     leaves.forEach(add);
     const node = nodeOf(g, taskId);
-    if (passesOn(node)) back(g, taskId);
+    if (passesOn(node)) yield back(g, taskId);
     else if (all && node.kind === 'work') {
-      back(g, taskId);
-      leaves.forEach((leaf) => back(leaf.graph, leaf.id));
+      yield back(g, taskId);
+      for (const leaf of leaves) yield back(leaf.graph, leaf.id);
     }
   };
-  if (scope !== 'inside') back(graph, id);
+  if (scope !== 'inside') goThrough(back(graph, id));
   else (isEnd(node) ? leavesIn(graph) : leavesOf(graph, id)).forEach(add);
   return [...found.values()].map((leaf) => ({ ...leaf, name: nodeOf(leaf.graph, leaf.id).name || 'Untitled task', flag: flagOf(leaf.graph, leaf.id) }));
 });
@@ -85,7 +85,7 @@ export function progressOf(tasks) {
   const byDepartment = new Map();
   for (const task of tasks) {
     const id = departmentIdOf(task.graph, task.id);
-    byDepartment.set(id, [...(byDepartment.get(id) || []), task]);
+    if (byDepartment.has(id)) byDepartment.get(id).push(task); else byDepartment.set(id, [task]);
   }
   const place = departmentRank;
   return {

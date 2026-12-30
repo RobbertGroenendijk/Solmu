@@ -1,6 +1,6 @@
 // Where cards go: the grid, and auto layout.
 import { boxesOf, roomIn } from './boxes.js';
-import { splitKey } from './graph.js';
+import { goThrough, splitKey } from './graph.js';
 
 export const GRID = 20;
 export const toGrid = (v, step = GRID) => Math.round(v / step) * step || 0;
@@ -65,18 +65,16 @@ function columns(graph, sizes, step, space) {
   }
   const depth = new Map();
   const visiting = new Set();
-  const depthOf = (id) => {
-    if (depth.has(id)) return depth.get(id);
-    if (visiting.has(id)) return 0; // Two nodes can feed each other through their tasks.
+  const visit = function* visit(id) {
+    if (depth.has(id) || visiting.has(id)) return; // Two nodes can feed each other through their tasks.
     visiting.add(id);
     const node = byId.get(id);
     let d = node.kind === 'start' || node.kind === 'merge' ? 0 : 1;
-    for (const p of before.get(id)) d = Math.max(d, depthOf(p) + 1);
+    for (const p of before.get(id)) { yield visit(p); d = Math.max(d, (depth.get(p) ?? 0) + 1); }
     visiting.delete(id);
     depth.set(id, d);
-    return d;
   };
-  graph.nodes.forEach((n) => depthOf(n.id));
+  graph.nodes.forEach((n) => goThrough(visit(n.id)));
   // A merge node stands right before the first work that needs it.
   for (const { id } of graph.nodes.filter((n) => n.kind === 'merge')) {
     const next = graph.nodes.filter((n) => before.get(n.id).has(id) && n.kind !== 'done').map((n) => depth.get(n.id));
@@ -85,6 +83,8 @@ function columns(graph, sizes, step, space) {
   const last = Math.max(1, ...graph.nodes.filter((n) => !['done', 'notify'].includes(n.kind)).map((n) => depth.get(n.id) + 1));
   graph.nodes.filter((n) => n.kind === 'done').forEach((n) => depth.set(n.id, last));
 
+  const inColumn = new Map();
+  graph.nodes.forEach((n) => { const d = depth.get(n.id); if (inColumn.has(d)) inColumn.get(d).push(n); else inColumn.set(d, [n]); });
   const placed = new Map();
   let x = 0;
   for (let d = 0; d <= last; d += 1) {
@@ -92,8 +92,7 @@ function columns(graph, sizes, step, space) {
       const ys = [...before.get(n.id)].filter((p) => placed.has(p)).map((p) => placed.get(p).mid);
       return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : n.y;
     };
-    const column = graph.nodes
-      .filter((n) => depth.get(n.id) === d)
+    const column = (inColumn.get(d) || [])
       .map((n) => ({ n, m: middle(n) }))
       .sort((a, b) => a.m - b.m || a.n.y - b.n.y);
     const total = column.reduce((sum, { n }) => sum + height(n) + GAP, -GAP);

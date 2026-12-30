@@ -2,7 +2,7 @@
 import { readApproval } from './approval.js';
 import { readBoxes } from './boxes.js';
 import { CHARTS, FLAGS, PRIORITIES, SCOPES, TRIGGERS } from '../config.js';
-import { addWire, hasLoop, linkEnds, newId, sharedTask, splitKey } from './graph.js';
+import { addWires, newId, sharedTask, splitKey } from './graph.js';
 import { readDate } from './dates.js';
 import { readHours } from './time.js';
 import { readIssue } from './jira.js';
@@ -107,11 +107,7 @@ export function readGraph(input, place = null) {
   const overtime = raw.overtime === true || raw.overtime?.isOn === true; // Only on the main board. It used to have the hours too.
   const empty = { id: graphId, ...(overtime ? { overtime } : {}), auto: raw.auto === true, align: ['top', 'center', 'bottom'].includes(raw.align) ? raw.align : null, nodes, wires: [], ...(boxes.length ? { boxes } : {}) };
   const wires = raw.wires.filter(Boolean).map((w) => ({ id: ownId(w.id), from: text(w.from), to: text(w.to), seen: FLAGS.find((f) => f.id === w.seen)?.id }));
-  // Checking every wire for loops takes long on a large board, so first see whether they are fine together.
-  const all = { ...empty, wires: wires.map(({ seen, ...w }) => (seen ? { ...w, seen } : w)) };
-  const pairs = new Set(wires.map((w) => `${w.from} ${w.to}`));
-  if (pairs.size === wires.length && wires.every((w) => linkEnds(empty, w.from, w.to)) && !hasLoop(all)) return all;
-  return wires.reduce((graph, { from, to, ...rest }) => addWire(graph, from, to, { ...rest, isPartial: true }), empty);
+  return addWires(empty, wires);
 }
 
 /**

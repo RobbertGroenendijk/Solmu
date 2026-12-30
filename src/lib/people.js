@@ -7,7 +7,8 @@ const MEMBER = /^[UW][A-Z0-9]{6,}$/;
  * Slack uses https://team.slack.com/team/U123 and https://org.enterprise.slack.com/user/@U123.
  */
 export function readProfile(text, known = null) {
-  const input = String(text ?? '').trim();
+  if (!text) return null; // As most people in a large project.
+  const input = String(text).trim();
   if (MEMBER.test(input)) return known && known.replace(/[^/@]+$/, input);
   let url;
   try { url = new URL(input); } catch { return null; }

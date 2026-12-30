@@ -113,6 +113,7 @@ In `src/components/`, the main ones:
 | `Visualiser.jsx` | The charts |
 | `Notify.jsx`, `NotifyDialog.jsx` | Notify nodes, and notifying downstream |
 | `MoveDialog.jsx` | Picks the board a task moves to |
+| `Typed.jsx` | A text field that doesn't wait for the rest of the app |
 | `Search.jsx`, `SearchHelp.jsx` | The search bar on a board, and its explanation |
 | `BoardTree.jsx` | The menu at the top, with all boards and tasks |
 | `ListLimit.jsx` | How long a list on a card gets before it folds |
@@ -187,6 +188,8 @@ The tests also use a graph without a context that is not the main board. That wo
 **Remembered answers.** `once(graph, question, answer)` works something out once for a graph object and remembers it. This is safe because graphs never change. An edit makes a new graph, which starts without answers. **Changing a graph in place would give outdated answers.**
 
 **Loops.** `wireProblem()` says why a wire is not allowed, or gives null. It follows dependencies through sub-tasks and merge nodes, so it also finds loops that run through other boards.
+
+**Large projects.** Ten thousand tasks have to stay workable, so a few things are done with care. `once()` remembers answers per board, and `letGo()` forgets them when a board only lives on in the undo history. `nodeOf()` and `sourcesOf()` use an index. Statuses ask for the statuses before them, so in a large project `prepare()` first goes through all of them in the order of the flow, or a long row of tasks would go deeper than a browser allows. For the same reason, code that follows wires uses `goThrough()` instead of calling itself. The flow and the plan are only made again when an edit changes something they look at. Text fields use `Typed.jsx`, so what you type shows before the rest is worked out. `test/large.test.js` guards this.
 
 **The schedule.** `plan()` in `schedule.js` walks through the same flow that finds loops, and adds up how long work takes, in hours of ordinary days from now. It hands out tasks to people, one at a time: to their owner, or to anyone who is free in a department that says how many people it has. `crew.js` says who that is and how many hours they work. Its answers are remembered per board and version of the departments. Only the last step turns hours into dates, so what is remembered stays right when the day changes.
 

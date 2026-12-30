@@ -64,9 +64,21 @@ const partOf = (node, key) => {
 /** Nodes that a wire can start at in several places, by the key of a task. */
 const hasPins = (node) => node.kind === 'merge' || node.kind === 'split';
 
+// Large boards are asked for their nodes and wires all the time, so those lists get an index. They are never changed in place.
+const indexes = new WeakMap();
+const indexOf = (list, make) => { if (!indexes.has(list)) indexes.set(list, make(list)); return indexes.get(list); };
+const nodesById = (nodes) => indexOf(nodes, () => { const byId = new Map(); nodes.forEach((n) => { if (!byId.has(n.id)) byId.set(n.id, n); }); return byId; });
+const NONE = [];
+/** The wires of a graph into the end with this key. */
+const wiresInto = (graph, key) => indexOf(graph.wires, (wires) => {
+  const byEnd = new Map();
+  wires.forEach((w) => (byEnd.has(w.to) ? byEnd.get(w.to).push(w) : byEnd.set(w.to, [w])));
+  return byEnd;
+}).get(key) || NONE;
+
 export function nodeOf(graph, id) {
   const { card, sub } = splitKey(id);
-  const node = graph.nodes.find((n) => n.id === card);
+  const node = graph.nodes.length < 9 ? graph.nodes.find((n) => n.id === card) : nodesById(graph.nodes).get(card);
   return sub && node ? partOf(node, sub) : node;
 }
 export const subTasks = (node) => node.inside?.nodes.filter((n) => n.kind === 'work') || [];
@@ -86,7 +98,9 @@ export function find(graph, key) {
   const node = nodeOf(graph, card);
   if (!sub || !node) return node;
   if (hasPins(node)) return partOf(node, sub);
-  return node.inside ? find({ nodes: node.inside.nodes.filter((n) => !isEnd(n)) }, sub) : undefined;
+  if (!node.inside) return undefined;
+  const next = nodeOf(node.inside, splitKey(sub).card);
+  return next && !isEnd(next) ? find(node.inside, sub) : undefined;
 }
 
 export function labelOf(graph, key) {
@@ -108,8 +122,20 @@ export function once(graph, question, answer) {
   if (!known.has(question)) known.set(question, answer());
   return known.get(question);
 }
+/** Forgets the answers of a main board that is not shown any more, with those of every board in it. It can be asked again. */
+export const letGo = (board) => answers.delete(board);
 
 const unique = (list) => [...new Set(list)];
+
+/** Runs a generator that yields other generators for what it wants done first. A row of steps can be as long as it likes then. */
+export function goThrough(steps) {
+  const stack = [steps];
+  while (stack.length) {
+    const { value, done } = stack.at(-1).next();
+    if (done) stack.pop();
+    else stack.push(value);
+  }
+}
 
 // ---- Levels ----
 //
@@ -307,7 +333,7 @@ export function seenFrom(graph, id) {
  * straight to it. Each has the wire and the path of the graph that wire is in.
  */
 export const sourcesOf = (graph, id) => once(graph, `sources ${id}`, () => {
-  const read = (g, key) => g.wires.filter((w) => w.to === key).map((wire) => {
+  const read = (g, key) => wiresInto(g, key).map((wire) => {
     const { card, sub } = splitKey(wire.from);
     const isMerge = find(g, wire.from).kind === 'merge';
     const parent = isMerge ? at(g, wire.from, sourceOf)?.trail.at(-1) || null : sub ? labelOf(g, wire.from.slice(0, wire.from.lastIndexOf('/'))) : null;
@@ -390,7 +416,7 @@ const statusOfAll = (graph) => once(graph, 'all', () => {
 });
 
 /** The status, where work that comes after something cut counts as blocked, however far downstream. */
-export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `status ${id}`, () => {
+export const statusOf = (graph, key) => at(graph, key, (g, id) => { prepare(rootOf(g)); return once(g, `status ${id}`, () => {
   const node = nodeOf(g, id);
   const { context } = g;
   if (context?.cut || node.status === 'cut') return 'cut';
@@ -415,7 +441,28 @@ export const statusOf = (graph, key) => at(graph, key, (g, id) => once(g, `statu
   if (hasSubTasks(node)) return statusOfAll(boardOf(g, id));
   if (node.status === 'done') return 'done';
   return causesBefore(g, id).length ? 'blocked' : node.status;
-}));
+}); });
+
+// A status asks for the statuses before it, those ask for the ones before them, and so on. In a row of a thousand tasks that
+// goes deeper than a browser allows. So in a large project the statuses are worked out in the order of the flow first.
+const MANY = 400;
+const prepared = new WeakSet();
+function prepare(root) {
+  if (prepared.has(root)) return;
+  prepared.add(root);
+  const count = (g) => g.nodes.reduce((sum, n) => sum + 1 + (n.inside ? count(n.inside) : 0), 0);
+  if (count(root) < MANY) return;
+  const spots = new Map();
+  boardsOf(root).forEach((g) => { const around = placeOf(g, ''); g.nodes.forEach((n) => { if (!isEnd(n)) spots.set(`${around}${n.id}:out`, [g, n.id]); }); }); // The ends ask about more than what is wired to them.
+  const flow = flowOf(root);
+  flow.order ||= inOrder(flow.next);
+  for (const place of flow.order) {
+    const spot = spots.get(place);
+    if (!spot) continue;
+    causesBefore(...spot);
+    statusOf(...spot);
+  }
+}
 
 /** Names of the cut work that comes before a task, directly or through other work. */
 function causesBefore(graph, id) {
@@ -515,6 +562,30 @@ export const awaitingTasks = (graph) => leafTasks(graph).filter((t) => t.flag ==
 // A task's sub-tasks sit between its input and its output. This lets a sub-task of A feed a sub-task of B that
 // feeds another one in A.
 export const flowOf = (graph) => once(graph, 'flow', () => {
+  if (graph.context) return makeFlow(graph);
+  // Most edits don't change what comes after what.
+  if (!lastFlow || !hasSame(lastFlow.root, graph, FLOWS)) lastFlow = { flow: makeFlow(graph) };
+  lastFlow.root = graph;
+  return lastFlow.flow;
+});
+let lastFlow = null; // That of the main board that was looked at last: { root, flow }.
+const FLOWS = (n, m) => n.id === m.id && n.key === m.key && n.kind === m.kind && (n.sources === m.sources || String(n.sources) === String(m.sources));
+
+/**
+ * Whether two versions of a board have the same nodes and wires, as far as `isSame` looks at a node. What did not change is the
+ * same object in both, so this is quick.
+ */
+export function hasSame(a, b, isSame) {
+  if (a === b) return true;
+  if (a.id !== b.id || a.nodes.length !== b.nodes.length || a.wires.length !== b.wires.length) return false;
+  if (a.wires !== b.wires && !a.wires.every((w, i) => w.from === b.wires[i].from && w.to === b.wires[i].to)) return false;
+  return a.nodes === b.nodes || a.nodes.every((n, i) => {
+    const m = b.nodes[i];
+    return n === m || (isSame(n, m) && (n.inside && m.inside ? hasSame(n.inside, m.inside, isSame) : !n.inside === !m.inside));
+  });
+}
+
+function makeFlow(graph) {
   const edited = placeOf(graph, '');
   const next = new Map();
   const outputs = new Map(); // By the key of a task.
@@ -551,7 +622,7 @@ export const flowOf = (graph) => once(graph, 'flow', () => {
   }
   for (const [source, input] of merges) if (outputs.has(source)) link(outputs.get(source), input);
   return { next, outputs };
-});
+}
 
 /** Everything that has to wait for a place in the flow, with that place itself. */
 function reach(next, start) {
@@ -635,21 +706,40 @@ export function wireProblem(graph, from, to, isPartial = false) {
 /** Whether a wire can be added as far as its ends go. Loops are left to hasLoop(), for many wires at once. */
 export const linkEnds = (graph, from, to) => find(graph, from) && find(graph, to) && from !== to && !sharedTask(from, to) && !endsProblem(graph, from, to);
 
-/** Whether anything in a graph has to wait for itself. */
-export function hasLoop(graph) {
-  const { next } = flowOf(graph);
+/** Every place in a flow, each one after all it waits for. Those that wait for themselves are left out. */
+function inOrder(next) {
   const waits = new Map([...next.keys()].map((place) => [place, 0]));
   next.forEach((list) => list.forEach((place) => waits.set(place, (waits.get(place) || 0) + 1)));
-  const free = [...waits].filter(([, count]) => !count).map(([place]) => place);
-  let passed = 0;
-  while (free.length) {
-    passed += 1;
-    for (const place of next.get(free.pop()) || []) {
+  const order = [...waits].filter(([, count]) => !count).map(([place]) => place);
+  order.total = waits.size;
+  for (let i = 0; i < order.length; i += 1) {
+    for (const place of next.get(order[i]) || []) {
       waits.set(place, waits.get(place) - 1);
-      if (!waits.get(place)) free.push(place);
+      if (!waits.get(place)) order.push(place);
     }
   }
-  return passed < waits.size;
+  return order;
+}
+/** Whether anything in a graph has to wait for itself. */
+export function hasLoop(graph) {
+  const order = inOrder(flowOf(graph).next);
+  return order.length < order.total;
+}
+
+/**
+ * Adds many wires at once: [{ id, from, to, seen }]. Looking for a loop takes as long for all of them as it does for one, so it
+ * is only done one by one when there is something wrong. Wires that are not allowed are left out.
+ */
+export function addWires(graph, wires) {
+  const pair = (w) => `${w.from} ${w.to}`;
+  const seen = new Set(graph.wires.map(pair));
+  const bare = { ...graph, wires: [] };
+  const good = wires.filter((w) => !seen.has(pair(w)) && seen.add(pair(w)));
+  const isPlain = good.every((w) => !sharedTask(w.from, w.to));
+  const linked = isPlain ? good.filter((w) => linkEnds(bare, w.from, w.to)) : [];
+  const all = { ...graph, wires: [...graph.wires, ...linked.map(({ id = newId(), from, to, seen: told }) => ({ id, from, to, ...(told ? { seen: told } : {}) }))] };
+  if (isPlain && !hasLoop(all)) return all;
+  return good.reduce((g, { from, to, ...rest }) => addWire(g, from, to, { ...rest, isPartial: true }), graph);
 }
 
 // ---- Edits. Each returns a new graph. ----

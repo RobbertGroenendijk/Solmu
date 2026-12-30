@@ -1,4 +1,5 @@
 import { PRIORITIES, flagName, priorityName } from '../config.js';
+import Typed from './Typed.jsx';
 import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
@@ -26,7 +27,7 @@ import { Visualisers, VisualiserFields } from './Visualiser.jsx';
 function DescriptionField({ node, onChange }) {
   return (
     <label className="field"><span>Description</span>
-      <textarea rows={3} value={node.description} onChange={(e) => onChange(e.target.value)} />
+      <Typed key={node.id} as="textarea" rows={3} value={node.description} onType={onChange} />
     </label>
   );
 }
@@ -98,8 +99,8 @@ function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder={g.labelOf(g.updateNode(graph, id, { name: '' }), id)} value={node.name}
-          onChange={(e) => editAt(path, (x) => g.updateNode(x, id, { name: e.target.value }), `${path.join('/')}/${id}:name`)} />
+        <Typed key={id} id="node-name" placeholder={g.labelOf(g.updateNode(graph, id, { name: '' }), id)} value={node.name}
+          onType={(name) => editAt(path, (x) => g.updateNode(x, id, { name }), `${path.join('/')}/${id}:name`)} />
       </label>
       <div className="field"><span>{merged.length > 1 ? 'Merges' : 'Source'}</span>
         <MergedList graph={graph} id={id} onGo={onGo} onRemove={(key) => editAt(path, (x) => g.setSources(x, id, node.sources.filter((k) => k !== key)))} />
@@ -126,7 +127,7 @@ function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Notify" value={node.name} onChange={(e) => update(() => ({ name: e.target.value }), `${path.join('/')}/${id}:name`)} />
+        <Typed key={id} id="node-name" placeholder="Notify" value={node.name} onType={(name) => update(() => ({ name }), `${path.join('/')}/${id}:name`)} />
       </label>
       <DescriptionField node={node} onChange={(description) => update(() => ({ description }), `${path.join('/')}/${id}:description`)} />
       <NotifyFields graph={graph} id={id} node={node} contacts={contacts} update={update} onSend={() => onSendNotice(graph, id)}>
@@ -146,7 +147,7 @@ function VisualiserPanel({ graph, id, path, editAt, onRemove, onGo }) {
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Progress" value={node.name} onChange={(e) => set({ name: e.target.value }, `${path.join('/')}/${id}:name`)} />
+        <Typed key={id} id="node-name" placeholder="Progress" value={node.name} onType={(name) => set({ name }, `${path.join('/')}/${id}:name`)} />
       </label>
       <DescriptionField node={node} onChange={(description) => set({ description }, `${path.join('/')}/${id}:description`)} />
       <VisualiserFields graph={graph} node={node} set={set} onGo={onGo} />
@@ -164,7 +165,7 @@ function SplitPanel({ graph, id, path, editAt, onGo, onRemove }) {
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Split" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <Typed key={id} id="node-name" placeholder="Split" value={node.name} onType={(name) => set({ name }, 'name')} />
       </label>
       <DependsOn graph={graph} id={id} editAt={editAt} label="Splits" />
       {parts.length > 0 && <div className="field"><span>Into</span><MergedList graph={graph} id={id} onGo={onGo} /></div>}
@@ -186,7 +187,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Combine" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <Typed key={id} id="node-name" placeholder="Combine" value={node.name} onType={(name) => set({ name }, 'name')} />
       </label>
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
@@ -209,7 +210,7 @@ function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, 
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Milestone" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <Typed key={id} id="node-name" placeholder="Milestone" value={node.name} onType={(name) => set({ name }, 'name')} />
       </label>
       <DueField key={node.due} graph={graph} id={id} label="Date" hasOutlook onChange={(due) => set({ due })} />
       <Outlook graph={graph} id={id} className="field" onOpen={onOpen} />
@@ -234,7 +235,7 @@ function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, o
   return (
     <>
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder="Approval" value={node.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <Typed key={id} id="node-name" placeholder="Approval" value={node.name} onType={(name) => set({ name }, 'name')} />
       </label>
       <ApprovalFields graph={graph} id={id} people={people} set={set} onApprove={onApprove} onGo={onGo} />
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
@@ -262,8 +263,8 @@ function SubTasks({ graph, id, path, editAt, onAdd, onOpen, onRemove }) {
           return (
             <li key={t.id}>
               <i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>
-              <input id={`sub-${t.id}`} value={t.name} placeholder="Name" aria-label="Sub-task name"
-                onChange={(e) => edit((x) => g.updateNode(x, t.id, { name: e.target.value }), `${t.id}:name`)}
+              <Typed id={`sub-${t.id}`} value={t.name} placeholder="Name" aria-label="Sub-task name"
+                onType={(said) => edit((x) => g.updateNode(x, t.id, { name: said }), `${t.id}:name`)}
                 onKeyDown={(e) => { if (e.key === 'Enter') onAdd(here); }} />
               <button className="icon-button" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => edit((x) => g.moveTask(x, t.id, -1))}><Icon name="up" /></button>
               <button className="icon-button" aria-label={`Move ${name} down`} disabled={i === tasks.length - 1} onClick={() => edit((x) => g.moveTask(x, t.id, 1))}><Icon name="down" /></button>
@@ -336,7 +337,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
     <>
       {isSub && <button className="part-of" onClick={() => onOpen(path.slice(0, -1), path.at(-1))}><Icon name="up" />{g.titleOf(graph)}</button>}
       <label className="field"><span>Name</span>
-        <input id="node-name" placeholder={kind === 'work' ? 'Untitled task' : undefined} value={task.name} onChange={(e) => set({ name: e.target.value }, 'name')} />
+        <Typed key={id} id="node-name" placeholder={kind === 'work' ? 'Untitled task' : undefined} value={task.name} onType={(name) => set({ name }, 'name')} />
       </label>
       {kind === 'work' && (
         <div className="field"><span>Status</span>

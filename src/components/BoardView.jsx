@@ -58,7 +58,11 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
 export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onMoveBox, onResizeBox, onEditBox, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onApprove, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
   const box = useRef(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
-  const [sizes, setSizes] = useState({});
+  // Every card says how large it is after it is drawn. On a large board that is a thousand at once, so they are put in together.
+  const measured = useRef({ sizes: {}, news: new Map() });
+  const [, redraw] = useState(0);
+  if (measured.current.news.size) measured.current = { sizes: { ...measured.current.sizes, ...Object.fromEntries(measured.current.news) }, news: new Map() };
+  const { sizes } = measured.current;
   const scene = useMemo(() => buildScene(graph, { expanded, sizes, step, space: settings.space }), [graph, expanded, sizes, step, settings.space]);
   const chosenKey = selected?.type === 'node' ? selected.key : null;
   const [moving, setMoving] = useState(null); // { key, x, y } while a card is dragged, or { boxKey, x, y, dx, dy, nodes } or { boxKey, w, h } for a box
@@ -78,7 +82,10 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   now.current = { view, sizes, scene, wire, scrolling: settings.wheel };
 
   const onMeasure = useCallback((id, size) => {
-    setSizes((all) => (isSameSize(all[id], size) ? all : { ...all, [id]: size }));
+    const { sizes: known, news } = measured.current;
+    if (isSameSize(news.get(id) || known[id], size)) return;
+    news.set(id, size);
+    if (news.size === 1) redraw((n) => n + 1);
   }, []);
 
   const local = (e) => {

@@ -1,4 +1,5 @@
 import { ALIGNS, BOX_COLORS, RANGE, nodesIn, putIn, updateBox } from '../lib/boxes.js';
+import Typed from './Typed.jsx';
 import { labelOf } from '../lib/graph.js';
 import { Icon } from './Icons.jsx';
 
@@ -6,7 +7,7 @@ function Slider({ name, unit, field, box, set }) {
   const [min, max] = RANGE[field];
   return (
     <label className="field"><span className="slider-name">{name}<b>{box[field]}{unit}</b></span>
-      <input type="range" min={min} max={max} value={box[field]} onChange={(e) => set({ [field]: Number(e.target.value) }, field)} />
+      <Typed key={box.id} type="range" min={min} max={max} value={box[field]} onType={(v) => set({ [field]: Number(v) }, field)} />
     </label>
   );
 }
@@ -21,7 +22,7 @@ export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen })
   return (
     <>
       <label className="field"><span>Title</span>
-        <input id="box-title" placeholder={isGroup ? 'Group box' : 'Comment box'} value={box.title} onChange={(e) => set({ title: e.target.value }, 'title')} />
+        <Typed key={box.id} id="box-title" placeholder={isGroup ? 'Group box' : 'Comment box'} value={box.title} onType={(title) => set({ title }, 'title')} />
       </label>
       {isGroup ? (
         <div className="field"><span>Title position</span>
@@ -31,7 +32,7 @@ export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen })
         </div>
       ) : (
         <label className="field"><span>Description</span>
-          <textarea rows="4" value={box.text} onChange={(e) => set({ text: e.target.value }, 'text')} />
+          <Typed key={box.id} as="textarea" rows="4" value={box.text} onType={(text) => set({ text }, 'text')} />
         </label>
       )}
       <Slider name="Font size" unit=" px" field="size" box={box} set={set} />
@@ -39,7 +40,7 @@ export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen })
         <div className="swatches" role="group" aria-label="Colour">
           {BOX_COLORS.map(([name, color]) => <button key={color} className="swatch" style={{ background: color }} title={name} aria-label={name} aria-pressed={box.color === color} onClick={() => set({ color })} />)}
         </div>
-        <label className="own-color"><input type="color" value={box.color} onChange={(e) => set({ color: e.target.value }, 'color')} />Another colour</label>
+        <label className="own-color"><Typed key={box.id} type="color" value={box.color} onType={(color) => set({ color }, 'color')} />Another colour</label>
       </div>
       <Slider name="Background opacity" unit="%" field="opacity" box={box} set={set} />
       <Slider name="Outline thickness" unit=" px" field="line" box={box} set={set} />

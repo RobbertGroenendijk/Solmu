@@ -9,7 +9,8 @@ export const issueKey = (address) => address.slice(address.lastIndexOf('/') + 1)
  * or only the key when `site` is known. Returns the address to save, or null if it is not an issue.
  */
 export function readIssue(text, site = null) {
-  const input = String(text ?? '').trim();
+  if (!text) return null; // As most tasks in a large project.
+  const input = String(text).trim();
   if (KEY.test(input.toUpperCase())) return site && `${site}/browse/${input.toUpperCase()}`;
   let url;
   try { url = new URL(input); } catch { return null; }

@@ -447,9 +447,15 @@ You start with four example tasks. *Make a character model* and *Make an attack*
 
 **Reset the examples** in the `...` menu makes the four example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 
+### Large projects
+
+Solmu works with more than 10,000 tasks in one project. It is quickest when they are spread over many boards, because a board only draws what is on it.
+
+The limit is the room that a browser gives to one site, which is about five million characters for all your projects together. A task takes about 220 of those. Descriptions, comments and the history of changes come on top, so a project that has been in use for a while can fill it with around 10,000 tasks. When it is full, a red message says that your work is not saved.
+
 ## Problems
 
-**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export this project** before you close the page.
+**"Not saved. This browser is full or blocks storage."** The browser has no room left, or it does not let the site keep data, for example in a private window. Use **Back up everything** before you close the page.
 
 **"Part of your saved work could not be read."** Tasks that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
 
