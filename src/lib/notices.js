@@ -3,7 +3,8 @@
 // A wire into a notify node remembers in `seen` which flag people were last told about. A change is waiting to
 // be sent when the flag is different now and the node listens for that. So a flag that goes back again before
 // anything was sent, by hand or with undo, leaves nothing behind.
-import { TRIGGERS, departmentOf, flagName } from '../config.js';
+import { TRIGGERS, flagName } from '../config.js';
+import { departmentOf } from './departments.js';
 import { cutReason, departmentIdOf, flagOf, boardsOf, nodeOf, placeOf, sourcesOf, trailOf } from './graph.js';
 
 const listeners = (board) => boardsOf(board)

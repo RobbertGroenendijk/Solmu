@@ -1,6 +1,8 @@
 # User guide
 
 - [Boards and tasks](#boards-and-tasks)
+- [Projects](#projects)
+- [Departments](#departments)
 - [Your first task](#your-first-task)
 - [The main board](#the-main-board)
 - [Tasks and sub-tasks](#tasks-and-sub-tasks)
@@ -23,6 +25,25 @@
 There are two things in Solmu: boards and tasks. A board has tasks on it, and every task has a board of its own, to break the work up further. That goes as deep as you like, and every board works the same way.
 
 You start on the **main board**. Like every other board it runs from a start node to a done node, with the tasks in between.
+
+## Projects
+
+A project is a main board with everything in it. Tasks, wires and merge nodes stay inside their project, and so do [overtime](#timeline) and undo.
+
+**Switch** in the menu at the top left: your projects are listed above the boards. **Manage** opens the page where you can:
+
+- add, rename, duplicate and delete projects. Deleting can't be undone, so export the project first if you want a copy;
+- see how far each one is;
+- export a project as a file, or import one from a file as a new project;
+- choose which departments a project uses. Tasks that already have another department keep it.
+
+What you had before there were projects is in the first one, *My project*.
+
+## Departments
+
+All projects share one list of departments. **Manage departments** in the `...` menu opens it, to add departments, rename them, change their colour or remove them. When you remove one that tasks still have, those tasks keep it, but you can't choose it any more. **Bring back** undoes that.
+
+A project uses all departments, unless you turn some off. After that, new departments are off in that project until you turn them on.
 
 ## Your first task
 
@@ -301,13 +322,13 @@ Your work is saved in the browser you use, after every change. That means:
 - Clearing the browser's data for the site removes them.
 - Two tabs with Solmu follow each other. When one takes over the other's changes, its undo history starts again.
 
-In the `...` menu, **Export everything** saves the main board with all that is in it as a file. That is the best backup. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
+In the `...` menu, **Export this project** saves the open project as a file, with its departments. That is the best backup. Do it for each project, because there is no file for all of them together. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 
 **Reset the examples** in the `...` menu makes the three example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 
 ## Problems
 
-**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export everything** before you close the page.
+**"Not saved. This browser blocks storage."** The browser does not let the site keep data, for example in a private window. Use **Export this project** before you close the page.
 
 **"Part of your saved work could not be read."** Tasks that can be read are still there. The complete save is kept in the browser under `solmu:backup`. To get it, open the browser's developer tools, go to the storage of the site, and copy that value.
 

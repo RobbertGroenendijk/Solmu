@@ -1,4 +1,5 @@
-import { DEPARTMENTS, PRIORITIES, departmentOf, flagName, priorityName } from '../config.js';
+import { PRIORITIES, flagName, priorityName } from '../config.js';
+import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import EstimateField from './EstimateField.jsx';
@@ -269,7 +270,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
   const reason = g.cutReason(graph, id);
   const next = downstreamOf(graph, id).length > 0;
   const inherited = graph.context?.department;
-  const known = DEPARTMENTS.some((d) => d.id === task.department);
+  const known = departments().some((d) => d.id === task.department);
   const isTask = kind === 'work' || (kind === 'start' && !g.isMain(graph)); // The start of a board stands for the task it is in.
   return (
     <>
@@ -289,8 +290,8 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
         <label className="field"><span>Department</span>
           <select value={task.department || ''} onChange={(e) => set({ department: e.target.value || null })}>
             <option value="">{inherited ? `Same as its task (${departmentOf(inherited).name})` : 'None'}</option>
-            {task.department && !known && <option value={task.department}>Other</option>}
-            {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            {task.department && !known && <option value={task.department}>{departmentOf(task.department).name}</option>}
+            {departments().map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
       )}

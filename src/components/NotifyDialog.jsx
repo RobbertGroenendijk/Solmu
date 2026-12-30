@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { departmentOf } from '../config.js';
+import { departmentOf } from '../lib/departments.js';
 import { departmentIdOf } from '../lib/graph.js';
 import { downstreamOf, messageFor, ownersOf } from '../lib/notify.js';
 import { displayName } from '../lib/people.js';

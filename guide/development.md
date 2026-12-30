@@ -35,7 +35,7 @@ Two ideas explain most of the code:
 | File | What is in it |
 | --- | --- |
 | `build.mjs` | The build and the development server |
-| `src/config.js` | App name, departments, statuses, priorities, triggers and charts |
+| `src/config.js` | App name, the departments everyone starts with, statuses, priorities, triggers and charts |
 | `src/App.jsx` | Selection, shortcuts, and every action on the open board |
 | `src/styles.css` | All styles |
 
@@ -44,6 +44,9 @@ In `src/lib/`, without React unless noted:
 | File | What is in it |
 | --- | --- |
 | `graph.js` | The rules: statuses, dependencies, loops, merge nodes, and edits |
+| `projects.js` | The list of projects, and where each keeps its boards |
+| `departments.js` | The list of departments, and which the open project uses |
+| `files.js` | Projects to and from files |
 | `board.js` | The main board, and tasks to and from files |
 | `layout.js` | The grid and auto layout |
 | `read.js` | Reading and cleaning saved boards and files, also from older versions |
@@ -77,6 +80,8 @@ In `src/components/`, the main ones:
 | `Merged.jsx`, `MergeDialog.jsx` | Merge nodes, and choosing what they follow |
 | `LinkList.jsx` | What comes in from outside and goes out, on the start and done nodes |
 | `Combined.jsx` | The pins of a combine node |
+| `Root.jsx` | Shows the open project, or the page to manage them |
+| `Manage.jsx` | The page to manage projects and departments |
 | `Timeline.jsx` | The open board on a calendar |
 | `Overtime.jsx` | Turns overtime on, and how much |
 | `Due.jsx` | Due dates in Parameters and on cards |
@@ -169,7 +174,10 @@ Everything is in the browser's `localStorage`:
 
 | Name | What is in it |
 | --- | --- |
-| `solmu:v3` | `{ board, path }`: the main board, and which board is open |
+| `solmu:projects` | `{ open, projects }`: each project has an `id`, `name` and `departments`, which is null for all of them |
+| `solmu:v3` | `{ board, path }` of the first project: its main board, and which board is open |
+| `solmu:v3:<id>` | The same for every other project |
+| `solmu:departments` | The list of departments, once someone changed it |
 | `solmu:v2`, `solmu:v1` | Saves from before the main board, and from before everything was a task. They are only read |
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:example-times` | That older examples got time estimates |
@@ -190,7 +198,7 @@ A tab saves only when it has a change of its own, and takes over what other tabs
 
 ### Departments
 
-Add, rename or recolour them in `DEPARTMENTS` in `src/config.js`. Keep the ids, because saved tasks refer to them.
+People change them in the app. `DEPARTMENTS` in `src/config.js` is what everyone starts with. Keep the ids, because saved tasks refer to them.
 
 ### A chart
 

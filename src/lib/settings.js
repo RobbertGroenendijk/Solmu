@@ -1,5 +1,6 @@
 // How you like to work. Settings are kept in this browser, apart from the boards.
-import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
+import { CHARTS, TRIGGERS } from '../config.js';
+import { currentDepartments } from './departments.js';
 
 const ON_OFF = [{ id: 'on', name: 'On' }, { id: 'off', name: 'Off' }];
 
@@ -102,7 +103,7 @@ export const GROUPS = [
           { id: 'sequence', name: 'One after another', hint: 'Each new one gets a wire from the one before it.' },
         ],
       },
-      { id: 'department', name: 'Department of new tasks', asList: true, options: [{ id: 'none', name: 'None' }, ...DEPARTMENTS], hint: 'Sub-tasks take over the department of the task they are in.' },
+      { id: 'department', name: 'Department of new tasks', asList: true, get options() { return [{ id: 'none', name: 'None' }, ...currentDepartments()]; }, hint: 'Sub-tasks take over the department of the task they are in. A project that does not use this department leaves it empty.' },
       { id: 'chart', name: 'New visualisers show', asList: true, options: CHARTS.map(({ id, name }) => ({ id, name })) },
       { id: 'trigger', name: 'New notify nodes listen for', asList: true, options: TRIGGERS.map(({ id, name }) => ({ id, name })) },
     ],

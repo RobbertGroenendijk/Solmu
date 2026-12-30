@@ -1,5 +1,6 @@
 // What a visualiser shows: how the work before it stands.
-import { DEPARTMENTS, FLAGS, SCOPES, departmentOf } from '../config.js';
+import { FLAGS, SCOPES } from '../config.js';
+import { departmentOf, departmentRank } from './departments.js';
 import { departmentIdOf, flagOf, hasSubTasks, isEnd, leafTasks, locate, mergedOf, boardOf, nodeOf, once, passesOn, pathOf, placeOf, sourcesOf } from './graph.js';
 
 /** The tasks someone works on in a task, a merge node's source or a graph's place: [{ graph, id }]. */
@@ -79,7 +80,7 @@ export function progressOf(tasks) {
     const id = departmentIdOf(task.graph, task.id);
     byDepartment.set(id, [...(byDepartment.get(id) || []), task]);
   }
-  const place = (id) => (id ? DEPARTMENTS.findIndex((d) => d.id === id) + 1 || 98 : 99);
+  const place = departmentRank;
   return {
     total,
     done,

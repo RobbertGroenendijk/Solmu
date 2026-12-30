@@ -1,7 +1,7 @@
 export const APP_NAME = 'Solmu';
 
-// Departments a task can be assigned to, with the colour of their label. Add, rename or recolour them here.
-// Keep the ids stable: saved nodes refer to them.
+// The departments everyone starts with, and the colour of their label. After that they are changed in the app.
+// Keep the ids stable: saved tasks refer to them.
 export const DEPARTMENTS = [
   { id: 'design', name: 'Game design', color: '#b9a7dc' },
   { id: 'narrative', name: 'Narrative', color: '#cbb99e' },
@@ -15,9 +15,6 @@ export const DEPARTMENTS = [
   { id: 'audio', name: 'Audio', color: '#d3a878' },
   { id: 'qa', name: 'QA', color: '#bdbdbd' },
 ];
-
-export const departmentOf = (id) =>
-  DEPARTMENTS.find((d) => d.id === id) || { id, name: 'Other', color: '#a8a8a8' };
 
 // To do turns into awaiting by itself, once everything a task depends on is done.
 // The id of awaiting is 'ready', so that saved boards and exported files keep working.

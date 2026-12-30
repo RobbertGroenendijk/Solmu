@@ -18,6 +18,8 @@ const PATHS = {
   merge: 'M2 3.5h2.5L9 8h5M2 12.5h2.5L9 8M11.5 5.5 14 8l-2.5 2.5',
   combine: 'M2 3h4.5M2 8h4.5M2 13h4.5M6.5 2v12M6.5 8H14',
   copy: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3',
+  project: 'M2 4.2h4.2l1.4 1.6H14v7H2z',
+  check: 'm3 8.5 3.2 3.2L13 5',
   milestone: 'M4 14V2.5M4 3h8.5l-2.3 3 2.3 3H4',
   timeline: 'M2 3.5h6M5 8h7M8 12.5h6',
   minus: 'M3 8h10',

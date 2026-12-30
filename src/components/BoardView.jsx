@@ -4,7 +4,8 @@ import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
 import { isLit } from '../lib/search.js';
 import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
-import { CHARTS, DEPARTMENTS, TRIGGERS } from '../config.js';
+import { CHARTS, TRIGGERS } from '../config.js';
+import { departments } from '../lib/departments.js';
 import AddMenu from './AddMenu.jsx';
 import { DepartmentMenu } from './Department.jsx';
 import { FlagChoices } from './FlagPicker.jsx';
@@ -189,7 +190,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     const r = box.current.getBoundingClientRect();
     return { x: clamp(rect.left - r.left, 8, Math.max(8, r.width - 218)), y: clamp(rect.bottom - r.top + 4, 8, Math.max(8, r.height - height - 20)) };
   };
-  const openDepartment = useCallback((key, rect) => setDepartmentMenu({ key, ...under(rect, (DEPARTMENTS.length + 1) * (window.innerWidth > 760 ? 32 : 40)) }), []);
+  const openDepartment = useCallback((key, rect) => setDepartmentMenu({ key, ...under(rect, (departments().length + 1) * (window.innerWidth > 760 ? 32 : 40)) }), []);
   const openTriggers = useCallback((key, rect) => setTriggerMenu({ key, ...under(rect, TRIGGERS.length * 46) }), []);
   const openCharts = useCallback((key, rect) => setChartMenu({ key, ...under(rect, CHARTS.length * 46) }), []);
 

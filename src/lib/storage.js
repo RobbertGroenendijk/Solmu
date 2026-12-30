@@ -1,12 +1,12 @@
 // Where the work is kept. For now that is this browser only.
 // To share boards between people, replace load() and save() with calls to a backend.
-import { mainWith, readMain } from './board.js';
+import { emptyMain, mainWith, readMain } from './board.js';
 import { addTimes, refreshExamples as refreshTasks } from './examples.js';
 import { newId } from './graph.js';
+import { FIRST, boardKey, loadProjects } from './projects.js';
 import { readGraph } from './read.js';
 import { NODES_ID, sampleGraphs } from './sample.js';
 
-const KEY = 'solmu:v3';
 // From when every board was a request apart from the others, and from when nodes held tasks. They are read once and never
 // changed, so they stay behind as a copy.
 const OLD_KEYS = ['solmu:v2', 'solmu:v1'];
@@ -104,11 +104,12 @@ const REWORDED = [
 ];
 const reworded = (text) => REWORDED.reduce((said, [from, to]) => said.replaceAll(from, to), text);
 
-/** The saved work: { board, path, unreadable }, or the examples when there is none. */
-export function load() {
+/** The saved work of a project: { board, path, unreadable }. Without any, the first project starts with the examples. */
+export function load(project = FIRST) {
   let text = null;
   try {
-    text = localStorage.getItem(KEY);
+    text = localStorage.getItem(boardKey(project));
+    if (!text && project !== FIRST) return { board: emptyMain(), path: [], unreadable: 0 };
     const isOld = !text;
     if (isOld) text = OLD_KEYS.map((key) => localStorage.getItem(key)).find(Boolean) || null;
     if (text) {
@@ -122,13 +123,14 @@ export function load() {
     }
   } catch { /* Not readable at all, or storage is unavailable. */ }
   if (text) keepCopy(text);
-  return { board: mainWith(sampleGraphs()), path: [], unreadable: text ? 1 : 0 };
+  return { board: project === FIRST ? mainWith(sampleGraphs()) : emptyMain(), path: [], unreadable: text ? 1 : 0 };
 }
 
-/** Returns false when the browser refused to store the data. */
-export function save(doc) {
+/** Returns false when the browser refused to store the data, or the project was deleted in another tab. */
+export function save(doc, project = FIRST) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(doc));
+    if (!loadProjects().projects.some((p) => p.id === project)) return false;
+    localStorage.setItem(boardKey(project), JSON.stringify(doc));
     localStorage.setItem(EXAMPLES_KEY, 'nodes');
     localStorage.setItem(TIMES_KEY, 'added');
     return true;
@@ -138,8 +140,8 @@ export function save(doc) {
 }
 
 /** Calls back when another tab saved its work. Returns a function that stops listening. */
-export function onOtherTab(callback) {
-  const listen = (e) => { if (e.key === KEY && e.newValue) callback(); };
+export function onOtherTab(callback, project = FIRST) {
+  const listen = (e) => { if (e.key === boardKey(project) && e.newValue) callback(); };
   window.addEventListener('storage', listen);
   return () => window.removeEventListener('storage', listen);
 }
@@ -147,7 +149,12 @@ export function onOtherTab(callback) {
 /** Whether two main boards say the same, however they were made. */
 export const isSameWork = (a, b) => JSON.stringify(readGraph(a)) === JSON.stringify(readGraph(b));
 
-/** The saved work as it is stored, for a copy. */
+/** Deletes the boards of a project. */
+export function forget(project) {
+  try { localStorage.removeItem(boardKey(project)); } catch { /* Nothing was stored either. */ }
+}
+
+/** The saved work of the open project as it is stored, for a copy. */
 export function savedText() {
-  try { return localStorage.getItem(KEY); } catch { return null; }
+  try { return localStorage.getItem(boardKey(loadProjects().open)); } catch { return null; }
 }

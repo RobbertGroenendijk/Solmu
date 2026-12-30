@@ -1,4 +1,4 @@
-import { DEPARTMENTS, departmentOf } from '../config.js';
+import { departmentOf, departmentRank } from '../lib/departments.js';
 import { formatTime, hoursIn, timeIn } from '../lib/time.js';
 
 const NONE = { id: 'none', name: 'No department', color: '#a8a8a8' };
@@ -9,7 +9,7 @@ export default function TimeBar({ graph }) {
   const total = hoursIn(parts);
   const left = hoursIn(parts.filter((p) => !p.isDone));
   const ids = [...new Set(parts.map((p) => p.department))];
-  const place = (id) => (id ? DEPARTMENTS.findIndex((d) => d.id === id) + 1 || 98 : 99);
+  const place = departmentRank;
   const split = ids.sort((a, b) => place(a) - place(b)).map((id) => {
     const own = parts.filter((p) => p.department === id);
     const open = hoursIn(own.filter((p) => !p.isDone));

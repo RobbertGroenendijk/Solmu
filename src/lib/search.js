@@ -9,7 +9,8 @@
 // -word         anything but that, also for patterns and filters
 //
 // The help in the search bar (SearchHelp.jsx) explains the same to users.
-import { PRIORITIES, departmentOf, flagName } from '../config.js';
+import { PRIORITIES, flagName } from '../config.js';
+import { departmentOf } from './departments.js';
 import { readDate, today, toDay } from './dates.js';
 import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, priorityOf, trailOf } from './graph.js';
 import { issueKey, readIssue } from './jira.js';

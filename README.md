@@ -31,7 +31,7 @@ The task *How every node works* in the app shows each kind of node in use.
 
 ## Good to know
 
-- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export everything** in the `...` menu for a copy, or **Export this task** to pass one on.
+- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Export this project** in the `...` menu for a copy, or **Export this task** to pass one on.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, hasSubTasks, boardOf, subTasks, titleOf } from '../lib/graph.js';
+import { nameOf } from '../lib/projects.js';
 import { FlagMark, Icon } from './Icons.jsx';
 
 /**
@@ -48,6 +49,7 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   const onKeyDown = (e) => {
     if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) return; // Undo works here too.
     e.stopPropagation(); // The shortcuts of the canvas are off while this is open.
+    if (e.key === 'Tab' && e.shiftKey) return; // To the projects above it.
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(); return; }
     const all = items();
     const i = all.indexOf(document.activeElement);
@@ -75,7 +77,7 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   };
 
   return (
-    <div ref={ref} className="menu board-tree" role="tree" aria-label="Boards and tasks" onKeyDown={onKeyDown}>
+    <div ref={ref} role="tree" aria-label="Boards and tasks" onKeyDown={onKeyDown}>
       {rows.map((row) => (
         <div key={row.place} role="treeitem" tabIndex={-1} data-place={row.place} aria-level={row.level} aria-expanded={row.isParent ? row.isOpen : undefined}
           aria-selected={row.place === here} aria-label={row.flag ? `${row.name}: ${flagName(row.flag)}` : row.name} style={{ '--level': row.level - 1 }} onClick={() => onPick(row)}>
@@ -93,8 +95,34 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   );
 }
 
-/** Where you are, and a tree of all tasks to go somewhere else. `titles` are the open boards. */
-export default function BoardTree({ board, path, titles, onOpen, onGo, onRemove }) {
+/** The projects to switch between. The arrow keys go from one to the next. */
+function Projects({ project, projects, onOpen, onManage, onClose }) {
+  const onKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
+    const all = [...e.currentTarget.querySelectorAll('button')];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, all.indexOf(document.activeElement) + step))].focus(); }
+  };
+  return (
+    <section className="project-list" aria-label="Projects" onKeyDown={onKeyDown}>
+      <div className="project-head"><h3>Projects</h3><button onClick={() => onManage('projects')}>Manage</button></div>
+      <ul>
+        {projects.map((p) => (
+          <li key={p.id}>
+            <button aria-current={p.id === project.id || undefined} onClick={() => (p.id === project.id ? onClose() : onOpen(p.id))}>
+              <Icon name="project" /><span className="tree-name">{nameOf(p)}</span>{p.id === project.id && <Icon name="check" />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Where you are, and a tree of all tasks and the other projects to go somewhere else. `titles` are the open boards. */
+export default function BoardTree({ board, path, titles, project, projects, onOpenProject, onManage, onOpen, onGo, onRemove }) {
   const [isOpen, setOpen] = useState(false);
   const [unfolded, setUnfolded] = useState(() => new Set());
   const button = useRef(null);
@@ -120,16 +148,20 @@ export default function BoardTree({ board, path, titles, onOpen, onGo, onRemove 
 
   return (
     <div className="places">
-      <button ref={button} className="place-button" aria-haspopup="tree" aria-expanded={isOpen} title={titles.join(' / ')} onClick={() => (isOpen ? close() : open())}
+      <button ref={button} className="place-button" aria-haspopup="true" aria-expanded={isOpen} title={[nameOf(project), ...titles].join(' / ')} onClick={() => (isOpen ? close() : open())}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); } }}>
-        <span>{titles[path.length ? 1 : 0] || 'Untitled task'}</span>
+        <span>{path.length ? titles[1] || 'Untitled task' : nameOf(project)}</span>
+        {!path.length && <small>/ {titles[0]}</small>}
         {titles.length > 2 && <small>/ {titles.at(-1) || 'Untitled'}</small>}
         <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m1.5 3 3.5 4 3.5-4" /></svg>
       </button>
       {isOpen && (
         <>
           <div className="scrim" onPointerDown={close} />
-          <Tree board={board} here={here} unfolded={unfolded} onFold={fold} onPick={pick} onRemove={onRemove} onClose={close} />
+          <div className="menu board-tree">
+            <Projects project={project} projects={projects} onOpen={onOpenProject} onManage={onManage} onClose={close} />
+            <Tree board={board} here={here} unfolded={unfolded} onFold={fold} onPick={pick} onRemove={onRemove} onClose={close} />
+          </div>
         </>
       )}
     </div>

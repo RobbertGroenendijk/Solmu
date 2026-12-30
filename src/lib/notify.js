@@ -1,4 +1,5 @@
-import { departmentOf, flagName } from '../config.js';
+import { flagName } from '../config.js';
+import { departmentOf } from './departments.js';
 import { departmentIdOf, flagOf, isMain, labelOf, mergedOf, mergesOf, needs, nodeOf, ownerOf, passesOn, pathOf, placeOf, seenFrom, splitKey, titleOf, trailOf } from './graph.js';
 
 /** The wires behind a node that passes them on, as if they started where a wire into it does: [[graph, wire]]. */

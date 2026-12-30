@@ -1,4 +1,5 @@
-import { DEPARTMENTS, FLAGS } from '../config.js';
+import { FLAGS } from '../config.js';
+import { departments } from '../lib/departments.js';
 
 // Each example can be pressed to try it.
 const PARTS = [
@@ -19,7 +20,7 @@ const PARTS = [
     ['**/final*', 'Names that start with “final”, anywhere'],
   ]],
   ['What it is', [
-    ['dept:audio', `Department: ${DEPARTMENTS.map((d) => d.name).join(', ')}`],
+    ['dept:audio', `Department: ${departments().map((d) => d.name).join(', ')}`],
     ['status:blocked', `Status: ${FLAGS.map((f) => f.name).join(', ')}`],
     ['priority:urgent,high', 'Priority: urgent, high, normal or low'],
     ['due:late', 'Will not make its due date, or is past it'],

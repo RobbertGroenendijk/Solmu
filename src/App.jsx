@@ -16,6 +16,9 @@ import TimeBar from './components/TimeBar.jsx';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import { Icon } from './components/Icons.jsx';
 import { APP_NAME } from './config.js';
+import { download, projectFile } from './lib/files.js';
+import { departments, departmentsFor, learnDepartments } from './lib/departments.js';
+import { nameOf } from './lib/projects.js';
 import { fillTimes, withoutTime } from './lib/schedule.js';
 import { DAY } from './lib/time.js';
 import { resetExamples } from './lib/examples.js';
@@ -38,8 +41,8 @@ const focusSoon = (id) => setTimeout(() => {
   el?.select();
 }, 30);
 
-export default function App() {
-  const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument();
+export default function App({ project, projects, onOpenProject, onManage }) {
+  const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id);
   const { board } = doc;
   const graph = graphs.at(-1); // The open graph: the main board, or that of a task
   const onMain = !path.length;
@@ -151,7 +154,7 @@ export default function App() {
   const { auto, align, department } = settings;
   const newTask = useCallback(() => withBoard(g.makeTask(), { auto: auto === 'on', align: align === 'same' ? null : align }), [auto, align]);
   /** Gives a new task the usual department, unless it already takes over that of the task it is in. */
-  const dressed = useCallback((task, level) => (task.kind !== 'work' || department === 'none' || level.context?.department ? task : { ...task, department }), [department]);
+  const dressed = useCallback((task, level) => (task.kind !== 'work' || department === 'none' || level.context?.department || !departments().some((d) => d.id === department) ? task : { ...task, department }), [department]);
 
   const addNode = (type, at, wire) => {
     if (type === 'merge') {
@@ -327,15 +330,8 @@ export default function App() {
     if (graph.auto) say('Auto layout is off, because you moved a task.', true);
   };
 
-  const download = (content, name) => {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
-    link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
-  const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download(file, g.titleOf(file)); };
-  const exportAll = () => download({ board }, `${APP_NAME} main board`);
+  const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download({ ...file, departments: departmentsFor(file) }, g.titleOf(file)); };
+  const exportAll = () => download(projectFile(project, board), nameOf(project));
 
   const fillEstimates = () => {
     const count = withoutTime(graph).length;
@@ -354,7 +350,9 @@ export default function App() {
     e.target.value = '';
     if (!picked) return;
     try {
-      const { graph: next, added } = importInto(graph, JSON.parse(await picked.text()), board);
+      const said = JSON.parse(await picked.text());
+      const { graph: next, added } = importInto(graph, said, board);
+      learnDepartments(said.departments);
       editGraph(() => next);
       setSelected(added.length === 1 ? { type: 'node', key: added[0] } : null);
       say(`Added ${added.length === 1 ? `“${g.labelOf(next, added[0])}”` : `${added.length} nodes`} to this board.`, true);
@@ -430,7 +428,7 @@ export default function App() {
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
         <h1>{APP_NAME}</h1>
-        <BoardTree board={board} path={path} titles={graphs.map(g.titleOf)} onOpen={show} onGo={goToPlace} onRemove={(row) => removeTask(row.path.slice(0, -1), row.path.at(-1))} />
+        <BoardTree board={board} path={path} titles={graphs.map(g.titleOf)} project={project} projects={projects} onOpenProject={onOpenProject} onManage={onManage} onOpen={show} onGo={goToPlace} onRemove={(row) => removeTask(row.path.slice(0, -1), row.path.at(-1))} />
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
         )}
@@ -444,10 +442,13 @@ export default function App() {
                 {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
                 {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
                 {!onMain && <hr />}
-                <button onClick={exportAll}>Export everything</button>
+                <button onClick={exportAll}>Export this project</button>
                 <button onClick={() => file.current.click()}>Import a file</button>
                 <hr />
                 <button onClick={newExamples}>Reset the examples</button>
+                <hr />
+                <button onClick={() => onManage('projects')}>Manage projects</button>
+                <button onClick={() => onManage('departments')}>Manage departments</button>
                 <button onClick={() => setSettingsOpen(true)}>Settings</button>
               </div>
             </>

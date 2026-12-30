@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { departmentOf, flagName, priorityName } from '../config.js';
+import { flagName, priorityName } from '../config.js';
+import { departmentOf } from '../lib/departments.js';
 import { isEnd, cutReason, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, labelOf, needs, nodeOf, ownerOf, sourceOf, sourcesOf, statusOf, subKey, subTasks, boardOf } from '../lib/graph.js';
 import { issueKey } from '../lib/jira.js';
 import { dueOf } from '../lib/schedule.js';

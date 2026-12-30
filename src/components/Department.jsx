@@ -1,4 +1,4 @@
-import { DEPARTMENTS, departmentOf } from '../config.js';
+import { departmentOf, departments } from '../lib/departments.js';
 import { nodeOf } from '../lib/graph.js';
 import PopMenu from './PopMenu.jsx';
 
@@ -29,7 +29,7 @@ export function DepartmentLabel({ id, task, title, onOpen, onMark, isMarked }) {
 export function DepartmentMenu({ graph, id, onPick, ...place }) {
   const own = nodeOf(graph, id).department;
   const outer = graph.context?.department;
-  const items = [{ id: null, name: outer ? `Same as its task (${departmentOf(outer).name})` : 'None' }, ...DEPARTMENTS];
+  const items = [{ id: null, name: outer ? `Same as its task (${departmentOf(outer).name})` : 'None' }, ...departments(), ...(own && !departments().some((d) => d.id === own) ? [departmentOf(own)] : [])];
   return (
     <PopMenu {...place} label="Department" className="department-menu">
       {items.map((d) => (
