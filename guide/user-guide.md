@@ -238,7 +238,17 @@ Tells people about the tasks wired into it. See below.
 
 Boxes keep a board tidy. They only organise what you see: they have no wires, and change nothing about statuses, progress or the timeline.
 
-Add one with **Add node**, or with `Shift+O` for a group box and `Shift+P` for a comment box. Click its title to change it in Parameters, or double-click to go straight to the title there. Both kinds have a title, a description below it, and a colour. Choose whether the colour fills the box or is only an outline.
+Add one with **Add node**, or with `Shift+O` for a group box and `Shift+P` for a comment box. Click its title to change it in Parameters, or double-click to go straight to the title there. A group box has its title above the outline, on the left, in the center or on the right. A comment box has a title and a description in it.
+
+Both have the same settings for how they look:
+
+| Setting | Range | A new group box | A new comment box |
+| --- | --- | --- | --- |
+| Font size | 10 to 96 px | 18 px | 18 px |
+| Background opacity | 0% (none) to 100% (solid) | 0% | 100% |
+| Outline thickness | 0 (none) to 16 px | 2 px | 2 px |
+
+You also choose the colour, from the list or one of your own. A large font stays readable when you zoom out.
 
 A **group box** holds nodes together:
 

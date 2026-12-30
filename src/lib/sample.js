@@ -199,9 +199,9 @@ const CLEO = { name: 'Cleo', slack: 'https://example.slack.com/team/U0123456789'
 const everyTask = () => ({
   ...everyTaskBoard(),
   boxes: [
-    { id: 'box-story', kind: 'group', title: 'Story', text: 'Group box: holds nodes together. Drag it by this title, and drag cards in or out.', color: '#8563bf', isFilled: true, x: 0, y: 0, w: 0, h: 0, nodes: ['idea', 'intro', 'story'] },
-    { id: 'box-art', kind: 'group', title: 'Guards', text: 'The same, as an outline.', color: '#3176c5', isFilled: false, x: 0, y: 0, w: 0, h: 0, nodes: ['camp', 'guards'] },
-    { id: 'box-note', kind: 'note', title: 'Comment box', text: 'For notes about the board. It can go anywhere, and holds no nodes.\n\nBoxes only organise what you see: they have no wires.', color: '#917015', isFilled: true, x: 0, y: 200, w: 264, h: 150, nodes: [] },
+    { id: 'box-story', kind: 'group', title: 'Story', text: '', color: '#8563bf', opacity: 25, line: 2, size: 22, align: 'left', x: 0, y: 0, w: 0, h: 0, nodes: ['idea', 'intro', 'story'] },
+    { id: 'box-art', kind: 'group', title: 'Guards', text: '', color: '#3176c5', opacity: 0, line: 4, size: 28, align: 'center', x: 0, y: 0, w: 0, h: 0, nodes: ['camp', 'guards'] },
+    { id: 'box-note', kind: 'note', title: 'Boxes', text: 'This is a comment box. It can go anywhere, and holds no nodes.\n\nStory and Guards are group boxes. Drag one by its title to move what is in it, and drag cards in or out.', color: '#917015', opacity: 100, line: 2, size: 18, align: 'left', x: 0, y: 200, w: 264, h: 150, nodes: [] },
   ],
 });
 const everyTaskBoard = () => dated({

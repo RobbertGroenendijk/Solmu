@@ -104,7 +104,7 @@ test('Together the examples show everything that can be on a board', () => {
   has('fields', all.flatMap((n) => Object.keys(n).filter((k) => n[k])), ['description', 'owner', 'jira', 'estimate', 'spent', 'due', 'comments', 'history', 'forApproval', 'approvals', 'need']);
   has('milestones', all.filter((n) => n.kind === 'milestone').map((n) => outlookOf(n.graph, n.id).state), ['fine', 'short']);
   has('dots', all.filter((n) => n.forApproval).map((n) => approvalFor(n.graph, n.key)?.isApproved), [true, false]);
-  has('boxes', g.boardsOf(board).flatMap((x) => x.boxes || []).map((b) => `${b.kind} ${b.isFilled ? 'filled' : 'outline'}`), ['group filled', 'group outline', 'note filled']);
+  has('boxes', g.boardsOf(board).flatMap((x) => x.boxes || []).map((b) => `${b.kind} ${b.opacity} ${b.align}`), ['group 25 left', 'group 0 center', 'note 100 left']);
   has('approvals', all.filter((n) => n.kind === 'approval').map((n) => n.flag), ['progress', 'ready', 'done']);
   assert.ok(all.some((n) => n.owner?.slack) && all.some((n) => n.when?.includes('all')) && all.some((n) => n.sources?.length === 1));
   // Nobody is told something that is not so.

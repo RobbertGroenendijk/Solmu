@@ -53,9 +53,9 @@ test('Two group boxes never overlap', () => {
 test('Without auto layout a box is as large as you make it, and always reaches around its nodes', () => {
   const x = { ...five(), auto: false, nodes: five().nodes.map((n, i) => ({ ...n, x: i * 300, y: 0 })) };
   const at = (more) => { const { x: left, y, w, h } = buildScene(b.addBox(x, box('one', ['a'], more)), { sizes: { 'box:one': { h: 40 } } }).boxes[0]; return [left, y, w, h]; };
-  assert.deepEqual(at({ w: 0, h: 0 }), [280, -52, 304, 232]);
+  assert.deepEqual(at({ w: 0, h: 0 }), [280, -60, 304, 240]);
   assert.deepEqual(at({ x: 200, y: -200, w: 1000, h: 900 }), [200, -200, 1000, 900]);
-  assert.deepEqual(at({ x: 400, y: 0, w: 1000, h: 50 }), [280, -52, 1120, 232]);
+  assert.deepEqual(at({ x: 400, y: 0, w: 1000, h: 50 }), [280, -60, 1120, 240]);
 });
 
 test('Boxes of sub-tasks show around them when all boards show in place, and comments do not', () => {
@@ -69,7 +69,7 @@ test('Boxes of sub-tasks show around them when all boards show in place, and com
 });
 
 test('Reading boxes trusts nothing, and they come back as they were', () => {
-  const x = b.addBox(b.addBox(five(), { ...box('one', ['a']), title: 'T', text: 'Two\nlines' }), note('n', 5, -7));
+  const x = b.addBox(b.addBox(five(), { ...box('one', ['a']), title: 'T', align: 'right', opacity: 40, line: 0, size: 96 }), { ...note('n', 5, -7), text: 'Two\nlines' });
   assert.deepEqual(readGraph(JSON.parse(JSON.stringify(x))), x);
   const raw = [null, { kind: 'other' }, { id: 'a', kind: 'group', title: 5, color: 'url(x)', x: 'NaN', y: 1e9, w: -5, nodes: ['a', 'gone', 'a'] }, { id: 'q', kind: 'group', color: '#ABCDEF', nodes: ['a', 'b'] }, { id: 'r', kind: 'note', nodes: ['c'] }];
   const [one, two, three] = readGraph({ ...five(), boxes: raw }).boxes;
@@ -78,6 +78,16 @@ test('Reading boxes trusts nothing, and they come back as they were', () => {
   assert.deepEqual([two.color, two.nodes, three.nodes], ['#ABCDEF', ['b'], []]);
   assert.ok(!('boxes' in readGraph({ ...five(), boxes: 'no' })));
   assert.equal(snapAll(b.addBox(five(), note('n', 7, 13))).boxes[0].y, 20);
+});
+
+test('How a box looks', () => {
+  const look = (raw) => { const { opacity, line, size: letters, align } = readGraph({ ...five(), boxes: [raw] }).boxes[0]; return [opacity, line, letters, align]; };
+  assert.deepEqual([b.makeBox('group', 0, 0).opacity, b.makeBox('note', 0, 0).opacity], [0, 100]);
+  assert.deepEqual(look({ kind: 'group', opacity: 101, line: -1, size: '30', align: 'up' }), [0, 2, 18, 'left']);
+  // From when a box was filled or not, and a group box had a text.
+  assert.deepEqual(look({ kind: 'group', isFilled: true }), [0, 2, 18, 'left']);
+  assert.deepEqual([look({ kind: 'note', isFilled: true })[0], look({ kind: 'note', isFilled: false })[0]], [100, 0]);
+  assert.equal(readGraph({ ...five(), boxes: [{ kind: 'group', text: 'old' }] }).boxes[0].text, '');
 });
 
 test('Exporting and importing takes boxes along, around the same nodes', () => {
@@ -108,4 +118,5 @@ test('Every colour reads well with the text on it', () => {
   const contrast = (p, q) => { const [lo, hi] = [light(p), light(q)].sort((m, n) => m - n); return (hi + 0.05) / (lo + 0.05); };
   for (const [name, color] of b.BOX_COLORS) assert.ok(contrast(color, b.inkOn(color)) >= 4.5 && contrast(color, '#2c2c2c') >= 2.9, name);
   assert.deepEqual([b.inkOn('#ffffff'), b.inkOn('#000000')], ['#1b1b1b', '#ffffff']);
+  assert.equal(b.inkOn('#ffffff', 0), '#ffffff'); // It is the board that shows.
 });

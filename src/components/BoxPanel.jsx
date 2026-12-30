@@ -1,6 +1,15 @@
-import { BOX_COLORS, nodesIn, putIn, updateBox } from '../lib/boxes.js';
+import { ALIGNS, BOX_COLORS, RANGE, nodesIn, putIn, updateBox } from '../lib/boxes.js';
 import { labelOf } from '../lib/graph.js';
 import { Icon } from './Icons.jsx';
+
+function Slider({ name, unit, field, box, set }) {
+  const [min, max] = RANGE[field];
+  return (
+    <label className="field"><span className="slider-name">{name}<b>{box[field]}{unit}</b></span>
+      <input type="range" min={min} max={max} value={box[field]} onChange={(e) => set({ [field]: Number(e.target.value) }, field)} />
+    </label>
+  );
+}
 
 /** The parameters of a group box or comment box. */
 export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen }) {
@@ -14,21 +23,26 @@ export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen })
       <label className="field"><span>Title</span>
         <input id="box-title" placeholder={isGroup ? 'Group box' : 'Comment box'} value={box.title} onChange={(e) => set({ title: e.target.value }, 'title')} />
       </label>
-      <label className="field"><span>Description</span>
-        <textarea rows="4" value={box.text} onChange={(e) => set({ text: e.target.value }, 'text')} />
-      </label>
-      <div className="field"><span>Look</span>
-        <div className="segments is-two" role="group" aria-label="Look">
-          <button aria-pressed={box.isFilled} onClick={() => set({ isFilled: true })}>Filled</button>
-          <button aria-pressed={!box.isFilled} onClick={() => set({ isFilled: false })}>Outline</button>
+      {isGroup ? (
+        <div className="field"><span>Title position</span>
+          <div className="segments is-pick" role="group" aria-label="Title position">
+            {ALIGNS.map((align) => <button key={align} aria-pressed={box.align === align} onClick={() => set({ align })}>{align[0].toUpperCase() + align.slice(1)}</button>)}
+          </div>
         </div>
-      </div>
+      ) : (
+        <label className="field"><span>Description</span>
+          <textarea rows="4" value={box.text} onChange={(e) => set({ text: e.target.value }, 'text')} />
+        </label>
+      )}
+      <Slider name="Font size" unit=" px" field="size" box={box} set={set} />
       <div className="field"><span>Colour</span>
         <div className="swatches" role="group" aria-label="Colour">
           {BOX_COLORS.map(([name, color]) => <button key={color} className="swatch" style={{ background: color }} title={name} aria-label={name} aria-pressed={box.color === color} onClick={() => set({ color })} />)}
         </div>
         <label className="own-color"><input type="color" value={box.color} onChange={(e) => set({ color: e.target.value }, 'color')} />Another colour</label>
       </div>
+      <Slider name="Background opacity" unit="%" field="opacity" box={box} set={set} />
+      <Slider name="Outline thickness" unit=" px" field="line" box={box} set={set} />
       {isGroup && (
         <div className="field"><span>In this box</span>
           <ul className="box-nodes">

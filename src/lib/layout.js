@@ -21,7 +21,7 @@ export const snapAll = (graph, step = GRID) => {
  * align says which side of the columns lines up.
  * sizes = { id: { w, h } }
  * step  = the size of the grid to keep cards on, or 0
- * heads = the height of the title and text of each group box, by its id
+ * heads = the height of the title of each group box, by its id
  *
  * What is in a group box is placed by itself first. The box then goes among the others as if it were one card, so nothing
  * else ends up inside it.
