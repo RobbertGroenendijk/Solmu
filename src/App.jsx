@@ -24,6 +24,7 @@ import { DAY } from './lib/time.js';
 import { resetExamples } from './lib/examples.js';
 import { asFile, importInto, withBoard } from './lib/board.js';
 import { loadFolds, saveFolds } from './lib/folds.js';
+import { chartsOf, withCharts } from './lib/progress.js';
 import * as g from './lib/graph.js';
 import { alignOf, snapAll, toGrid } from './lib/layout.js';
 import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
@@ -278,9 +279,13 @@ export default function App({ project, projects, onOpenProject, onManage }) {
     const place = g.locate(graph, key);
     editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { when: toggleTrigger(g.nodeOf(x, place.id).when, trigger) }));
   };
-  const setChart = (key, view) => {
+  /** Changes one of the charts on a node. */
+  const setChart = (key, view, at) => {
     const place = g.locate(graph, key);
-    editAt(g.pathOf(place.graph), (x) => g.updateNode(x, place.id, { view }));
+    editAt(g.pathOf(place.graph), (x) => {
+      const node = g.nodeOf(x, place.id);
+      return g.updateNode(x, place.id, withCharts(node, chartsOf(node).map((c, i) => (i === at ? { ...c, view } : c))));
+    });
   };
   const insertChart = (level, wireId, at) => {
     const chart = { ...g.makeChart(settings.chart), x: land(at.x), y: land(at.y) };

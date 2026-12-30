@@ -13,7 +13,7 @@ import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
 import { OwnerField } from './Owner.jsx';
-import { ChartSwitch, VisualiserFields } from './Visualiser.jsx';
+import { Visualisers, VisualiserFields } from './Visualiser.jsx';
 
 function DescriptionField({ node, onChange }) {
   return (
@@ -103,7 +103,7 @@ function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove }
       {source?.node.description && <div className="field"><span>Description of the source</span><p>{source.node.description}</p></div>}
       <p className="hint">{merged.length > 1 ? 'It is done when all of these are.' : 'A merge node follows its source.'} Change the {merged.length > 1 ? 'tasks' : 'task'} there.</p>
       <DescriptionField node={g.nodeOf(graph, id)} onChange={(description) => editAt(path, (x) => g.updateNode(x, id, { description }), `${path.join('/')}/${id}:description`)} />
-      <ChartSwitch node={g.nodeOf(graph, id)} onChange={(chart) => editAt(path, (x) => g.updateNode(x, id, { chart }))} />
+      <Visualisers node={g.nodeOf(graph, id)} onChange={(patch) => editAt(path, (x) => g.updateNode(x, id, patch))} />
       <div className="pane-actions">
         <button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete merge node</button>
       </div>
@@ -122,7 +122,7 @@ function NotifyPanel({ graph, id, path, contacts, editAt, onRemove, onSendNotice
       </label>
       <DescriptionField node={node} onChange={(description) => update(() => ({ description }), `${path.join('/')}/${id}:description`)} />
       <NotifyFields graph={graph} id={id} node={node} contacts={contacts} update={update} onSend={() => onSendNotice(graph, id)}>
-        <ChartSwitch node={node} onChange={(chart) => update(() => ({ chart }))} />
+        <Visualisers node={node} onChange={(patch) => update(() => patch)} />
         <h3>Wired in</h3>
         {g.sourcesOf(graph, id).length ? <DependsOn graph={graph} id={id} editAt={editAt} label="Listens to" /> : <p className="hint">Pull wires from tasks into this node to listen to them.</p>}
       </NotifyFields>
@@ -162,7 +162,7 @@ function SplitPanel({ graph, id, path, editAt, onGo, onRemove }) {
       {parts.length > 0 && <div className="field"><span>Into</span><MergedList graph={graph} id={id} onGo={onGo} /></div>}
       <p className="hint">{parts.length ? 'Pull a wire from one of these on the card. What comes after it only waits for that one.' : isUsed ? 'This task has no sub-tasks yet. They show here once you add them.' : 'Pull one wire from a task with sub-tasks into this node. Each sub-task then gets a wire of its own.'}</p>
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
-      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <Visualisers node={node} onChange={(patch) => set(patch)} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete split node</button></div>
     </>
   );
@@ -185,7 +185,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove }) {
       <DependsOn graph={graph} id={id} editAt={editAt} label="Combines" />
       <p className="hint">{isUsed ? 'What comes after this node waits for all of these.' : 'Pull wires from tasks into this node. What comes after it waits for all of them.'}</p>
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
-      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <Visualisers node={node} onChange={(patch) => set(patch)} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete combine node</button></div>
     </>
   );
@@ -208,7 +208,7 @@ function MilestonePanel({ graph, id, path, editAt, onRemove, onOpen }) {
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
-      <ChartSwitch node={node} onChange={(chart) => set({ chart })} />
+      <Visualisers node={node} onChange={(patch) => set(patch)} />
       <Dependencies graph={graph} id={id} before="Has to be done by then" editAt={editAt} onOpen={onOpen} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete milestone</button></div>
     </>
@@ -338,7 +338,7 @@ function TaskFields({ graph, id, path, withTime, isSub, people, editAt, onAdd, o
         </div>
       )}
       {isTask && <KeyField value={task.key} onMessage={onMessage} />}
-      <ChartSwitch node={task} onChange={(chart) => set({ chart })} />
+      <Visualisers node={task} onChange={(patch) => set(patch)} />
       {kind === 'done' && <DependsOn graph={graph} id={id} editAt={editAt} />}
       {isTask && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind === 'work' && <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />}

@@ -6,13 +6,13 @@ import * as read from '../src/lib/read.js';
 import * as layout from '../src/lib/layout.js';
 import { noticeOf, settle } from '../src/lib/notices.js';
 import { downstreamOf, messageFor } from '../src/lib/notify.js';
-import { progressOf, tasksAt } from '../src/lib/progress.js';
+import { chartsOf, progressOf, scopeOf, tasksAt, withCharts } from '../src/lib/progress.js';
 import { buildScene } from '../src/lib/scene.js';
 import { keyFor } from '../src/lib/keys.js';
 import { flags, graph, levelOf, mark, raw, t, offMain, onMain } from './helpers.js';
 
 const c = (id = 'c', scope = 'before') => ({ id, kind: 'chart', view: 'bar', scope });
-const names = (top, id = 'c') => tasksAt(top, id).map((x) => x.name).sort();
+const names = (top, id = 'c', scope = undefined) => tasksAt(top, id, scope).map((x) => x.name).sort();
 const line = (scope) => graph([t('a', 'done'), t('b'), c('c', scope), t('d'), t('z')], [['a', 'b'], ['b', 'c'], ['c', 'd']]);
 
 test('counts everything before it, or only what is wired in', () => {
@@ -106,13 +106,28 @@ test('any node can show progress on its card', () => {
   ], [['p', 'a'], ['a', 'b'], ['a', 'e'], ['b', 'n']]);
   assert.deepEqual(names(top, 'a'), ['x', 'y']);
   assert.deepEqual(names(top, 'b'), ['p', 'x', 'y']); // Without sub-tasks there is only what comes before.
-  assert.deepEqual(names(top, 'e'), ['p', 'x', 'y']);
-  assert.deepEqual(names(top, 'n'), ['b']);
+  const counted = (id) => chartsOf(g.nodeOf(top, id)).map((c) => names(top, id, scopeOf(g.nodeOf(top, id), c)));
+  assert.deepEqual(counted('e'), [['p', 'x', 'y']]);
+  assert.deepEqual(counted('n'), [['b']]);
   assert.deepEqual(names(top, 'done'), ['b', 'p', 'x', 'y', 'z']);
   assert.deepEqual(names(top, 'start'), names(top, 'done'));
   assert.deepEqual(names(levelOf(top, 'a/x'), 'done'), ['x', 'y']);
   const again = read.readGraph(JSON.parse(JSON.stringify(top)));
-  assert.deepEqual(g.nodeOf(again, 'e').chart, { view: 'bar', scope: 'before' });
-  assert.deepEqual(g.nodeOf(again, 'n').chart, { view: 'ring', scope: 'wired' });
-  assert.equal('chart' in g.nodeOf(again, 'p'), false);
+  // They were saved as a single chart before.
+  assert.deepEqual(g.nodeOf(again, 'e').charts, [{ view: 'bar', scope: 'before' }]);
+  assert.deepEqual(g.nodeOf(again, 'n').charts, [{ view: 'ring', scope: 'wired' }]);
+  assert.equal('charts' in g.nodeOf(again, 'p'), false);
+});
+
+test('a node can have several charts, and a visualiser keeps at least its own', () => {
+  const [ring, bar] = [{ view: 'ring', scope: 'inside' }, { view: 'bar', scope: 'before' }];
+  let top = graph([t('p'), t('a', [t('x'), t('y')]), { id: 'v', kind: 'chart', view: 'tiles', scope: 'before' }], [['p', 'a'], ['a', 'v']]);
+  top = g.updateNode(top, 'a', withCharts(g.nodeOf(top, 'a'), [ring, bar]));
+  top = g.updateNode(top, 'v', withCharts(g.nodeOf(top, 'v'), [bar, { ...bar, scope: 'wired' }]));
+  assert.deepEqual(read.readGraph(JSON.parse(JSON.stringify(top))), top);
+  assert.deepEqual(chartsOf(g.nodeOf(top, 'a')), [ring, bar]);
+  assert.deepEqual(chartsOf(g.nodeOf(top, 'v')), [bar, { ...bar, scope: 'wired' }]);
+  assert.deepEqual([names(top, 'v'), names(top, 'v', 'wired')], [['p', 'x', 'y'], ['x', 'y']]);
+  assert.deepEqual(chartsOf(g.updateNode(top, 'a', withCharts(g.nodeOf(top, 'a'), [])).nodes.find((n) => n.id === 'a')), []);
+  assert.deepEqual(chartsOf({ ...g.nodeOf(top, 'v'), ...withCharts(g.nodeOf(top, 'v'), [ring]) }), [ring]);
 });

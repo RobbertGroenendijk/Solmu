@@ -1,7 +1,7 @@
 import { CHARTS, flagName } from '../config.js';
 import { placeOf } from '../lib/graph.js';
-import { ORDER, chartOf, progressOf, scopeOf, scopesOf, tasksAt } from '../lib/progress.js';
-import { FlagMark } from './Icons.jsx';
+import { ORDER, chartsOf, progressOf, scopeOf, scopesOf, tasksAt, withCharts } from '../lib/progress.js';
+import { FlagMark, Icon } from './Icons.jsx';
 import PopMenu from './PopMenu.jsx';
 
 const label = (part) => `${part.name}: ${part.count}`;
@@ -107,14 +107,23 @@ const VIEWS = {
   number: ({ progress }) => <p className="chart-number"><strong>{progress.percent}%</strong><span>{progress.done} of {progress.total} done</span></p>,
 };
 
-/** The chart on a card, for every node that shows one. */
+/** The charts on a card, for every node that shows any. */
 export function Chart({ graph, node }) {
-  const chart = chartOf(node);
-  if (!chart) return null;
-  const tasks = tasksAt(graph, node.id);
-  if (!tasks.length) return <p className="node-text">{['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
-  const View = VIEWS[chart.view];
-  return <div className="chart"><View tasks={tasks} progress={progressOf(tasks)} /></div>;
+  const charts = chartsOf(node);
+  if (!charts.length) return null;
+  const counted = charts.map((chart) => tasksAt(graph, node.id, scopeOf(node, chart)));
+  if (counted.every((tasks) => !tasks.length)) return <p className="node-text">{['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind) ? 'Wire in a task to see how it is going.' : 'No tasks to show progress of yet.'}</p>;
+  // Charts that count something else say what.
+  const isMixed = new Set(charts.map((chart) => scopeOf(node, chart))).size > 1;
+  return charts.map((chart, i) => {
+    const View = VIEWS[chart.view];
+    return (
+      <div key={i} className="chart">
+        {isMixed && <p className="chart-scope">{scopesOf(node).find((s) => s.id === scopeOf(node, chart)).name}</p>}
+        {counted[i].length ? <View tasks={counted[i]} progress={progressOf(counted[i])} /> : <p>No tasks yet.</p>}
+      </div>
+    );
+  });
 }
 
 export function ViewLabel({ view, onOpen }) {
@@ -142,43 +151,51 @@ export const ChartMenu = ({ view, onPick, ...place }) => (
   <PopMenu {...place} label="Chart" className="trigger-menu"><ChartChoices view={view} role="menuitemradio" onPick={onPick} /></PopMenu>
 );
 
-function ChartOptions({ node, set }) {
+/** The charts on the card of a node, each chosen from a dropdown. `onChange` gets what to change on the node. */
+export function Visualisers({ node, onChange }) {
+  const charts = chartsOf(node);
   const scopes = scopesOf(node);
+  const save = (next) => onChange(withCharts(node, next));
+  const set = (at, patch) => save(charts.map((c, i) => (i === at ? { ...c, ...patch } : c)));
+  const canRemove = node.kind !== 'chart' || charts.length > 1; // Without a chart it would be nothing.
   return (
-    <>
-      <div className="field"><span>Chart</span>
-        <div className="trigger-list" role="radiogroup" aria-label="Chart"><ChartChoices view={chartOf(node).view} onPick={(view) => set({ view })} /></div>
-      </div>
-      {scopes.length > 0 && (
-        <div className="field"><span>Counts</span>
-          <div className="segments is-two" role="group" aria-label="Counts">
-            {scopes.map((s) => <button key={s.id} aria-pressed={scopeOf(node) === s.id} onClick={() => set({ scope: s.id })}>{s.name}</button>)}
-          </div>
-        </div>
+    <div className="field"><span>{charts.length > 1 ? 'Visualisers' : 'Visualiser'}</span>
+      {charts.length > 0 && (
+        <ul className="visualisers">
+          {charts.map((chart, i) => (
+            <li key={i}>
+              <svg className="sketch" viewBox="0 0 24 24" aria-hidden="true">{SKETCH[chart.view]}</svg>
+              <div>
+                <select aria-label={`Visualiser ${i + 1}`} value={chart.view} onChange={(e) => set(i, { view: e.target.value })}>
+                  {CHARTS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                {scopes.length > 0 && (
+                  <select aria-label={`What visualiser ${i + 1} counts`} value={scopeOf(node, chart)} onChange={(e) => set(i, { scope: e.target.value })}>
+                    {scopes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                )}
+              </div>
+              {canRemove && <button className="icon-button" title="Remove this visualiser" aria-label={`Remove visualiser ${i + 1}`} onClick={() => save(charts.filter((_, j) => j !== i))}><Icon name="close" /></button>}
+            </li>
+          ))}
+        </ul>
       )}
-    </>
-  );
-}
-
-/** Turns a chart on the card of any other node on or off. `onChange` gets the new chart, or null. */
-export function ChartSwitch({ node, onChange }) {
-  const { chart } = node;
-  return (
-    <div className="chart-switch">
-      <button className="switch" role="switch" aria-checked={Boolean(chart)} onClick={() => onChange(chart ? null : { view: 'bar', scope: 'inside' })}>
-        <span>Show visualiser</span><i aria-hidden="true" />
-      </button>
-      {chart && <ChartOptions node={node} set={(patch) => onChange({ ...chart, ...patch })} />}
+      <select className="add-visualiser" aria-label="Add a visualiser" value="" onChange={(e) => save([...charts, { view: e.target.value, scope: scopes[0]?.id || 'inside' }])}>
+        <option value="" disabled>{charts.length ? 'Add another…' : 'Add a visualiser…'}</option>
+        {CHARTS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
     </div>
   );
 }
 
 /** The options of a visualiser, and the tasks behind the chart. */
 export function VisualiserFields({ graph, node, set, onGo }) {
-  const tasks = tasksAt(graph, node.id);
+  // What only counts what is wired in, is part of everything before it.
+  const scopes = chartsOf(node).map((chart) => scopeOf(node, chart));
+  const tasks = tasksAt(graph, node.id, scopes.includes('before') ? 'before' : scopes[0]);
   return (
     <>
-      <ChartOptions node={node} set={set} />
+      <Visualisers node={node} onChange={set} />
       <h3>{tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}` : 'No tasks yet'}</h3>
       <ul className="counted">
         {ORDER.flatMap(({ id }) => tasks.filter((t) => t.flag === id)).map((t) => (

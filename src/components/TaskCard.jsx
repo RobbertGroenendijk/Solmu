@@ -11,7 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
-import { tasksAt } from '../lib/progress.js';
+import { chartsOf, tasksAt } from '../lib/progress.js';
 import CombinedList from './Combined.jsx';
 import LinkList from './LinkList.jsx';
 import { useFold } from './ListLimit.jsx';
@@ -129,7 +129,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
             {labels}
           </div>
         )}
-        {isChart && <ViewLabel view={node.view} onOpen={(rect) => onOpenCharts(id, rect)} />}
+        {isChart && <div className="labels">{chartsOf(node).map(({ view }, i) => <ViewLabel key={i} view={view} onOpen={(rect) => onOpenCharts(id, rect, view, i)} />)}</div>}
         {isNotify && <TriggerLabels when={node.when} onOpen={(rect) => onOpenTriggers(id, rect)} />}
         {isCombine && <p><span>{combined.length ? `${combined.filter((s) => statusOf(s.graph, s.key) === 'done').length} of ${combined.length} done` : 'Nothing wired in yet'}</span></p>}
         {isSplit && <p><span>{parts.length ? `${parts.filter((s) => statusOf(s.graph, s.id) === 'done').length} of ${parts.length} done` : sourcesOf(graph, node.id).length ? 'No sub-tasks to split' : 'Nothing wired in yet'}</span></p>}

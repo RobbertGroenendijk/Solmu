@@ -160,7 +160,7 @@ const everyNode = () => dated({ 'build/props': { priority: 'high' }, place: { pr
   { id: 'both', kind: 'combine', name: 'Level and character', description: 'Combine node: turns many wires into one. What comes after it waits for everything wired in.' },
   task('place', 'design', 'Put the character in', 'Has a single wire, and still waits for the level and the character. The arrow means high priority: sub-tasks would follow it.', 'todo'),
   task('test', 'qa', 'Playtest', 'Turns to awaiting by itself when everything before it is done. Its due date turns red when the work before it takes too long.', 'todo'),
-  { id: 'all', kind: 'chart', view: 'departments', scope: 'before', name: 'Everything by department', description: 'The same kind of node with another chart.' },
+  { id: 'all', kind: 'chart', view: 'departments', scope: 'before', charts: [{ view: 'number', scope: 'before' }], name: 'Everything by department', description: 'The same kind of node with two charts. Any node can show them: see Visualiser in Parameters.' },
 ], [
   ['start', 'layout'], ['layout', 'build'], ['build', 'half'], ['half', 'both'], ['hero', 'both'], ['both', 'place'], ['place', 'test'], ['test', 'date'],
   ['build', 'parts'], [`parts/${keyFor(`${NODES_ID}/build/blockout`)}`, 'routes'], [`parts/${keyFor(`${NODES_ID}/build/sound`)}`, 'mix'], ['routes', 'test'], ['mix', 'test'],

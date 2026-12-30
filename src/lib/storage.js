@@ -14,7 +14,7 @@ const OLD_KEYS = ['solmu:v2', 'solmu:v1'];
 /** A short code for what a board says, whatever its layout. */
 export function fingerprint(graph) {
   const said = (g) => [
-    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...[n.chart, n.when, n.people, n.view, n.scope].filter(Boolean)]),
+    g.nodes.map((n) => [n.id, n.name, n.description, n.department, n.owner, n.status, n.jira, n.inside && said(n.inside), ...(n.sources || []), ...[n.charts, n.when, n.people, n.view, n.scope].filter(Boolean)]),
     g.wires.map((w) => [w.from, w.to]),
   ];
   let code = 0;

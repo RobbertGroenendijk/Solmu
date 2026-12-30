@@ -28,8 +28,9 @@ import { GRID, toGrid } from './layout.js';
 // A node of kind 'notify' collects changes of what is wired into it, to tell people: { id, kind, name, when, people,
 // x, y }. See notices.js. Nothing comes after it. Wires into it also have `seen`, the flag last told about.
 //
-// Any other node can have `chart: { view, scope }` as well, to show progress on its card.
+// Any node can have `charts: [{ view, scope }]`, to show progress on its card.
 // A node of kind 'chart' shows how the work before it stands: { id, kind, name, view, scope, x, y }. See progress.js.
+// The view and scope are its first chart, and `charts` has any more.
 // It passes dependencies on, so it can stand between two tasks: what comes after it waits for what is wired into it.
 //
 // A node of kind 'combine' does only that: { id, kind, name, x, y }. It turns many wires into one.

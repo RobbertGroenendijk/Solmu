@@ -14,29 +14,34 @@ function leavesOf(graph, id) {
 }
 const leavesIn = (graph) => leafTasks(graph).map(({ path, task }) => locate(graph, [...path, task.id].join('/')));
 
-/** The chart a node shows, or null: { view, scope }. Any node can have one, and a visualiser is nothing else. */
-export const chartOf = (node) => (node.kind === 'chart' ? node : node.chart || null);
+/** The charts a node shows: [{ view, scope }]. Any node can have them, and a visualiser always has one of its own. */
+export const chartsOf = (node) => [...(node.kind === 'chart' ? [{ view: node.view, scope: node.scope }] : []), ...(node.charts || [])];
+/** What to change on a node so that it shows these charts. */
+export const withCharts = (node, charts) => {
+  if (node.kind !== 'chart') return { charts: charts.length ? charts : null };
+  const [first, ...more] = charts;
+  return { ...first, charts: more.length ? more : null };
+};
 
 /** What a chart on this node can count, as far as there is a choice. */
 export function scopesOf(node) {
   if (['chart', 'notify', 'combine', 'split', 'milestone'].includes(node.kind)) return SCOPES;
   return node.kind === 'work' && hasSubTasks(node) ? [{ id: 'inside', name: 'Its sub-tasks' }, SCOPES[0]] : [];
 }
-/** What it counts now. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
-export function scopeOf(node) {
+/** What one of its charts counts. Without a choice, a task looks back and other nodes stand for a set of tasks themselves. */
+export function scopeOf(node, chart = chartsOf({ ...node, charts: null })[0]) {
   const scopes = scopesOf(node);
   if (!scopes.length) return node.kind === 'work' ? 'before' : 'inside';
-  return (scopes.find((s) => s.id === chartOf(node)?.scope) || scopes[0]).id;
+  return (scopes.find((s) => s.id === chart?.scope) || scopes[0]).id;
 }
 
 /**
- * The tasks a chart counts, once each: [{ graph, id, name, flag }]. A task with sub-tasks counts as those.
+ * The tasks a chart with this scope counts, once each: [{ graph, id, name, flag }]. A task with sub-tasks counts as those.
  * It looks back along the wires as far as they go, only at what is wired in, or at what the node itself stands for:
  * its sub-tasks, the source of a merge node, or for the start and done nodes all work in their board.
  */
-export const tasksAt = (graph, id) => once(graph, `counted ${id}`, () => {
+export const tasksAt = (graph, id, scope = scopeOf(nodeOf(graph, id))) => once(graph, `counted ${scope} ${id}`, () => {
   const node = nodeOf(graph, id);
-  const scope = scopeOf(node);
   const all = scope === 'before';
   const home = pathOf(graph).length;
   const found = new Map();

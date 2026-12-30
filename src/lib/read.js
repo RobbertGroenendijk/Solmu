@@ -36,6 +36,14 @@ function readTriggers(when) {
   return known.length ? known : ['change'];
 }
 
+// A node had one chart before.
+function readCharts({ charts, chart, kind }) {
+  const list = (Array.isArray(charts) ? charts : kind === 'chart' ? [] : [chart]).filter((c) => c && typeof c === 'object').map((c) => ({
+    view: (CHARTS.find((x) => x.id === c.view) || CHARTS[0]).id, scope: ['before', 'wired'].includes(c.scope) ? c.scope : 'inside',
+  }));
+  return list.length ? { charts: list } : {};
+}
+
 const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'split', 'milestone']; // Anything else is a task.
 
 // The start of a board was once a request.
@@ -68,9 +76,7 @@ export function readGraph(input, place = null) {
     inside: n.inside && !KINDS.includes(n.kind) ? readGraph(n.inside, `${here}/${id}`) : null,
     // It had a single source before.
     ...(n.kind === 'merge' ? { sources: [...new Set((Array.isArray(n.sources) ? n.sources : [n.source]).map(readKey).filter(Boolean))] } : {}),
-    ...(n.chart && n.kind !== 'chart' ? {
-      chart: { view: (CHARTS.find((c) => c.id === n.chart.view) || CHARTS[0]).id, scope: ['before', 'wired'].includes(n.chart.scope) ? n.chart.scope : 'inside' },
-    } : {}),
+    ...readCharts(n),
     ...(n.kind === 'chart' ? {
       view: (CHARTS.find((c) => c.id === n.view) || CHARTS[0]).id,
       scope: (SCOPES.find((s) => s.id === n.scope) || SCOPES[0]).id,

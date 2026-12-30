@@ -122,7 +122,7 @@ node = {
   status,      // 'todo', 'ready', 'progress', 'review', 'blocked', 'done' or 'cut'
   x, y,
   inside,      // A graph with sub-tasks, or null
-  chart,       // Optional { view, scope }, to show a visualiser on the card
+  charts,      // Optional [{ view, scope }], the visualisers on the card
 }
 ```
 
@@ -131,7 +131,7 @@ node = {
 | `work` | | A task |
 | `start`, `done` | | Every graph has exactly one of each. |
 | `merge` | `sources: [key]` | Has no status of its own |
-| `chart` | `view`, `scope` | Passes dependencies on |
+| `chart` | `view`, `scope` | Passes dependencies on. These are its first chart, `charts` has the others |
 | `combine` | | Passes dependencies on, and nothing else |
 | `split` | | Passes dependencies on, one sub-task at a time. What it splits into is not saved: see `partsOf()` |
 | `milestone` | | Passes dependencies on. Uses `due` |

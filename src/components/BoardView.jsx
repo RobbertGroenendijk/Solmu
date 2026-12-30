@@ -192,7 +192,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   };
   const openDepartment = useCallback((key, rect) => setDepartmentMenu({ key, ...under(rect, (departments().length + 1) * (window.innerWidth > 760 ? 32 : 40)) }), []);
   const openTriggers = useCallback((key, rect) => setTriggerMenu({ key, ...under(rect, TRIGGERS.length * 46) }), []);
-  const openCharts = useCallback((key, rect) => setChartMenu({ key, ...under(rect, CHARTS.length * 46) }), []);
+  const openCharts = useCallback((key, rect, view, at) => setChartMenu({ key, view, at, ...under(rect, CHARTS.length * 46) }), []);
 
   useEffect(() => {
     const el = box.current;
@@ -442,7 +442,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
         <TriggerMenu x={triggerMenu.x} y={triggerMenu.y} when={find(graph, triggerMenu.key).when} onClose={() => setTriggerMenu(null)} onToggle={(id) => onTrigger(triggerMenu.key, id)} />
       )}
       {chartMenu && find(graph, chartMenu.key) && (
-        <ChartMenu x={chartMenu.x} y={chartMenu.y} view={find(graph, chartMenu.key).view} onClose={() => setChartMenu(null)} onPick={(view) => { onChart(chartMenu.key, view); setChartMenu(null); }} />
+        <ChartMenu x={chartMenu.x} y={chartMenu.y} view={chartMenu.view} onClose={() => setChartMenu(null)} onPick={(view) => { onChart(chartMenu.key, view, chartMenu.at); setChartMenu(null); }} />
       )}
       {menu && <AddMenu side={menu.wire?.side} x={menu.x} y={menu.y} onPick={pick} onClose={() => setMenu(null)} />}
     </div>

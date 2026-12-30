@@ -183,7 +183,7 @@ A date that everything before it has to make, such as a vertical slice or an alp
 
 Shows how work is going at that point: a ring, a bar, bars per status or department, a tile per task, or a number. It counts everything before it, or only what is wired in. Dependencies pass through it, so you can place it in the middle of a wire: select the wire to insert one.
 
-Other nodes can show the same charts on their own card. Turn on **Show visualiser** in Parameters.
+Any other node can show the same charts on its own card. In Parameters, pick one from **Add a visualiser**. You can add as many as you like, also to a visualiser node, and change or remove each of them there. With sub-tasks or wires coming in, every chart has its own choice of what it counts.
 
 ### Notify node
 
