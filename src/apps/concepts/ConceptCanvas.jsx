@@ -2,10 +2,10 @@ import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef,
 import { useCanvas } from '../../lib/useCanvas.js';
 import PopMenu from '../../components/PopMenu.jsx';
 import { Icon } from '../../components/Icons.jsx';
-import { LEAST, imageAt, inOrder, isTouched, lineOf, moved, pathOf, resized } from './items.js';
+import { LEAST, imageAt, inOrder, isTouched, lineOf, moved, outlineOf, patched, pathOf, rectBetween, resized } from './items.js';
 import { LINE, PADDING } from './pictures.js';
 import { addressOf } from './store.js';
-import { curveOf, pinsOf, wireProblem, wiresOf } from './wires.js';
+import { curveOf, edgeNear, pinsOf, wireProblem, wiresOf } from './wires.js';
 
 const ZOOM = [0.03, 8];
 const DRAG_START = 4; // Pixels before a press becomes a drag.
@@ -36,20 +36,20 @@ const Stroke = ({ item }) => {
   return (
     <svg className="concept-stroke" style={{ left: item.x, top: item.y, width: Math.max(1, item.w), height: Math.max(1, item.h) }} aria-hidden="true">
       <path className="stroke-hit" data-item={item.id} d={d} strokeWidth={item.width * 1.4 + 10} />
-      <path d={d} stroke={item.color} strokeWidth={item.width} />
+      <path d={d} stroke={item.color} strokeWidth={item.width} style={item.fill ? { fill: item.color, fillOpacity: item.fill / 100 } : undefined} />
     </svg>
   );
 };
 /** The lines from circled parts to the edge of their picture, and the wires from there. */
-const Wires = memo(function Wires({ pins, wires, selected }) {
+const Wires = memo(function Wires({ pins, wires, selected, thin }) {
   return (
     <svg className="concept-stroke concept-wires" aria-hidden="true">
-      {[...pins].map(([id, pin]) => <path key={id} d={`M${pin.lead}L${pin.x} ${pin.y}`} stroke={pin.color} className="pin-lead" />)}
-      {wires.map(({ id, d, color, end, size }) => (
+      {[...pins].map(([id, pin]) => { const d = `M${pin.lead}L${pin.x} ${pin.y}`; return <g key={id} data-lead={id}><path className="stroke-hit" d={d} /><path className="pin-lead" d={d} stroke={pin.color} strokeWidth={pin.width} /></g>; })}
+      {wires.map(({ id, d, color, end, size, width }) => (
         <g key={id} className={selected.has(id) ? 'is-chosen' : ''}>
           <path className="stroke-hit" data-item={id} d={d} />
-          {selected.has(id) && <path className="wire-glow" d={d} />}
-          <path className="concept-wire" d={d} stroke={color} />
+          {selected.has(id) && <path className="wire-glow" d={d} strokeWidth={width + 5 * thin} />}
+          <path className="concept-wire" data-item={id} d={d} stroke={color} strokeWidth={width} />
           <circle cx={end.x} cy={end.y} r={size} fill={color} />
         </g>
       ))}
@@ -79,9 +79,9 @@ function TextField({ item, onDone }) {
 
 /**
  * The canvas: moving and zooming, and what the tools do on it.
- * tool: 'select', 'circle', 'draw', 'erase' or 'text'. pen: { color, width } on screen. typing: the text that is being typed, or null.
+ * tool: 'select', 'circle', 'draw', 'erase' or 'text'. pen: { color, width, shape } on screen. typing: the text that is being typed, or null.
  */
-export default function ConceptCanvas({ ref, items, tool, pen, settings, selected, typing, onSelect, onMove, onResize, onStroke, onCircle, onConnect, onSprout, onMessage, onErase, onText, onTyped, onEdit, onHeight, onFiles }) {
+export default function ConceptCanvas({ ref, items, tool, pen, settings, selected, typing, onSelect, onMove, onResize, onStroke, onCircle, onConnect, onSprout, onPin, onMessage, onErase, onText, onTyped, onEdit, onHeight, onFiles }) {
   const { box, view, setView, pointers, local, toWorld, fit, pinch } = useCanvas({ limits: ZOOM, scrolling: settings.wheel });
   const press = useRef(null);
   const [live, setLive] = useState(null); // { points } while drawing, { pull } while a wire is pulled, { gone } while erasing, { dx, dy } or { id, w } while moving
@@ -92,7 +92,7 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
   const now = useRef(null);
   now.current = { items, view, tool };
 
-  const all = live?.gone ? items.filter((i) => !live.gone.has(i.id)) : live?.id ? resized(items, live.id, live.w) : live && 'dx' in live ? moved(items, selected, live.dx, live.dy) : items;
+  const all = live?.gone ? items.filter((i) => !live.gone.has(i.id)) : live?.id ? resized(items, live.id, live.w, live.h) : live?.slide ? patched(items, new Set([live.slide]), { pin: live.pin }) : live && 'dx' in live ? moved(items, selected, live.dx, live.dy) : items;
   const pins = useMemo(() => pinsOf(all), [all]);
   const wires = useMemo(() => wiresOf(all, pins), [all, pins]);
   const [sprout, setSprout] = useState(null); // The menu to add something to a circled part: { x, y, from, spot, dir }
@@ -137,9 +137,12 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
     const at = toWorld(p);
     const pin = tool !== 'draw' && tool !== 'erase' && e.target.closest('[data-pin]')?.dataset.pin;
     if (pin) return { type: 'pull', from: pin };
+    const lead = tool === 'select' && e.target.closest('[data-lead]')?.dataset.lead;
+    if (lead) return { type: 'slide', id: lead };
     if (tool === 'circle') {
       const image = imageAt(inOrder(items), at);
       if (!image) return { type: 'nothing' };
+      if (pen.shape !== 'free') return { type: 'shape', from: at, image };
       setLive({ points: [at.x, at.y], isLoop: true });
       return { type: 'draw', points: [at.x, at.y], image };
     }
@@ -187,11 +190,14 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
       setLive({ points: pr.points.slice(), isLoop: Boolean(pr.image) });
     }
     if (pr.type === 'erase') rub(pr, toWorld(p));
+    if (pr.type === 'shape') { pr.rect = rectBetween(pr.from, toWorld(p), pr.image, e.shiftKey); setLive({ shape: { kind: 'part', shape: pen.shape, points: outlineOf(pen.shape, pr.rect) } }); }
+    if (pr.type === 'slide') { const part = items.find((i) => i.id === pr.id); const image = items.find((i) => i.id === part?.on); if (image) { pr.pin = edgeNear(image, toWorld(p)); setLive({ slide: pr.id, pin: pr.pin }); } }
     if (pr.type === 'pull') setLive({ pull: { from: pr.from, at: toWorld(p), to: targetAt(e, pr.from) } });
     if (pr.type === 'move') setLive({ dx, dy });
     if (pr.type === 'resize') {
       const { item } = pr;
       const least = LEAST / view.z;
+      if (item.kind === 'part') { setLive({ id: item.id, w: Math.max(least, item.w + dx), h: Math.max(least, item.h + dy) }); return; }
       const w = item.kind === 'text' ? item.w + dx : item.w * Math.max((item.w + dx) / item.w, (item.h + dy) / item.h);
       setLive({ id: item.id, w: Math.max(least, w) });
     }
@@ -205,8 +211,10 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
     setLive(null);
     if (e.type === 'pointercancel') return;
     const at = toWorld(local(e));
-    if (pr.type === 'draw') { if (pr.image) onCircle(pr.points, pr.image, view.z); else onStroke(pr.points, view.z); }
-    if (pr.type === 'nothing') onMessage('Circle something on a picture. For other lines, use the pen.');
+    if (pr.type === 'draw') { if (pr.image) onCircle(pr.points, null, pr.image, view.z); else onStroke(pr.points, view.z); }
+    if (pr.type === 'shape' && pr.rect) onCircle(null, pr.rect, pr.image, view.z);
+    if (pr.type === 'slide') { if (pr.pin) onPin(pr.id, pr.pin); onSelect(new Set([pr.id])); }
+    if (pr.type === 'nothing') onMessage('Highlight something on a picture. For other lines, use the pen.');
     if (pr.type === 'pull') {
       const pin = pins.get(pr.from);
       const to = pr.isDrag && targetAt(e, pr.from);
@@ -221,7 +229,7 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
       if (pr.isDrag) onMove((at.x - toWorld(pr.start).x), (at.y - toWorld(pr.start).y));
       else if (pr.isAdding) { const next = new Set(selected); if (pr.was) next.delete(pr.id); else next.add(pr.id); onSelect(next); } else onSelect(new Set([pr.id]));
     }
-    if (pr.type === 'resize' && pr.isDrag && live?.id) onResize(live.id, live.w);
+    if (pr.type === 'resize' && pr.isDrag && live?.id) onResize(live.id, live.w, live.h);
   };
   const onDoubleClick = (e) => {
     if (tool !== 'select' || e.target.closest('[data-pin], .menu, .scrim')) return;
@@ -234,7 +242,7 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
   const pull = live?.pull && pins.get(live.pull.from) && live.pull;
   const isRefused = Boolean(pull?.to && wireProblem(items, pull.from, pull.to));
   const target = pull?.to && all.find((i) => i.id === pull.to);
-  const canResize = chosen.length === 1 && !chosen[0].points && tool === 'select' && !typing;
+  const canResize = chosen.length === 1 && chosen[0].kind !== 'stroke' && tool === 'select' && !typing;
   const thin = 1 / view.z;
   return (
     <div ref={box} className={`board concept grid-${settings.grid} tool-${tool}${isOver ? ' is-over' : ''}`} role="application" aria-label="Concept canvas" tabIndex={0}
@@ -244,10 +252,11 @@ export default function ConceptCanvas({ ref, items, tool, pen, settings, selecte
       onDrop={(e) => { e.preventDefault(); setOver(false); onFiles([...e.dataTransfer.files], toWorld(local(e))); }}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {inOrder(all).map((i) => i.id !== typing?.id && <Item key={i.id} item={i} onHeight={onHeight} />)}
-        {pins.size > 0 && <Wires pins={pins} wires={wires} selected={selected} />}
-        {pull && <svg className="concept-stroke concept-wires" aria-hidden="true"><path className="concept-wire is-pulled" d={curveOf(pins.get(pull.from), pull.at)} stroke={isRefused ? 'var(--refuse)' : pins.get(pull.from).color} /></svg>}
+        {pins.size > 0 && <Wires pins={pins} wires={wires} selected={selected} thin={wires.some((w) => selected.has(w.id)) ? thin : 0} />}
+        {pull && <svg className="concept-stroke concept-wires" aria-hidden="true"><path className="concept-wire is-pulled" strokeWidth={pins.get(pull.from).width * 0.6} strokeDasharray={`${7 * thin} ${6 * thin}`} d={curveOf(pins.get(pull.from), pull.at)} stroke={isRefused ? 'var(--refuse)' : pins.get(pull.from).color} /></svg>}
         {target && <div className={`concept-chosen${isRefused ? ' is-refused' : ''}`} style={{ left: target.x, top: target.y, width: target.w, height: target.h, outlineWidth: 3 * thin }} />}
-        {[...pins].map(([id, pin]) => <button key={id} type="button" tabIndex={-1} className="concept-pin" data-pin={id} title="Pull a wire from here" aria-label="Pull a wire from this circled part" style={{ left: pin.x, top: pin.y, '--pin': `${Math.max(pin.size, 5 * thin)}px`, '--edge': `${1.5 * thin}px`, '--reach': `${12 * thin}px`, '--color': pin.color }} />)}
+        {[...pins].map(([id, pin]) => <button key={id} type="button" tabIndex={-1} className="concept-pin" data-pin={id} title="Pull a wire from here" aria-label="Pull a wire from this highlight" style={{ left: pin.x, top: pin.y, '--pin': `${Math.max(pin.size, 5 * thin)}px`, '--edge': `${1.5 * thin}px`, '--reach': `${12 * thin}px`, '--color': pin.color }} />)}
+        {live?.shape && <svg className="concept-stroke" aria-hidden="true"><path d={pathOf(live.shape)} stroke={pen.color} strokeWidth={pen.width / view.z} /></svg>}
         {live?.points && <svg className="concept-stroke" aria-hidden="true"><path d={lineOf(live.points)} stroke={pen.color} strokeWidth={pen.width / view.z} />{live.isLoop && live.points.length > 4 && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / view.z / 2} strokeDasharray={`${6 * thin} ${8 * thin}`} />}</svg>}
         {typing && <TextField key={typing.id} item={typing} onDone={onTyped} />}
         {chosen.map((i) => i.id !== typing?.id && (

@@ -3,7 +3,7 @@
 A suite of tools for making games. The menu at the top left switches between them, and they share the same projects:
 
 - **Task graph**: a node-based dependency tracker, inspired by Houdini's network editor. It flows from left to right: a board starts on one side, departments add the tasks it takes, and it ends at done.
-- **Concept graph**: a canvas for images that you draw on and add text to. Circle a part of an image to wire other images and notes to it. This is a first version.
+- **Concept graph**: a canvas for images that you draw on and add text to. Highlight a part of an image to wire other images and notes to it. This is a first version.
 
 **[Open Solmu](https://robbertgroenendijk.github.io/Solmu/)**. It runs in your browser, without an account. When you want to work with others, you connect it to a database.
 

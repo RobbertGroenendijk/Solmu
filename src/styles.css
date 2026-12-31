@@ -1027,12 +1027,11 @@ textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-
 
 /* Circled parts of pictures, and the wires from them. They are as thick on screen at any zoom. */
 .concept-wires { left: 0; top: 0; width: 1px; height: 1px; }
-.concept-wires path { vector-effect: non-scaling-stroke; }
-.concept-wire { stroke-width: 3px; }
-.concept-wire.is-pulled { stroke-dasharray: 7 6; }
-.pin-lead { stroke-width: 2px; }
-.concept-wires .stroke-hit { stroke-width: 18px; }
-.wire-glow { stroke: #fff; stroke-width: 7px; }
+.concept-wires .stroke-hit { stroke-width: 18px; vector-effect: non-scaling-stroke; }
+.concept-wires .concept-wire[data-item] { pointer-events: stroke; }
+.concept.tool-select [data-lead] { cursor: grab; }
+[data-lead] path { pointer-events: stroke; }
+.wire-glow { stroke: #fff; }
 .loop-end { opacity: .7; }
 .concept .concept-pin { width: calc(2 * var(--pin)); height: calc(2 * var(--pin)); min-height: 0; margin: calc(-1 * var(--pin)); border-radius: 50%; background: var(--color); box-shadow: 0 0 0 var(--edge) #1b1b1b; cursor: crosshair; }
 .concept-pin::after { content: ''; position: absolute; inset: calc(-1 * var(--reach)); border-radius: 50%; }
@@ -1040,3 +1039,9 @@ textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-
 .concept.tool-circle { cursor: crosshair; }
 .concept.tool-draw .concept-pin, .concept.tool-erase .concept-pin { pointer-events: none; }
 .concept-chosen.is-refused { outline-color: var(--refuse); }
+.concept-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.field > .switch { margin: 0; }
+.option-steps .icon { color: var(--muted); }
+.option-steps [aria-pressed='true'] .icon { color: var(--ready); }
+.concept-options > .icon-button { margin-left: -6px; }
+@media (max-width: 760px) { .tools > .wide-only { display: none; } }

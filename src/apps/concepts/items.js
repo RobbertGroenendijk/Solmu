@@ -3,15 +3,19 @@
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
 //   kind 'image'   src (the id of the picture in store.js), name
 //   kind 'stroke'  points [x, y, x, y, ...] on the canvas, color, width. x, y, w and h are the space it takes
-//   kind 'part'    a circled part of a picture. The same as a stroke, but closed: its last point is its first one
+//   kind 'part'    a circled part of a picture. The same as a stroke, but closed: its last point is its first one.
+//                  shape is 'ellipse' or 'rect', or nothing when it was drawn by hand. fill is how much of the colour is in it, in %.
+//                  pin { side, at } is where its dot is on the edge of the picture, from 0 to 1, or nothing for the nearest place
 //   kind 'text'    text, color, fill (the colour behind it, or null), size. Its height follows from the text, and is kept in h
-//   kind 'wire'    from (a circled part) and to (an image, text or circled part). It has no place of its own, see wires.js
+//   kind 'wire'    from (a circled part) and to (an image, text or circled part). It has no place of its own, see wires.js.
+//                  color and width are only there when they differ from those of the part
 //   on             the id of the image that a stroke, part or text is on. It moves and grows along with it. A part always has one
 import { newId } from '../../lib/graph.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
 export const WIDTHS = [['Thin', 3], ['Medium', 7], ['Thick', 16]];
 export const SIZES = [['Small', 16], ['Medium', 26], ['Large', 48]];
+export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle']];
 export const LEAST = 24; // The smallest size of an image or text.
 
 const round = (v) => Math.round(v * 10) / 10;
@@ -58,6 +62,31 @@ export function makePart(points, image, color, width) {
   return { id: newId(), kind: 'part', points: closed, color, width: round(width), ...boundsOf(closed, width), on: image.id };
 }
 
+/** The outline of a shape in a rectangle, closed. */
+export function outlineOf(shape, { x, y, w, h }) {
+  const points = shape === 'rect' ? [x, y, x + w, y, x + w, y + h, x, y + h]
+    : Array.from({ length: 48 }, (_, i) => [x + w / 2 + (Math.cos((i * Math.PI) / 24) * w) / 2, y + h / 2 + (Math.sin((i * Math.PI) / 24) * h) / 2]).flat();
+  return [...points, points[0], points[1]].map(round);
+}
+/** The rectangle between two corners, as far as it is on an image. With isEven it is as wide as it is high. */
+export function rectBetween(a, b, image, isEven = false) {
+  let [dx, dy] = [b.x - a.x, b.y - a.y];
+  if (isEven) { const d = Math.max(Math.abs(dx), Math.abs(dy)); [dx, dy] = [Math.sign(dx || 1) * d, Math.sign(dy || 1) * d]; }
+  const [l, r] = [a.x, a.x + dx].sort((p, q) => p - q).map((v) => Math.min(image.x + image.w, Math.max(image.x, v)));
+  const [t, u] = [a.y, a.y + dy].sort((p, q) => p - q).map((v) => Math.min(image.y + image.h, Math.max(image.y, v)));
+  return { x: l, y: t, w: r - l, h: u - t };
+}
+/** A highlight with a shape, or null when it is too small. */
+export function makeShape(shape, rect, image, color, width) {
+  if (Math.max(rect.w, rect.h) < width * 2 || Math.min(rect.w, rect.h) < width / 2) return null;
+  const points = outlineOf(shape, rect);
+  return { id: newId(), kind: 'part', shape, points, color, width: round(width), ...boundsOf(points, width), on: image.id };
+}
+/** Gives a highlight another shape, in the same place. */
+export const shapedAs = (part, shape) => { const points = outlineOf(shape, boundsOf(part.points)); return { ...part, shape, points, ...boundsOf(points, part.width) }; };
+/** Makes the line of something thicker or thinner. What it covers follows. */
+export const withWidth = (item, width) => ({ ...item, width: round(width), ...boundsOf(item.points, width) });
+
 /** Leaves out points that a line hardly bends for. */
 export function thinned(points, slack) {
   const n = points.length / 2;
@@ -77,11 +106,22 @@ export function thinned(points, slack) {
   return points.filter((_, i) => keep[i >> 1]);
 }
 /** From a point to a piece of a line. */
-function distanceTo(px, py, ax, ay, bx, by) {
+function distanceTo(px, py, ax, ay, bx, by) { const [x, y] = nearestOn(px, py, ax, ay, bx, by); return Math.hypot(px - x, py - y); }
+function nearestOn(px, py, ax, ay, bx, by) {
   const [dx, dy] = [bx - ax, by - ay];
   const long = dx * dx + dy * dy;
   const t = long ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / long)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  return [ax + t * dx, ay + t * dy];
+}
+/** The spot on a line through points that is nearest to another spot. */
+export function nearestTo(points, x, y) {
+  let [best, least] = [[points[0], points[1]], Infinity];
+  for (let i = 0; i + 3 < points.length; i += 2) {
+    const spot = nearestOn(x, y, points[i], points[i + 1], points[i + 2], points[i + 3]);
+    const d = Math.hypot(spot[0] - x, spot[1] - y);
+    if (d < least) [best, least] = [spot, d];
+  }
+  return best.map(round);
 }
 
 /** The line through points, as the text of an SVG path. It bends halfway between them, so it looks drawn. */
@@ -102,7 +142,8 @@ export function loopOf(points, dx = 0, dy = 0) {
   const half = (i) => { const [a, b] = [at(i), at(i + 1)]; return `${round((a[0] + b[0]) / 2)},${round((a[1] + b[1]) / 2)}`; };
   return `M${half(0)}${Array.from({ length: n }, (_, i) => `Q${at(i + 1).map(round)} ${half(i + 1)}`).join('')}Z`;
 }
-export const pathOf = (item, dx, dy) => (item.kind === 'part' ? loopOf : lineOf)(item.points, dx, dy);
+const cornersOf = (points, dx = 0, dy = 0) => `M${Array.from({ length: points.length / 2 - 1 }, (_, i) => `${round(points[i * 2] - dx)} ${round(points[i * 2 + 1] - dy)}`).join('L')}Z`;
+export const pathOf = (item, dx, dy) => (item.shape === 'rect' ? cornersOf : item.kind === 'part' ? loopOf : lineOf)(item.points, dx, dy);
 
 /** Whether an eraser of this size touches a stroke, on its way from one spot to the next. */
 export function isTouched(stroke, from, to, reach) {
@@ -161,11 +202,18 @@ export function moved(items, ids, dx, dy) {
   const next = items.map((i) => (all.has(i.id) ? moveOne(items, all, i, dx, dy) : i));
   return next.map((i) => (['stroke', 'text'].includes(i.kind) && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
 }
-/** Makes an image larger or smaller with all that is on it, or a text wider. */
-export function resized(items, id, w) {
+/** Makes an image larger or smaller with all that is on it, a text wider, or a highlight as large as w and h. */
+export function resized(items, id, w, h = null) {
   const item = items.find((i) => i.id === id);
   if (!item || !(w >= 1)) return items;
   if (item.kind === 'text') return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
+  if (item.kind === 'part') {
+    const image = items.find((i) => i.id === item.on);
+    const was = boundsOf(item.points);
+    const [nw, nh] = [Math.min(Math.max(1, w - item.width), image.x + image.w - was.x), Math.min(Math.max(1, (h ?? item.h) - item.width), image.y + image.h - was.y)];
+    const points = item.points.map((v, k) => round(k % 2 ? was.y + ((v - was.y) * nh) / (was.h || 1) : was.x + ((v - was.x) * nw) / (was.w || 1)));
+    return items.map((i) => (i === item ? { ...i, points, ...boundsOf(points, item.width) } : i));
+  }
   const f = w / item.w;
   const scale = (v, from) => round(from + (v - from) * f);
   return items.map((i) => {
@@ -224,14 +272,15 @@ export function readItems(raw) {
   const ids = new Set();
   const read = (Array.isArray(raw) ? raw : []).map((i) => {
     if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id)) return null;
-    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to) }; }
+    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
     const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: typeof i.name === 'string' ? i.name : '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : SIZES[1][1] };
     if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
-    if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1] };
+    if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1],
+      ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(['left', 'right', 'top', 'bottom'].includes(i.pin?.side) && i.pin.at >= 0 && i.pin.at <= 1 ? { pin: { side: i.pin.side, at: Number(i.pin.at) } } : {}) };
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));

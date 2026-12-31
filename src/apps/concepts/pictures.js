@@ -69,6 +69,7 @@ export async function asPicture(items) {
       if (address) c.drawImage(await loadImage(address), i.x, i.y, i.w, i.h); // eslint-disable-line no-await-in-loop
     } else if (i.kind === 'stroke' || i.kind === 'part') {
       Object.assign(c, { strokeStyle: i.color, lineWidth: i.width, lineCap: 'round', lineJoin: 'round' });
+      if (i.fill) { Object.assign(c, { fillStyle: i.color, globalAlpha: i.fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
       c.stroke(new Path2D(pathOf(i)));
     } else {
       const pad = i.size * PADDING;
@@ -80,7 +81,7 @@ export async function asPicture(items) {
   const pins = pinsOf(items);
   const wires = wiresOf(items, pins);
   const dot = ({ x, y }, size, color) => { c.beginPath(); c.arc(x, y, size, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
-  for (const { d, end, color, size } of wires) { Object.assign(c, { strokeStyle: color, lineWidth: size * 0.6 }); c.stroke(new Path2D(d)); dot(end, size, color); }
-  for (const pin of pins.values()) { Object.assign(c, { strokeStyle: pin.color, lineWidth: pin.size * 0.45 }); c.stroke(new Path2D(`M${pin.lead}L${pin.x} ${pin.y}`)); dot(pin, pin.size, pin.color); }
+  for (const { d, end, color, size, width } of wires) { Object.assign(c, { strokeStyle: color, lineWidth: width }); c.stroke(new Path2D(d)); dot(end, size, color); }
+  for (const pin of pins.values()) { Object.assign(c, { strokeStyle: pin.color, lineWidth: pin.width }); c.stroke(new Path2D(`M${pin.lead}L${pin.x} ${pin.y}`)); dot(pin, pin.size, pin.color); }
   return asBlob(canvas, 'image/png');
 }

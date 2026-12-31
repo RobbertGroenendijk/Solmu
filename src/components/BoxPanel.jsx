@@ -1,16 +1,10 @@
 import { ALIGNS, BOX_COLORS, RANGE, nodesIn, putIn, updateBox } from '../lib/boxes.js';
+import { ColorField, Slider } from './Fields.jsx';
 import Typed from './Typed.jsx';
 import { labelOf } from '../lib/graph.js';
 import { Icon } from './Icons.jsx';
 
-function Slider({ name, unit, field, box, set }) {
-  const [min, max] = RANGE[field];
-  return (
-    <label className="field"><span className="slider-name">{name}<b>{box[field]}{unit}</b></span>
-      <Typed key={box.id} type="range" min={min} max={max} value={box[field]} onType={(v) => set({ [field]: Number(v) }, field)} />
-    </label>
-  );
-}
+const Amount = ({ name, unit, field, box, set }) => <Slider id={box.id} name={name} unit={unit} min={RANGE[field][0]} max={RANGE[field][1]} value={box[field]} onChange={(v) => set({ [field]: v }, field)} />;
 
 /** The parameters of a group box or comment box. */
 export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen }) {
@@ -35,15 +29,10 @@ export default function BoxPanel({ graph, box, path, editAt, onRemove, onOpen })
           <Typed key={box.id} as="textarea" rows="4" value={box.text} onType={(text) => set({ text }, 'text')} />
         </label>
       )}
-      <Slider name="Font size" unit=" px" field="size" box={box} set={set} />
-      <div className="field"><span>Colour</span>
-        <div className="swatches" role="group" aria-label="Colour">
-          {BOX_COLORS.map(([name, color]) => <button key={color} className="swatch" style={{ background: color }} title={name} aria-label={name} aria-pressed={box.color === color} onClick={() => set({ color })} />)}
-        </div>
-        <label className="own-color"><Typed key={box.id} type="color" value={box.color} onType={(color) => set({ color }, 'color')} />Another colour</label>
-      </div>
-      <Slider name="Background opacity" unit="%" field="opacity" box={box} set={set} />
-      <Slider name="Outline thickness" unit=" px" field="line" box={box} set={set} />
+      <Amount name="Font size" unit=" px" field="size" box={box} set={set} />
+      <ColorField id={box.id} colors={BOX_COLORS} value={box.color} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />
+      <Amount name="Background opacity" unit="%" field="opacity" box={box} set={set} />
+      <Amount name="Outline thickness" unit=" px" field="line" box={box} set={set} />
       {isGroup && (
         <div className="field"><span>In this box</span>
           <ul className="box-nodes">

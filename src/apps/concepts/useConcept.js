@@ -65,14 +65,18 @@ export function useConcept(project) {
   }, [project, store]);
   useEffect(() => { const timer = setTimeout(store, 300); return () => clearTimeout(timer); }, [state.items, store]);
 
-  /** Changes the canvas. With isStep off it is not something to undo, such as the height that a text turns out to have. */
-  const change = useCallback((fn, isStep = true) => setState((s) => {
+  /**
+   * Changes the canvas. With isStep off it is not something to undo, such as the height that a text turns out to have.
+   * Changes with the same group that come after each other, such as those of one slider, are one step.
+   */
+  const change = useCallback((fn, isStep = true, group = null) => setState((s) => {
     if (!s.items) return s;
     const items = fn(s.items);
     if (items === s.items) return s;
-    return isStep ? { items, past: [...s.past, { before: s.items, after: items }].slice(-LIMIT), future: [] } : { ...s, items };
+    if (isStep && group && s.group === group && s.past.length) return { ...s, items, past: [...s.past.slice(0, -1), { before: s.past.at(-1).before, after: items }], future: [] };
+    return isStep ? { group, items, past: [...s.past, { before: s.items, after: items }].slice(-LIMIT), future: [] } : { ...s, items };
   }), []);
-  const undo = useCallback(() => setState((s) => { const step = s.past.at(-1); return step ? { items: merged(step.after, step.before, s.items), past: s.past.slice(0, -1), future: [step, ...s.future] } : s; }), []);
-  const redo = useCallback(() => setState((s) => { const [step] = s.future; return step ? { items: merged(step.before, step.after, s.items), past: [...s.past, step], future: s.future.slice(1) } : s; }), []);
+  const undo = useCallback(() => setState((s) => { const step = s.past.at(-1); return step ? { group: null, items: merged(step.after, step.before, s.items), past: s.past.slice(0, -1), future: [step, ...s.future] } : s; }), []);
+  const redo = useCallback(() => setState((s) => { const [step] = s.future; return step ? { group: null, items: merged(step.before, step.after, s.items), past: [...s.past, step], future: s.future.slice(1) } : s; }), []);
   return { items: state.items, change, undo, redo, store, canUndo: state.past.length > 0, canRedo: state.future.length > 0, isSaved };
 }

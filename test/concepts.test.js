@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
-import { curveOf, endOn, pinsOf, wireProblem, wiresOf } from '../src/apps/concepts/wires.js';
+import { curveOf, edgeNear, endOn, pinsOf, wireProblem, wiresOf } from '../src/apps/concepts/wires.js';
 import { APPS } from '../src/apps/list.js';
 
 const image = (id, x, y, w = 100, h = 50) => ({ ...c.makeImage('src', id, { x, y, w, h }), id });
@@ -133,4 +133,36 @@ test('Many pins on one side all stay on it', () => {
   const a = image('a', 0, 0, 400, 300);
   const pins = [...pinsOf([a, ...Array.from({ length: 40 }, (_, i) => part(`p${i}`, a, circle(380, 250, 10)))]).values()].map((p) => p.y);
   assert.ok(Math.min(...pins) >= 0 && Math.max(...pins) <= 300 && new Set(pins).size === 40);
+});
+
+test('Highlights can be shapes, and change afterwards', () => {
+  const a = image('a', 100, 100, 400, 300);
+  assert.deepEqual(c.rectBetween({ x: 300, y: 300 }, { x: 900, y: 200 }, a), { x: 300, y: 200, w: 200, h: 100 }); // Any corner first, and not off the picture.
+  assert.deepEqual(c.rectBetween({ x: 200, y: 200 }, { x: 260, y: 210 }, a, true), { x: 200, y: 200, w: 60, h: 60 });
+  const rect = { ...c.makeShape('rect', { x: 200, y: 200, w: 100, h: 50 }, a, '#ff5247', 4), id: 'p' };
+  assert.equal(c.pathOf(rect), 'M200 200L300 200L300 250L200 250Z');
+  assert.equal(c.makeShape('rect', { x: 200, y: 200, w: 3, h: 2 }, a, '#ff5247', 4), null);
+  const round = c.shapedAs(rect, 'ellipse');
+  assert.deepEqual([round.x, round.y, round.w, round.h, round.shape], [rect.x, rect.y, rect.w, rect.h, 'ellipse']);
+  const thick = c.withWidth(rect, 10);
+  assert.deepEqual([thick.width, thick.x, thick.w], [10, 195, 110]);
+  const large = find(c.resized([a, rect], 'p', 204, 104), 'p');
+  assert.deepEqual(large.points.slice(0, 6), [200, 200, 400, 200, 400, 300]);
+  const most = find(c.resized([a, rect], 'p', 5000, 5000), 'p');
+  assert.deepEqual(most.points.slice(2, 6), [500, 200, 500, 400]);
+});
+
+test('The dot goes where it is put, and the line to it is as thick as the highlight', () => {
+  const [a, b] = [image('a', 0, 0, 400, 300), image('b', 700, 0)];
+  const p = { ...c.makeShape('rect', { x: 100, y: 100, w: 100, h: 50 }, a, '#ff5247', 9), id: 'p', fill: 20, pin: edgeNear(a, { x: 390, y: 75 }) };
+  assert.deepEqual(p.pin, { side: 'right', at: 0.25 });
+  assert.deepEqual(edgeNear(a, { x: 200, y: 900 }), { side: 'bottom', at: 0.5 });
+  const items = [a, b, p, { ...c.makeWire('p', 'b'), id: 'w', color: '#4fd16b', width: 3 }];
+  const pin = pinsOf(items).get('p');
+  assert.deepEqual([pin.x, pin.y, pin.width, pin.lead], [400, 75, 9, [200, 100]]);
+  assert.deepEqual([wiresOf(items)[0].color, wiresOf(items)[0].width], ['#4fd16b', 3]);
+  assert.equal(pinsOf(c.resized(items, 'a', 800)).get('p').y, 150); // It stays at the same place of the picture.
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  const odd = c.readItems([a, { ...p, shape: 'star', fill: 'x', pin: { side: 'up', at: 2 } }])[1];
+  assert.deepEqual([odd.shape, odd.fill, odd.pin], [undefined, undefined, undefined]);
 });
