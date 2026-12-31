@@ -21,6 +21,7 @@ const NODES = [
   { id: 'collage', icon: 'collage', name: 'Collage node', hint: 'Several pictures, arranged for you, with one list' },
   { id: 'text', icon: 'text', name: 'Text node', hint: 'A title and text' },
   { id: 'approval', icon: 'approval', name: 'Approval node', hint: 'Waits until the right people approve' },
+  { id: 'request', icon: 'request', name: 'Task request node', hint: 'Asks for a task in the task graph' },
   { id: 'merge', icon: 'merge', name: 'Merge node', hint: 'Follows concepts elsewhere, without a wire', off: { after: 'Nothing can come before it' } },
   { id: 'combine', icon: 'combine', name: 'Combine node', hint: 'Turns many wires into one' },
   { id: 'split', icon: 'split', name: 'Split node', hint: 'Gives each item in a list its own wire', off: { before: 'Wire an image node into it first' } },
@@ -50,7 +51,7 @@ const isSameSize = (a, b) => a && a.w === b.w && a.h === b.h && a.head === b.hea
  * pen: { color, width, shape } for that. markOn: the image that can be drawn on. focused: the item that is lit together with what it is connected to, or null.
  * typing: the id of the text node that is being typed in, or null.
  */
-export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onAddItem, onDrawFor, onDrawn, onConnect, onAdd, onTyped, onType, onFlag, onDepartment, onApprove, onGo, onAddPictures, onNext, onFiles }) {
+export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onAddItem, onDrawFor, onDrawn, onConnect, onAdd, onTyped, onType, onFlag, onDepartment, onApprove, onGo, onAddPictures, onNext, onFiles, tasks, onChooseTask }) {
   const { box, view, setView, pointers, local, toWorld, fit, pinch } = useCanvas({ limits: ZOOM, scrolling: settings.wheel });
   const press = useRef(null);
   const [live, setLive] = useState(null); // { on, points } or { on, shape } while marking, { dx, dy } while moving, { id, w, h } while resizing
@@ -113,9 +114,11 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     setDepartmentMenu({ id, x: clamp(rect.left - from.left, 8, Math.max(8, from.width - 218)), y: clamp(rect.bottom - from.top + 4, 8, Math.max(8, from.height - 260)) });
   }, []);
   const latest = useRef(null);
-  latest.current = { onDrawFor, onApprove, onGo, onAddPictures, onNext };
+  latest.current = { onChooseTask, onRename, onDrawFor, onApprove, onGo, onAddPictures, onNext };
   const drawFor = useCallback((id) => latest.current.onDrawFor(id), []);
   const addPictures = useCallback((id) => latest.current.onAddPictures(id), []);
+  const chooseTask = useCallback((...said) => latest.current.onChooseTask(...said), []);
+  const renameIt = useCallback((id) => latest.current.onRename(id), []);
   const next = useCallback((id) => latest.current.onNext(id), []);
   const approve = useCallback((...said) => latest.current.onApprove(...said), []);
   const go = useCallback((place) => latest.current.onGo(place.id), []);
@@ -290,7 +293,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (items.some((i) => lights.has(i.id) && isNode(i) && isAway(rectOf(i)))) frame(new Set(items.filter((i) => isNode(i) && lights.has(i.id)).map((i) => i.id)));
   };
   const onDoubleClick = (e) => {
-    if (isMarking || e.target.closest('[data-port], [data-list], .flag, .label, .row-pen, .merged, .menu, .scrim')) return;
+    if (isMarking || e.target.closest('[data-port], [data-list], .flag, .label, .row-pen, .task-choice, .merged, .menu, .scrim')) return;
     const at = (name) => e.target.closest(`[data-${name}]`)?.dataset[name];
     if (at('number')) { onRename(at('number')); return; }
     const there = items.find((i) => i.id === at('item'));
@@ -321,7 +324,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
             chosen={marks.get(i.id)?.some((m) => m.id === chosen) ? chosen : null} focused={marks.get(i.id)?.some((m) => m.id === focused) ? focused : null}
             canResize={selected.size === 1 && !isMarking} live={live?.on === i.id ? live : null} pen={live?.on === i.id ? pen : null} isTyping={typing === i.id}
             flag={flags.get(i.id) || 'todo'} partFlags={(parts.get(i.id) || NONE).map((p) => flags.get(p.id) || 'todo')} reason={isEnd(i) || !flags.has(i.id) ? null : cutReason(flow, i.id)} waiting={isEnd(i) || !flags.has(i.id) ? '' : needs(flow, i.id).join(', ')} dot={isThere(i) ? dotOf(i) : null} partDots={(parts.get(i.id) || NONE).map((p) => (isThere(p) ? dotOf(p) : null))} departments={(hasList(i) || i.kind === 'text') && isThere(i) ? departmentsOf(i) : NONE} partDepartments={(parts.get(i.id) || NONE).map((p) => (p.department && p.department !== i.department ? p.department : null))}
-            flow={isHub(i) ? flow : null} pins={i.kind === 'combine' ? pinsInto(i.id) : ''} onDepartment={openDepartments} onApprove={approve} onGo={go} onFlag={openFlags} onDraw={drawFor} onAddPictures={addPictures} onNext={next} onTyped={onTyped} onMeasure={onMeasure} />
+            flow={isHub(i) ? flow : null} pins={i.kind === 'combine' ? pinsInto(i.id) : ''} task={i.task ? tasks?.get(i.task) : undefined} onChooseTask={chooseTask} onRename={renameIt} onDepartment={openDepartments} onApprove={approve} onGo={go} onFlag={openFlags} onDraw={drawFor} onAddPictures={addPictures} onNext={next} onTyped={onTyped} onMeasure={onMeasure} />
         ))}
         {all.map((i) => selected.has(i.id) && i.kind === 'stroke' && !i.on && <div key={i.id} className="concept-chosen" style={{ left: i.x, top: i.y, width: i.w, height: i.h }} />)}
         {wire && (

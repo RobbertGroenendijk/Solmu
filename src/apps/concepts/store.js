@@ -34,6 +34,14 @@ async function using(name, mode, fn) {
 
 const news = globalThis.BroadcastChannel ? new BroadcastChannel('solmu-concepts') : null;
 news?.unref?.(); // In the tests.
+const listeners = new Set();
+/** Calls back when this canvas was saved, here or in another tab. */
+export function onSaved(project, callback) {
+  const hear = (id) => { if (id === project) callback(); };
+  listeners.add(hear);
+  const stop = onOtherTab(project, callback);
+  return () => { listeners.delete(hear); stop(); };
+}
 /** Calls back when another tab saved this canvas. */
 export function onOtherTab(project, callback) {
   const hear = (e) => { if (e.data === project) callback(); };
@@ -55,6 +63,7 @@ export async function saveCanvas(project, items, base) {
     });
   });
   news?.postMessage(project);
+  listeners.forEach((hear) => hear(project));
   return kept;
 }
 export const forgetCanvas = (project) => using('canvases', 'readwrite', (store) => { store.delete(project); });
@@ -107,7 +116,7 @@ export async function canvasFile(project) {
     if (p) pictures[id] = { data: await asText(p.blob), w: p.w, h: p.h }; // eslint-disable-line no-await-in-loop
   }
   // With the departments in it, for a browser that doesn't have those.
-  return { items, pictures, departments: departmentsFor({ nodes: items }) };
+  return { items, pictures, departments: departmentsFor({ nodes: items.flatMap((i) => [i, ...(i.departments || []).map((department) => ({ department }))]) }) };
 }
 /** Puts such a canvas in a project, in place of what is there. */
 export async function putCanvas(project, file) {

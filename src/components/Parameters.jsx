@@ -19,6 +19,7 @@ import Outlook from './Outlook.jsx';
 import JiraField from './JiraField.jsx';
 import { MergedList } from './Merged.jsx';
 import { NotifyFields } from './Notify.jsx';
+import { Fulfils } from './Requests.jsx';
 import { OwnerField } from './Owner.jsx';
 import Talk from './Talk.jsx';
 import { Compared, Workload } from './Workload.jsx';
@@ -323,7 +324,7 @@ function Overview({ graph, path, withTime, onOpen }) {
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage }) {
+function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage, requests = [], onShowRequest, onUnlinkRequest }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -369,6 +370,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       {isTask && <KeyField value={task.key} onMessage={onMessage} />}
       <Visualisers node={task} onChange={(patch) => set(patch)} />
       {kind === 'done' && <DependsOn graph={graph} id={id} editAt={editAt} />}
+      {kind === 'work' && <Fulfils requests={requests.filter((r) => r.kind === 'request' && r.task === task.key)} onShow={onShowRequest} onUnlink={onUnlinkRequest} />}
       {isTask && <MergedInto graph={graph} id={id} onGo={onGo} />}
       {kind === 'work' && <SubTasks graph={graph} id={id} path={path} editAt={editAt} onAdd={onAdd} onOpen={onOpen} onRemove={onRemove} />}
       {kind === 'work' && <Dependencies graph={graph} id={id} editAt={editAt} onOpen={onOpen} />}

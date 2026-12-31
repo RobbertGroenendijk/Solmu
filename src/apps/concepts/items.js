@@ -11,6 +11,7 @@
 //                  nothing when it was drawn around something. The last point of all but a line is the first one again. x, y, w and h
 //                  are around it. In a collage, pic is the id of the picture that it is on
 //   kind 'approval' an approval node: name, and approvers, need and approvals as in lib/approval.js. The key of a task is the id here
+//   kind 'request' a task request: name, about, departments (ids), and what else is in requests.js. task is the key of the task that fulfils it
 //   kind 'merge'   follows others without a wire: sources (the ids of nodes and list items)
 //   kind 'combine' and 'split'  turn many wires into one, and one into many
 //   kind 'text'    a text node: name, text, color, size, and fill (the colour of the node, or null)
@@ -26,6 +27,7 @@ import { FLAGS } from '../../config.js';
 import { readApproval, readApproved } from '../../lib/approval.js';
 import { newId } from '../../lib/graph.js';
 import { ENDS, ENDS_SIZE, HUB, HUBS, hasList } from './cards.js';
+import { readRequest } from './requests.js';
 import { SHAPES as OUTLINES, LARGEST_GAP, LAYOUTS, MOST, SIZES, alignsFor, arrange, surfaceOf, withMore } from './collage.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
@@ -53,6 +55,7 @@ export function boundsOf(points, width = 0) {
 
 export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
 export const makeHub = (kind, spot, sources = []) => ({ id: newId(), kind, ...spot, w: HUB, h: 90, ...(kind === 'approval' ? { approvers: [], need: null } : {}), ...(kind === 'merge' ? { sources } : {}) });
+export const makeRequest = (spot, askedBy = '') => ({ id: newId(), kind: 'request', ...spot, w: 300, h: 110, departments: [], ...(askedBy ? { askedBy } : {}) });
 /** An item for the list of an image node. */
 export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
 export const pictureOf = ({ src, w, h, name }) => ({ id: newId(), src, w, h, ...(name ? { name } : {}) });
@@ -175,12 +178,12 @@ export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.i
 /** Without wires and strokes that lost what they belong to, and without what a merge node followed. */
 export const withoutLoose = (all) => {
   const there = new Map(all.map((i) => [i.id, i.kind]));
-  const isTask = (id) => ['image', 'collage', 'text', 'part'].includes(there.get(id));
+  const isTask = (id) => ['image', 'collage', 'text', 'part', 'request'].includes(there.get(id));
   const items = all.some((i) => i.sources && !i.sources.every(isTask)) ? all.map((i) => (i.sources ? { ...i, sources: i.sources.filter(isTask) } : i)) : all;
   const sources = new Map(items.filter((i) => i.sources).map((i) => [i.id, i.sources]));
   // Only a merge or split node has pins in its list, and a split node has no other way out.
   const isPin = (i) => (there.get(i.from) === 'split' ? Boolean(i.fromPin) : !i.fromPin || Boolean(sources.get(i.from)?.includes(i.fromPin)));
-  const canWire = (id) => ENDS.includes(id) || ['image', 'collage', 'text', 'part', ...HUBS].includes(there.get(id));
+  const canWire = (id) => ENDS.includes(id) || ['image', 'collage', 'text', 'part', 'request', ...HUBS].includes(there.get(id));
   const isLoose = (i) => (i.kind === 'wire' && !(canWire(i.from) && canWire(i.to) && isPin(i))) || (i.kind === 'mark' && there.get(i.of) !== 'part');
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
@@ -266,7 +269,7 @@ export function copied(items, ids, by = 24) {
   // A wire is copied when both of its ends are.
   items.forEach((i) => { if (i.kind === 'wire') { if (all.has(i.from) && all.has(i.to)) all.add(i.id); else all.delete(i.id); } });
   const names = new Map([...all].map((id) => [id, newId()]));
-  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.approved || i.approvals ? { approved: undefined, approvals: undefined } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to), ...(i.fromPin ? { fromPin: names.get(i.fromPin) || i.fromPin } : {}) } : {}), ...(i.sources ? { sources: i.sources.map((id) => names.get(id) || id) } : {}) }));
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.approved || i.approvals ? { approved: undefined, approvals: undefined } : {}), ...(i.task ? { task: undefined } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to), ...(i.fromPin ? { fromPin: names.get(i.fromPin) || i.fromPin } : {}) } : {}), ...(i.sources ? { sources: i.sources.map((id) => names.get(id) || id) } : {}) }));
   return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id)).filter(Boolean)) };
 }
 
@@ -336,6 +339,7 @@ export function readItems(raw) {
       const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, layout, size: oneOf(SIZES, i.size, layout === 'stack' ? 'width' : 'height'), shape: oneOf(OUTLINES, i.shape, 'wide'), per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: oneOf(alignsFor(layout), i.align, 'top') };
       return { ...made, h: arrange(made).h };
     }
+    if (i.kind === 'request') return { ...base, ...readRequest(i) };
     if (i.kind === 'approval') return { ...base, ...readApproval(i, (id) => ID.test(id)) };
     if (i.kind === 'merge') return { ...base, sources: [...new Set((Array.isArray(i.sources) ? i.sources : []).filter((id) => typeof id === 'string' && ID.test(id)))] };
     if (i.kind === 'combine' || i.kind === 'split') return base;

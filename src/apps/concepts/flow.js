@@ -42,6 +42,7 @@ export function flowOf(items) {
   const nodes = items.filter(isNode).map((i) => {
     if (isEnd(i)) return { ...taskOf(i, i.kind), ...(i.kind === 'start' ? { name: 'Concept graph' } : {}) }; // That is what the board goes by.
     if (isHub(i)) return { ...taskOf(i, i.kind), name: i.name || (i.kind === 'merge' ? mergeName(i, known) : ''), approvers: i.approvers, need: i.need, approvals: i.approvals, ...(i.sources ? { sources: i.sources } : {}) };
+    if (i.kind === 'request') return { ...taskOf(i), status: i.task ? 'done' : 'todo' }; // Whether there is a task is all that matters here.
     const inside = parts.has(i.id) && emptyGraph('', i.id);
     return { ...taskOf(i), ...(inside ? { inside: { ...inside, nodes: [...inside.nodes, ...parts.get(i.id).map((p) => taskOf(p))] } } : {}) };
   });

@@ -2,7 +2,7 @@
 
 Image and text nodes between a start and a done node, and wires that show how they relate. Open it with the menu at the top left. Every project has one, next to its task graph.
 
-This is a first version. Video, sharing with a team, and links to tasks are not there yet.
+This is a first version. Video and sharing with a team are not there yet.
 
 ![An image node with a list of three items, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
 
@@ -14,6 +14,7 @@ Press **Add node**, double-click an empty spot, or press `Tab` with the mouse ov
 - **Collage node**: several pictures that are arranged for you, with one list. See [Collage nodes](#collage-nodes).
 - **Text node**: a title and text.
 - **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
+- **Task request node**: asks for a task in the task graph. See [Task requests](#task-requests).
 - **Merge, combine and split nodes**: see [Merging, combining and splitting](#merging-combining-and-splitting).
 
 You can also drop pictures on the canvas, or paste a picture or text. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
@@ -130,6 +131,24 @@ This works as it does for [tasks](user-guide.md#approval-node):
 - **Without an approval node** you tick **Approved** in Parameters.
 
 The dot is green once it is approved. You can approve something when it is in review or done. If it is opened again, it has to be approved again.
+
+## Task requests
+
+![A task request node after an item in an image node, for 3D art and Code](images/task-request.png)
+
+A task request node asks for a task in the [task graph](user-guide.md#task-requests) of the same project. Wire it to the concept it comes from, so that whoever makes the task knows what it is about.
+
+It has a title, a description and the **departments to notify**. You can also fill in:
+
+- **Priority** and **needed by**, which become the priority and due date of the task;
+- **Done when**: what has to be delivered;
+- **Asked by**: who to go to with questions. It starts with your own name, if Solmu knows it.
+
+**A request is open until a task is chosen for it.** Do that in the dropdown menu on the node or in Parameters. Tasks with a similar name come first, and you can type to find another one. In the task graph someone can also make the task from the request. The request is then fulfilled: it turns green, and what comes after it can start. The node shows the status of the task, and **Open in task graph** takes you there.
+
+When the task is deleted, the request says so and is open again.
+
+**The departments see open requests in the task graph.** To tell them yourself, press **Write a message**. That gives a text to copy into your chat, and links to the Slack profiles of people who are listed in those departments. Solmu doesn't send anything by itself.
 
 ## Start and done
 

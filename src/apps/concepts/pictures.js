@@ -98,7 +98,7 @@ export async function asPicture({ box, view, wires }, items) {
     Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
     block(rectOf(node), getComputedStyle(node));
     c.shadowColor = 'transparent';
-    for (const el of node.querySelectorAll('[data-draw], .node-title p span, .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .merged-source .dot, .check')) {
+    for (const el of node.querySelectorAll('[data-draw], .node-title p span, .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .merged-source .dot, .check, .task-choice, .task-choice .dot')) {
       const [r, style] = [rectOf(el), getComputedStyle(el)];
       if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);

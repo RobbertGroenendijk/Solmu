@@ -10,6 +10,9 @@ import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
 import { withApproval } from '../src/lib/approval.js';
 import { cutReason, departmentIdOf, locate, mergeSources, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
+import { checked, matching, messageOf, openIn, openPerDepartment, taskFor } from '../src/apps/concepts/requests.js';
+import { addTask, makeTask, removeTask, tasksByKey, updateNode } from '../src/lib/graph.js';
+import { emptyMain } from '../src/lib/board.js';
 
 const RED = '#ff5247';
 const image = (id, x, y, w = 400, h = 300) => ({ ...c.makeImage('src', id, { x, y, w, h }), id });
@@ -410,4 +413,40 @@ test('Pictures go by when they were added, by name, or in any order', () => {
   // In a stack you draw on the one on top.
   const k = collage({ layout: 'pile', gap: 10 });
   assert.equal(surfaceAt(k, { x: k.x + k.w / 2 - 30, y: k.y + k.h / 2 - 30 }).pic, 'a');
+});
+
+const request = (id, more) => ({ ...c.makeRequest({ x: 0, y: 0 }), id, name: id, ...more });
+test('A task request is fulfilled by a task, and open again without it', () => {
+  const task = { ...makeTask('Model the tower'), id: 't' };
+  const board = addTask(emptyMain(), task);
+  const items = [image('a', 0, 0), request('r', { task: task.key }), request('s'), wire('w', 'a', 'r')];
+  const now = checked(items, tasksByKey(board));
+  assert.equal(now, items);
+  assert.deepEqual(openIn(now).map((i) => i.id), ['s']);
+  assert.deepEqual(['r', 's'].map((id) => flagOf(flowOf(withEnds(now)), id)), ['done', 'ready']);
+  // Renamed or moved it is still the same one. Deleted, or taken back with undo, it is not there any more.
+  assert.equal(checked(items, tasksByKey(updateNode(board, 't', { name: 'Tower' }))), items);
+  const lost = checked(items, tasksByKey(removeTask(board, 't')));
+  assert.deepEqual(openIn(lost).map((i) => [i.id, Boolean(i.isLost)]), [['r', true], ['s', false]]);
+  assert.equal(flagOf(flowOf(withEnds(lost)), 'r'), 'todo'); // Its concept is not done.
+  assert.equal(checked(items, null), items); // Not known yet.
+  // A copy asks for a task of its own.
+  assert.equal(c.copied(items, ids('r')).items.at(-1).task, undefined);
+});
+
+test('Open requests are listed per department, and give a task what it needs', () => {
+  const asked = request('r', { name: 'Tower', about: 'Tall', doneWhen: 'It has two floors', askedBy: 'Mika', departments: ['art3d', 'code'], priority: 'high', due: '2027-02-01' });
+  const items = [image('a', 0, 0), part('p', { id: 'a' }), asked, request('s', { departments: ['art3d'], priority: 'urgent' }), request('u'), wire('w', 'p', 'r'), wire('x', 'a', 'r')];
+  assert.deepEqual(openPerDepartment(items).map(({ department, requests }) => [department, requests.map((r) => r.id).join('')]), [['art3d', 'sr'], ['code', 'r'], [null, 'u']]);
+  const made = taskFor(asked, items, 'code');
+  assert.deepEqual([made.name, made.department, made.priority, made.due], ['Tower', 'code', 'high', '2027-02-01']);
+  assert.match(made.description, /^Tall\nDone when: It has two floors\nConcept: Untitled item \(a\), a\nAsked by Mika$/);
+  assert.match(messageOf(asked, items), /^Task request for 3D art, Code: Tower\nTall\n/);
+  // What is kept comes back the same, and what makes no sense does not.
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))).find((i) => i.id === 'r'), asked);
+  const [bad] = c.readItems([{ ...asked, departments: [1, 'art3d', '<b>'], priority: 'now', due: 'soon', task: {} }]);
+  assert.deepEqual([bad.departments, bad.priority, bad.due, bad.task], [['art3d'], undefined, undefined, undefined]);
+  const tasks = tasksByKey(['Sky', 'Paint the tower', 'Tower'].reduce((b, name) => addTask(b, makeTask(name)), emptyMain()));
+  assert.equal(matching(tasks, '', 'Tower').at(-1).name, 'Sky');
+  assert.deepEqual(matching(tasks, 'pain').map((t) => t.name), ['Paint the tower']);
 });

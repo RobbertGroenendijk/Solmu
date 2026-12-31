@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackupReminder, MoreMenu, ProjectMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
 import { Icon } from '../../components/Icons.jsx';
 import MergeDialog from '../../components/MergeDialog.jsx';
+import { MessageDialog } from '../../components/NotifyDialog.jsx';
 import ProgressBar from '../../components/ProgressBar.jsx';
 import SettingsDialog from '../../components/SettingsDialog.jsx';
+import TaskMenu from '../../components/TaskMenu.jsx';
+import { departmentOf } from '../../lib/departments.js';
 import { downloadBlob } from '../../lib/files.js';
 import { toggled, youIn } from '../../lib/approval.js';
-import { locate, mergeSources, nodeOf, setFlag } from '../../lib/graph.js';
+import { locate, mergeSources, nodeOf, pathOf, setFlag } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
+import { me } from '../../lib/me.js';
+import { peopleIn } from '../../lib/people.js';
 import { nameOf } from '../../lib/projects.js';
 import { isTeam } from '../../lib/shared.js';
 import { load } from '../../lib/storage.js';
@@ -21,7 +26,9 @@ import { withMore } from './collage.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
+import { checked, messageOf } from './requests.js';
 import { useConcept } from './useConcept.js';
+import { tasksIn, useBoard } from './useRequests.js';
 
 const USES = ['snap', 'grid-size', 'grid', 'reach', 'wheel', 'panel', 'remind']; // The settings that this app has something to do with.
 const TEXT = 260; // The width of a new text node.
@@ -30,10 +37,14 @@ const isTyping = (el) => el?.closest?.('input, textarea, select');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Nodes with images and text from a start to a done node, and wires that show how they relate. */
-export default function ConceptApp({ app, onApp, project, projects, onOpenProject, onManage }) {
+export default function ConceptApp({ app, onApp, project, projects, onOpenProject, onManage, goal }) {
   const { items: kept, change: put, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
   const change = useCallback((fn, ...how) => put((all) => tidied(fn(all)), ...how), [put]);
-  const items = useMemo(() => kept && withEnds(kept), [kept]);
+  const board = useBoard(project.id, Boolean(kept?.some((i) => i.kind === 'request'))); // Of the task graph, for the tasks that fulfil requests.
+  const tasks = useMemo(() => tasksIn(board), [board]);
+  const items = useMemo(() => kept && withEnds(checked(kept, tasks)), [kept, tasks]);
+  const [choosing, setChoosing] = useState(null); // { id, from } while a task is chosen for a request
+  const [telling, setTelling] = useState(null); // The id of the request that departments get a message about
   const flow = useMemo(() => items && flowOf(items), [items]);
   const isEmpty = !kept?.some((i) => !isEnd(i));
   const [barsOpen, setBarsOpen] = useState(false);
@@ -138,6 +149,14 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   /** Pulled from a node, a new merge node comes before that. */
   const canMerge = () => mergeSources(flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) });
   const addNode = (kind, spot, from) => {
+    if (kind === 'request') {
+      const made = c.makeRequest(insideOf(kind, cornerAt(spot, 300, 120, from)), me().name);
+      change((all) => [...all, made, ...wireTo([...all, made], from, made.id)]);
+      setSelected(new Set([made.id]));
+      frameFirst();
+      nameSoon();
+      return;
+    }
     if (kind === 'text') { addText(spot, from); return; }
     if (kind === 'merge') { setMerging({ spot, from }); return; }
     if (!hasList({ kind })) { addHub(kind, spot, from); return; }
@@ -193,7 +212,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
     change((all) => c.removed(bridged(all, own), own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', request: 'the task request', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -213,6 +232,14 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (you) change((all) => all.map((i) => (i.id === id ? { ...i, ...toggled(i, you.id, key) } : i)));
   };
   const go = (id) => { setSelected(new Set([id])); canvas.current.frame(new Set([id])); };
+  // Coming from the task graph to see a request.
+  const isThere = useRef(false);
+  useEffect(() => {
+    if (!goal || !kept || isThere.current) return undefined;
+    isThere.current = true;
+    if (kept.some((i) => i.id === goal.id)) setTimeout(() => go(goal.id), 120);
+    return undefined;
+  }, [kept]);
   const move = (dx, dy, group) => change((all) => c.moved(keepingEnds(all, withEnds(all), ids), ids, dx, dy), true, group);
   const rename = (id) => { setSelected(new Set([id])); setPane(true); focusSoon('concept-name'); };
 
@@ -224,6 +251,10 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   };
   const backUp = async () => { await store(); if (!await saveBackup()) say('The concept graphs could not be read, so they are not in this backup.'); };
   const exportProject = async () => { await store(); if (!await saveProject(project, load(project.id).board)) say('The concept graph could not be read, so it is not in this file.'); };
+
+  const toTell = telling && items?.find((i) => i.id === telling);
+  /** Those who work in the departments of a request and have a Slack profile somewhere in the task graph. */
+  const peopleOf = ({ departments }) => { const names = new Set(departments.flatMap((d) => departmentOf(d).people || []).map((p) => p.name.trim().toLowerCase())); return board ? peopleIn([board]).filter((p) => p.slack && names.has(p.name.toLowerCase())) : []; };
 
   const keys = useRef(null);
   keys.current = (e) => {
@@ -297,7 +328,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       <main>
         {items && (
           <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
-            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onNext={(id) => change((all) => { const [top, ...others] = all.find((i) => i.id === id).pictures; return c.rearranged(all, id, { pictures: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
+            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onNext={(id) => change((all) => { const [top, ...others] = all.find((i) => i.id === id).pictures; return c.rearranged(all, id, { pictures: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
         {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
@@ -312,11 +343,14 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => c.rearranged(all, id, patch), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
+        <ConceptPanel tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => c.rearranged(all, id, patch), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={go} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}
       {merging && <MergeDialog title="Merge concepts" one="concept" withKeys={false} sources={canMerge()} current={merging.id && items.find((i) => i.id === merging.id)?.sources} onPick={pickSources} onClose={() => setMerging(null)} />}
+      {choosing && tasks && <TaskMenu from={choosing.from} tasks={tasks} like={items.find((i) => i.id === choosing.id)?.name} current={items.find((i) => i.id === choosing.id)?.task} onClose={() => setChoosing(null)}
+        onPick={(key) => { change((all) => all.map((i) => { if (i.id !== choosing.id) return i; const { task, ...rest } = i; return key ? { ...rest, task: key } : rest; })); setChoosing(null); }} />}
+      {toTell && <MessageDialog title="Notify departments" to={toTell.departments.map(departmentOf)} text={messageOf(toTell, items)} people={peopleOf(toTell)} onClose={() => setTelling(null)} onMessage={say} />}
       {settingsOpen && <SettingsDialog settings={settings} only={USES} onChange={setSetting} onReset={() => resetSettings(setSetting, USES)} onClose={() => setSettingsOpen(false)} />}
     </div>
   );

@@ -243,7 +243,7 @@ export const placeOf = (graph, id) => [rootOf(graph).id, ...pathOf(graph), id].j
 /** A graph and every board inside it. */
 export const boardsOf = (graph) => [graph, ...work(graph).filter((n) => n.inside).flatMap((n) => boardsOf(boardOf(graph, n.id)))];
 /** Everything a merge node can point at, by key. */
-const places = (graph) => once(rootOf(graph), 'places', () => new Map(boardsOf(rootOf(graph)).flatMap((g) => {
+export const tasksByKey = (graph) => once(rootOf(graph), 'places', () => new Map(boardsOf(rootOf(graph)).flatMap((g) => {
   const trail = trailOf(g);
   return work(g).map((node) => [node.key, { key: node.key, graph: g, id: node.id, node, name: node.name || 'Untitled task', trail }]);
 })));
@@ -255,7 +255,7 @@ export const trailOf = (graph) => [...(graph.context && !isMain(graph.context.ou
  * and `missing`.
  */
 export const mergedOf = (graph, id) => (nodeOf(graph, id).kind === 'split' ? partsOf(graph, id) : nodeOf(graph, id).sources
-  .map((key) => places(graph).get(key) || { key, name: 'Missing task', trail: [], missing: true }));
+  .map((key) => tasksByKey(graph).get(key) || { key, name: 'Missing task', trail: [], missing: true }));
 
 /** The same for a merge node with one source, or null when it has more or its source is gone. */
 export const sourceOf = (graph, id) => {
@@ -659,7 +659,7 @@ export function mergeSources(graph, { id, before, nearby } = {}) {
   const { next, outputs } = flowOf(graph);
   const later = id || before ? reach(next, id ? `${placeOf(graph, id)}:out` : `${placeOf(graph, before)}:in`) : new Set();
   const here = placeOf(graph, '');
-  const all = [...places(graph).values()].filter((s) => {
+  const all = [...tasksByKey(graph).values()].filter((s) => {
     if ((!nearby && placeOf(s.graph, '') === here) || here.startsWith(`${placeOf(s.graph, s.id)}/`)) return false;
     return !later.has(outputs.get(s.key));
   });

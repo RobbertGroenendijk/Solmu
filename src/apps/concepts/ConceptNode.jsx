@@ -4,6 +4,8 @@ import CombinedList from '../../components/Combined.jsx';
 import { DepartmentLabel } from '../../components/Department.jsx';
 import { FlagMark, Icon } from '../../components/Icons.jsx';
 import { MergedList, originOf } from '../../components/Merged.jsx';
+import { RequestFacts } from '../../components/Requests.jsx';
+import { TaskButton } from '../../components/TaskMenu.jsx';
 import { flagName } from '../../config.js';
 import { departmentOf } from '../../lib/departments.js';
 import { mergedOf, nodeOf, partsOf, sourcesOf, statusOf } from '../../lib/graph.js';
@@ -96,9 +98,9 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * An image node or text node. marks is everything that belongs to the picture, and parts the items in its list. chosen is the item or
  * stroke that is selected, and focused the item that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
  * is blocked, and waiting  the names of what it needs first. dot says how its approval stands: 'open', 'approved' or nothing. departments starts with its own, or null. flow is
- * only for nodes that list others. pins has the wires into a combine node in their order.
+ * only for nodes that list others. task is the one that fulfils a request, when it is known. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, task, onChooseTask, onRename, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -119,6 +121,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const isImage = hasList(item);
   const isText = item.kind === 'text';
   const isApproval = item.kind === 'approval';
+  const isRequest = item.kind === 'request';
   const isMerge = item.kind === 'merge';
   const hub = isHub(item) ? nodeOf(flow, item.id) : null;
   const isUsed = hub && (isMerge ? hub.sources.length > 0 : isApproval || (item.kind === 'split' ? partsOf(flow, item.id) : sourcesOf(flow, item.id)).length > 0);
@@ -144,15 +147,30 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
               {departments.slice(1).map((d) => <DepartmentLabel key={d} id={d} />)}
             </div>
           )}
+          {isRequest && (
+            <div className="labels is-row">
+              {item.departments.map((d) => <DepartmentLabel key={d} id={d} />)}
+              {!item.departments.length && <button className="label is-empty" onClick={() => onRename(item.id)}>Choose departments</button>}
+            </div>
+          )}
           {hub && <p><span>{sumOf(flow, item)}</span></p>}
         </div>
         {(isImage || isText) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
+        {isRequest && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={item.task ? 'Fulfilled' : 'Open: it has no task yet'} aria-label={item.task ? 'Fulfilled' : 'Open'}><FlagMark status={flag} /></span>}
         {(item.kind === 'done' || isUsed) && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={isApproval && flag === 'ready' ? 'Awaiting approval' : isApproval && flag === 'done' ? 'Approved' : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
-      {isImage && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
+      {(isImage || isRequest) && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
       {reason && <p className="node-text stopped" data-draw="text" style={onColor}>Blocked: {reason}</p>}
       {waiting && <p className="node-text waiting" data-draw="text" style={onColor}>Needs {waiting}</p>}
+      {isRequest && (
+        <>
+          {item.doneWhen && <p className="node-text" data-draw="text">Done when: {item.doneWhen}</p>}
+          <RequestFacts request={item} />
+          {item.isLost && <p className="node-text stopped" data-draw="text">The task for this was deleted.</p>}
+          <TaskButton task={task} isKnown={Boolean(item.task)} onOpen={(rect) => onChooseTask(item.id, rect)} />
+        </>
+      )}
       {isApproval && <ApprovalBody graph={flow} id={item.id} onApprove={onApprove} onGo={onGo} />}
       {(isMerge || item.kind === 'split') && isUsed && <MergedList graph={flow} id={item.id} cardKey={item.id} onGo={onGo} />}
       {item.kind === 'combine' && <CombinedList graph={flow} id={item.id} cardKey={item.id} pins={pins} one="concept" onGo={onGo} />}

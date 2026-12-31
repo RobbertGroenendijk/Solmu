@@ -12,6 +12,7 @@ export default function Root() {
   const [page, setPage] = useState(null); // 'projects', 'departments', 'team', or null for the boards
   const [app, setApp] = useState(lastApp);
   const [fromTimeline, setFromTimeline] = useState(false); // So that you come back to it.
+  const [goal, setGoal] = useState(null); // What to show in the app you go to, when you come there for something.
   // Another tab can change the lists. The project that is open here stays open.
   useEffect(() => {
     return listenShared((key) => {
@@ -27,12 +28,12 @@ export default function Root() {
     now.current = changeProjects((stored) => fn({ ...stored, open: now.current.open }));
     setAll(now.current);
   };
-  const open = (id) => { change((a) => ({ ...a, open: id })); setFromTimeline(false); setPage(null); };
-  const manage = (which, isOnTimeline = false) => { setFromTimeline(isOnTimeline); setPage(which); };
+  const open = (id) => { setGoal(null); change((a) => ({ ...a, open: id })); setFromTimeline(false); setPage(null); };
+  const manage = (which, isOnTimeline = false) => { setGoal(null); setFromTimeline(isOnTimeline); setPage(which); };
   const project = all.projects.find((p) => p.id === all.open) || all.projects[0];
   useOnly(project.departments);
 
   if (page) return <Manage page={page} onPage={setPage} all={all} onChange={change} onOpen={open} onClose={() => setPage(null)} />;
   const View = VIEWS[app];
-  return <View key={`${app} ${project.id}`} app={app} onApp={(id) => { keepApp(id); setApp(id); setFromTimeline(false); }} project={project} projects={all.projects} onOpenProject={open} onManage={manage} startOnTimeline={fromTimeline} />;
+  return <View key={`${app} ${project.id}`} app={app} goal={goal} onApp={(id, to = null) => { setGoal(to); keepApp(id); setApp(id); setFromTimeline(false); }} project={project} projects={all.projects} onOpenProject={open} onManage={manage} startOnTimeline={fromTimeline} />;
 }

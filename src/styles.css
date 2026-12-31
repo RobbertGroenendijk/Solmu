@@ -252,7 +252,7 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .node-head .task-inside { background: #0000; color: inherit; margin-right: 5px; }
 .node-head .task-inside .icon { width: 17px; height: 17px; }
 .node-head .task-jira { color: inherit; }
-.node-text { padding: 8px 14px; color: #d6d6d6; overflow-wrap: anywhere; }
+.node-text { white-space: pre-line; padding: 8px 14px; color: #d6d6d6; overflow-wrap: anywhere; }
 .descriptions-hidden .node-description, .no-needs .waiting, .no-time .estimate { display: none; }
 .descriptions-short .node-description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0; margin-bottom: 8px; }
 .node-text.stopped { color: #ff9483; }
@@ -1093,3 +1093,41 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .concept.is-marking .port { pointer-events: none; }
 .concept.is-moving, .concept.is-moving * { cursor: grab !important; }
 .concept.is-over { box-shadow: inset 0 0 0 3px var(--ready); }
+
+/* Task requests: the node, the menu to choose a task from, and the window in the task graph. */
+.scrim.is-over { z-index: 39; }
+.menu.task-menu { position: fixed; z-index: 40; width: min(320px, calc(100vw - 16px)); }
+.task-menu:focus { outline: none; }
+.task-options { max-height: min(320px, 46vh); overflow-y: auto; overscroll-behavior: contain; }
+.task-options button { min-height: 44px; padding: 5px 9px; line-height: 1.25; }
+.task-options button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-options small { display: block; color: var(--muted); }
+.task-options button:focus { background: var(--raised); outline: none; }
+.task-options .dot { width: 20px; height: 20px; flex: none; }
+@media (hover: hover) { .task-options button:hover { background: var(--raised); } }
+.task-choice { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 6px 10px; text-align: left; background: var(--field); border-radius: 3px; }
+.task-choice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-choice .dot, .task-choice .icon { flex: none; }
+.task-choice > .icon:last-child { width: 14px; height: 14px; }
+.concept-node .task-choice { width: calc(100% - 20px); margin: 8px 10px 10px; }
+.field .task-choice + .button { margin-top: 8px; }
+.node-title .labels.is-row, .department-picks { flex-flow: row wrap; }
+.department-picks { display: flex; gap: 8px; margin: 6px 0 12px; }
+.department-picks .label { min-height: 30px; padding: 0 11px; font-size: 14px; }
+.department-picks .label[aria-pressed='true'] { box-shadow: none; }
+.department-picks .label::after { display: none; }
+.request-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; color: #d6d6d6; }
+.request-facts .is-late { color: #ff9483; }
+.request-priority { display: inline-flex; align-items: center; gap: 5px; }
+.concept-node .request-facts { padding: 6px 14px 0; }
+.requests-button .icon { flex: none; }
+.requests-dialog > div { max-height: calc(100dvh - 26px); overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+.requests-dialog .dialog-head { position: sticky; top: 0; z-index: 1; padding: 10px 0 6px; margin: 0 -8px 0 0; background: var(--pane); }
+.requests-dialog h3 { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; }
+.requests-dialog h3 small { font-weight: 400; color: var(--muted); }
+.requests { padding: 0; list-style: none; }
+.requests li { display: grid; gap: 5px; padding: 12px 0 14px; border-bottom: 1px solid #474747; }
+.requests li p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.requests strong { font-size: 17px; overflow-wrap: anywhere; }
+.request-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.requests-hint { margin-top: 14px; }

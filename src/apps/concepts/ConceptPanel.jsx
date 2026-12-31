@@ -6,7 +6,10 @@ import { DepartmentField } from '../../components/Department.jsx';
 import { FlagChoices } from '../../components/FlagPicker.jsx';
 import { MergedList } from '../../components/Merged.jsx';
 import Typed from '../../components/Typed.jsx';
-import { flagName } from '../../config.js';
+import { TaskButton } from '../../components/TaskMenu.jsx';
+import { PRIORITIES, flagName } from '../../config.js';
+import { departmentOf, departments } from '../../lib/departments.js';
+import { readDate } from '../../lib/dates.js';
 import { cutReason, flagOf, labelOf as nameIn, locate, partsOf as splitInto, sourcesOf } from '../../lib/graph.js';
 import { HUBS, hasList, isEnd, isHub, nameOf, partsOf, titleOf } from './cards.js';
 import { HINTS, LARGEST_GAP, LAYOUTS, MOST, SHAPES as OUTLINES, SIZES, alignsFor, hasAlign, hasOrder, hasPer, hasSize, inOrder, perOf } from './collage.js';
@@ -15,7 +18,7 @@ import { COLORS, SHAPES, lettersOn } from './items.js';
 import { addressOf } from './store.js';
 import { lookOf } from './wires.js';
 
-const NAMES = { image: 'Image node', collage: 'Collage node', approval: 'Approval node', merge: 'Merge node', combine: 'Combine node', split: 'Split node', part: 'Item', mark: 'Stroke', stroke: 'Line', text: 'Text node', start: 'Start', done: 'Done', wire: 'Wire' };
+const NAMES = { image: 'Image node', collage: 'Collage node', approval: 'Approval node', merge: 'Merge node', combine: 'Combine node', split: 'Split node', part: 'Item', mark: 'Stroke', stroke: 'Line', text: 'Text node', request: 'Task request node', start: 'Start', done: 'Done', wire: 'Wire' };
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const Badge = ({ n, color }) => <i className="number-badge" style={{ background: color, color: lettersOn(color) }}>{n}</i>;
 
@@ -166,6 +169,48 @@ function HubFields({ item, flow, set, onGo, onMerge }) {
   );
 }
 
+/** A date that is only partly typed is left alone until it is complete. */
+function NeededBy({ due, onChange }) {
+  const [text, setText] = useState(due || '');
+  return (
+    <div className="field"><span><label htmlFor="needed-by">Needed by</label></span>
+      <div className="due-field">
+        <input id="needed-by" type="date" min="2000-01-01" max="2999-12-31" value={text} onChange={(e) => { setText(e.target.value); if (readDate(e.target.value)) onChange(e.target.value); }} />
+        {due && <button className="icon-button" title="Remove the date" aria-label="Remove the date" onClick={() => onChange(undefined)}><Icon name="close" /></button>}
+      </div>
+    </div>
+  );
+}
+function RequestFields({ item, set, tasks, onChooseTask, onOpenTask, onTell }) {
+  const task = item.task && tasks?.get(item.task);
+  // Also those that are not used in this project any more, as long as they are on it.
+  const all = [...departments(), ...item.departments.filter((d) => !departments().some((o) => o.id === d)).map(departmentOf)];
+  const toggle = (id) => set({ departments: item.departments.includes(id) ? item.departments.filter((d) => d !== id) : [...item.departments, id] });
+  return (
+    <>
+      <Title item={item} set={set} placeholder="What the task should be called" />
+      <About item={item} set={set} />
+      <div className="field"><span>Fulfilled by</span>
+        <TaskButton task={task} isKnown={Boolean(item.task)} onOpen={(rect) => onChooseTask(item.id, rect)} />
+        {item.isLost && <p className="stopped">The task that was chosen here was deleted.</p>}
+        {task ? <button className="button" onClick={() => onOpenTask(task)}><Icon name="open" />Open in task graph</button> : <p className="hint">It is open until a task is chosen, here or under Task requests in the task graph.</p>}
+      </div>
+      <div className="field"><span>Departments to notify</span>
+        <div className="department-picks" role="group" aria-label="Departments to notify">
+          {all.map((d) => { const isOn = item.departments.includes(d.id); return <button key={d.id} type="button" className={`label${isOn ? '' : ' is-empty'}`} style={isOn ? { background: d.color } : undefined} aria-pressed={isOn} onClick={() => toggle(d.id)}>{d.name}</button>; })}
+        </div>
+        <button className="button" disabled={!item.departments.length} onClick={() => onTell(item.id)}><Icon name="send" />Write a message</button>
+      </div>
+      <label className="field"><span>Priority</span>
+        <select value={item.priority || 'normal'} onChange={(e) => set({ priority: e.target.value === 'normal' ? undefined : e.target.value })}>{PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      </label>
+      <NeededBy key={`${item.id} ${item.due}`} due={item.due} onChange={(due) => set({ due })} />
+      <label className="field"><span>Done when</span><Typed key={`${item.id} done`} as="textarea" rows="2" value={item.doneWhen || ''} placeholder="What has to be delivered" onType={(doneWhen) => set({ doneWhen }, 'doneWhen')} /></label>
+      <label className="field"><span>Asked by</span><Typed key={`${item.id} by`} value={item.askedBy || ''} onType={(askedBy) => set({ askedBy }, 'askedBy')} /></label>
+    </>
+  );
+}
+
 function TextFields({ item, set }) {
   // Letters go black or white, so that they can be read.
   const paint = (color, isSliding) => set({ fill: color, color: lettersOn(color) }, isSliding && 'color');
@@ -197,13 +242,13 @@ function WireFields({ item, items, flow, set, onTurn }) {
 }
 
 /** The panel at the side: what is selected, or how to draw while you do that. */
-export default function ConceptPanel({ items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
+export default function ConceptPanel({ tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
   const { parts, numbers } = partsOf(items);
   const item = !isMarking && chosen.length === 1 ? chosen[0] : null;
   const title = isMarking ? `Draw for item ${numbers.get(forItem.id)}` : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
   const isWork = item && (item.kind === 'part' || ((hasList(item) || item.kind === 'text') && !item.on));
   const place = isWork && locate(flow, keyOf(item));
-  const reason = item && (!item.on || item.kind === 'part') && ['image', 'collage', 'text', 'done', 'part'].concat(HUBS).includes(item.kind) ? cutReason(flow, keyOf(item)) : null;
+  const reason = item && (!item.on || item.kind === 'part') && ['image', 'collage', 'text', 'request', 'done', 'part'].concat(HUBS).includes(item.kind) ? cutReason(flow, keyOf(item)) : null;
   const total = (kind) => items.filter((i) => i.kind === kind).length;
   const colored = chosen.filter((i) => ['stroke', 'part', 'wire'].includes(i.kind));
   return (
@@ -220,7 +265,7 @@ export default function ConceptPanel({ items, flow, chosen, isMarking, forItem, 
         )}
         {!isMarking && !chosen.length && (
           <>
-            <p>{[count(total('image'), 'image'), ...(total('collage') ? [count(total('collage'), 'collage')] : []), count(total('part'), 'list item'), count(items.filter((i) => i.kind === 'text').length, 'text'), count(total('wire'), 'wire')].join(', ')}.</p>
+            <p>{[count(total('image'), 'image'), ...(total('collage') ? [count(total('collage'), 'collage')] : []), count(total('part'), 'list item'), count(items.filter((i) => i.kind === 'text').length, 'text'), ...(total('request') ? [count(total('request'), 'task request')] : []), count(total('wire'), 'wire')].join(', ')}.</p>
             <p className="hint">Click a node, a list item or a wire to change it. Pull wires from the pins to show how things relate.</p>
           </>
         )}
@@ -237,6 +282,7 @@ export default function ConceptPanel({ items, flow, chosen, isMarking, forItem, 
         {item?.kind === 'part' && <PartFields item={item} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
         {item?.kind === 'mark' && <MarkFields item={item} part={items.find((i) => i.id === item.of)} n={numbers.get(item.of)} {...{ set, onGo, onShape }} />}
         {item?.kind === 'text' && <TextFields {...{ item, set }} />}
+        {item?.kind === 'request' && <RequestFields {...{ item, set, tasks, onChooseTask, onOpenTask, onTell }} />}
         {isWork && <ApprovalField {...place} what="concept" set={set} />}
         {item && isHub(item) && item.kind !== 'approval' && <HubFields {...{ item, flow, set, onGo, onMerge }} />}
         {item?.kind === 'approval' && (
@@ -247,7 +293,7 @@ export default function ConceptPanel({ items, flow, chosen, isMarking, forItem, 
         )}
         {item?.kind === 'wire' && <WireFields {...{ item, items, flow, set, onTurn }} />}
         {!isMarking && (item?.kind === 'stroke' || (!item && colored.length > 0)) && <ColorField colors={COLORS} value={colored[0].color || ''} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />}
-        {item && ['image', 'collage', 'part', 'text', 'start', 'done', ...HUBS].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
+        {item && ['image', 'collage', 'part', 'text', 'request', 'start', 'done', ...HUBS].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
         {!isMarking && chosen.some((i) => !isEnd(i)) && (
           <div className="concept-acts">
             {chosen.some((i) => !['wire', 'part', 'mark'].includes(i.kind)) && <><button className="button" onClick={() => onAct('front')}><Icon name="front" />To front</button><button className="button" onClick={() => onAct('back')}><Icon name="back" />To back</button></>}

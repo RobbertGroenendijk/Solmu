@@ -319,6 +319,20 @@ It collects updates until you send them, so ten changes make one message. A stat
 
 Solmu does not send anything by itself. For email it opens your mail app with the message filled in. For Slack it copies the message and opens the person's profile, and you paste it there.
 
+## Task requests
+
+![The window with task requests: two for 3D art and Code, and one for Audio](images/task-requests.png)
+
+Someone who works in the [concept graph](concepts.md#task-requests) can ask for a task there. When there are open requests, the button **Requests** at the top shows how many. It opens a window that lists them per department, with the most urgent first. A request for several departments is in the list of each. You can also show only one department.
+
+- **Make task** adds a task to the board you have open, with the title, description, priority and date of the request, and the department you pressed it for. Undo takes the task away, and opens the request again.
+- **Choose a task** is for when there is one already.
+- **Show in concept graph** takes you to the request.
+
+Either way the request is fulfilled and leaves the list. One task fulfils a request, also when it was for several departments. Parameters of the task show the request under **Requested in the concept graph**. Click it to go there, or press the cross to open it again.
+
+The window is also under **Task requests** in the `...` menu. Requests stay in the browser where they were made, just like the rest of the concept graph. A team doesn't share them yet.
+
 ## Progress
 
 The bar at the bottom shows how many tasks of the open board have each status. With [time estimates](#tasks-and-sub-tasks), a second bar shows the time per department. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.

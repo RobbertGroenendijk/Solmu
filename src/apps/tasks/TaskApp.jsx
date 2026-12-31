@@ -8,6 +8,7 @@ import BoardView from '../../components/BoardView.jsx';
 import ProgressBar from '../../components/ProgressBar.jsx';
 import { NoticeDialog } from '../../components/Notify.jsx';
 import NotifyDialog from '../../components/NotifyDialog.jsx';
+import RequestsDialog from '../../components/Requests.jsx';
 import Parameters from '../../components/Parameters.jsx';
 import { ListLimit } from '../../components/ListLimit.jsx';
 import BoardTree from '../../components/BoardTree.jsx';
@@ -20,6 +21,8 @@ import { BackupReminder, MoreMenu, SuiteMenu, useMessage } from '../../component
 import { APP_NAME } from '../../config.js';
 import { isBackup } from '../../lib/backups.js';
 import { download } from '../../lib/files.js';
+import { checked, isRequest, openIn, taskFor } from '../concepts/requests.js';
+import { useRequests } from '../concepts/useRequests.js';
 import { saveBackup, saveProject } from '../everything.js';
 import { fromTemplate, loadTemplates, makeTemplate, saveTemplates } from '../../lib/templates.js';
 import { departments, departmentsFor, learnDepartments } from '../../lib/departments.js';
@@ -50,7 +53,7 @@ const focusSoon = (id) => setTimeout(() => {
   el?.select();
 }, 30);
 
-export default function TaskApp({ app, onApp, project, projects, onOpenProject, onManage, startOnTimeline = false }) {
+export default function TaskApp({ app, onApp, project, projects, onOpenProject, onManage, startOnTimeline = false, goal }) {
   const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id, () => setTimeout(() => say('You can view this, but not change it.'), 0));
   const { board } = doc;
   const graph = graphs.at(-1); // The open graph: the main board, or that of a task
@@ -94,6 +97,12 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
   const waiting = useMemo(() => waitingNotices(board), [board]);
   const people = useMemo(() => peopleIn([board]), [board]);
   const contacts = useMemo(() => contactsIn([board]), [board]);
+  // What the concept graph asks for. Its tasks are only looked up when there are any.
+  const { items: concepts, link } = useRequests(project.id);
+  const [asking, setAsking] = useState(false); // Whether the window with requests is open.
+  const hasRequests = concepts.some(isRequest);
+  const requests = useMemo(() => (hasRequests ? checked(concepts, g.tasksByKey(board)) : concepts), [concepts, hasRequests, board]);
+  const openRequests = useMemo(() => openIn(requests).length, [requests]);
   const updates = waiting.reduce((sum, n) => sum + noticeOf(n.graph, n.id).changes.length, 0);
   const notices = sending ? waiting.filter((n) => sending === 'all' || sending === g.placeOf(n.graph, n.id)) : [];
   useEffect(() => { if (sending && !notices.length) setSending(null); }, [sending, notices.length]);
@@ -157,6 +166,8 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     openTask(at, id);
     if (at.join('/') !== path.join('/')) setTimeout(() => canvas.current.frame([[...at, id].join('/'), id]), 80);
   };
+
+  useEffect(() => { if (goal) goToFound(goal); }, []); // Coming from the concept graph to see a task.
 
   const goTo = useRef(null);
   goTo.current = ({ graph: there, id }) => openTask(g.pathOf(there), id, false);
@@ -228,6 +239,20 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     if (id) editAt(g.pathOf(level), (x) => g.setSources(x, id, sources));
     else placeNew(g.makeMerge(sources), at, wire);
   };
+
+  const linkRequest = (id, key) => link(id, key).catch(() => say('The concept graph could not be saved.'));
+  /** Makes the task that a request asks for on the open board. Undo takes the task away, and then the request is open again. */
+  const fulfil = (request, department) => {
+    const task = { ...newTask(), ...taskFor(request, requests, department) };
+    editAt(path, (x) => g.addBelow(x, task));
+    linkRequest(request.id, task.key);
+    setAsking(false);
+    setOnTimeline(false);
+    setSelected({ type: 'node', key: task.id });
+    setTimeout(() => canvas.current.frame([task.id]), 80);
+    say(`Made “${task.name || 'Untitled task'}”. The request is fulfilled.`, true);
+  };
+  const showRequest = (id) => onApp('concepts', { id });
 
   const pickTemplate = (template) => {
     const { at, wire } = picking;
@@ -564,6 +589,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
         )}
+        {openRequests > 0 && <button className="button requests-button" title="Task requests from the concept graph" aria-label={`Open task requests: ${openRequests}`} onClick={() => setAsking(true)}><Icon name="request" /><span className="wide-only">Requests</span>{openRequests}</button>}
         <MoreMenu onManage={onManage} onSettings={() => setSettingsOpen(true)}>
           {!onMain && <button onClick={exportTask}>Export this task</button>}
           {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
@@ -573,6 +599,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
           <button onClick={exportAll}>Export this project</button>
           <button onClick={() => file.current.click()}>Import a file</button>
           <hr />
+          <button onClick={() => setAsking(true)}>Task requests</button>
           <button onClick={() => setPicking({})}>Templates</button>
           <button onClick={newExamples}>Reset the examples</button>
         </MoreMenu>
@@ -622,12 +649,13 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
       </div>
 
       {pane && (
-        <Parameters onRemoveBox={deleteBox} onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
+        <Parameters requests={requests} onShowRequest={showRequest} onUnlinkRequest={(id) => linkRequest(id, null)} onRemoveBox={deleteBox} onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
+      {asking && <RequestsDialog items={requests} tasks={g.tasksByKey(board)} boardName={onMain ? 'Main board' : g.titleOf(graph)} canMake={canChange()} onMake={fulfil} onLink={linkRequest} onShow={showRequest} onClose={() => setAsking(false)} />}
       {picking && <TemplateDialog onPick={pickTemplate} onClose={() => setPicking(null)} />}
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {toMove && <MoveDialog name={g.labelOf(g.graphsAlong(board, toMove.path).at(-1), toMove.id)} boards={boardsFor(board, toMove.path, toMove.id)} onPick={moveTask} onClose={() => setToMove(null)} />}
