@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
-import { flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
-import { GREY, pinsOf, wiresOf } from '../src/apps/concepts/wires.js';
+import { bridged, combined, flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
+import { GREY, pinsOf, readPin, wiresOf } from '../src/apps/concepts/wires.js';
 import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
 import { withApproval } from '../src/lib/approval.js';
-import { cutReason, departmentIdOf, locate, flagOf, needs } from '../src/lib/graph.js';
+import { cutReason, departmentIdOf, locate, mergeSources, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
 
 const RED = '#ff5247';
@@ -240,7 +240,7 @@ test('Concepts have departments and approval like tasks', () => {
   const a = { ...image('a', 0, 0), department: 'art' };
   const AT = '2027-01-04T10:00:00.000Z';
   const anna = { id: 'anna', name: 'Anna' };
-  const ok = { ...c.makeApproval({ x: 900, y: 44 }), id: 'ok', approvers: [anna] };
+  const ok = { ...c.makeHub('approval', { x: 900, y: 44 }), id: 'ok', approvers: [anna] };
   const items = [a, { ...part('p', a), forApproval: true, status: 'done' }, { ...part('q', a), department: 'sound', status: 'done', approved: { ...anna, at: AT } }, { ...text('t', 0, 900), forApproval: true, status: 'review' }, ok, wire('1', 'a', 'ok')];
   assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
   const flow = flowOf(withEnds(items));
@@ -258,4 +258,68 @@ test('Concepts have departments and approval like tasks', () => {
   assert.deepEqual([find(opened, 'ok').approvals, find(opened, 'q').approved], [undefined, undefined]);
   assert.equal(find(tidied(c.removed(passed, ids('p'))), 'ok').approvals, undefined);
   assert.ok(c.copied(passed, ids('a', 'ok')).items.slice(passed.length).every((i) => !i.approved && !i.approvals));
+});
+
+const hub = (kind, id, x = 0, sources) => ({ ...c.makeHub(kind, { x, y: 44 }, sources), id });
+const flagsIn = (items, ...keys) => { const flow = flowOf(withEnds(items)); return keys.map((key) => flagOf(flow, key)); };
+
+test('A split node gives every item in a list a pin of its own', () => {
+  const a = image('a', 0, 0);
+  const items = [a, { ...part('p', a), status: 'done' }, part('q', a), hub('split', 's', 900), text('t', 1500, 44), text('u', 1500, 400), wire('1', 'a', 's'), wire('2', 's', 't', { fromPin: 'p' }), wire('3', 's', 'u', { fromPin: 'q' })];
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  assert.deepEqual(flagsIn(items, 's', 't', 'u'), ['progress', 'ready', 'todo']);
+  const all = withEnds(items);
+  assert.match(wireProblem(all, 's', 't'), /pins in the list/);
+  assert.match(wireProblem([...all, text('z', 0, 2000)], 'z', 's'), /takes one wire/);
+  assert.match(wireProblem(all, { id: 's', pin: 'p' }, 't'), /already/);
+  assert.equal(wireProblem(all, { id: 's', pin: 'q' }, 't'), null);
+  // An item that goes takes its wire along, and a split node that goes leaves the wires to what it was about.
+  assert.equal(order(tidied(c.removed(items, ids('q')))), 'apstu12');
+  assert.equal(order(tidied(c.removed(items, ids('1')))), 'apqstu');
+  const left = c.removed(bridged(items, ids('s')), ids('s'));
+  assert.deepEqual(left.filter((i) => i.kind === 'wire').map((w) => [w.from, w.to, w.fromPin]), [['p', 't', undefined], ['q', 'u', undefined]]);
+  // Copies go by the copied items.
+  const copy = c.copied(items, ids('a', 's', 't')).items.slice(items.length);
+  const pin = copy.find((i) => i.fromPin);
+  assert.ok(copy.some((i) => i.kind === 'part' && i.id === pin.fromPin));
+  // The wires have the colour of the item, and start at its row.
+  const sizes = Object.fromEntries(all.filter((i) => !['wire', 'part'].includes(i.kind)).map((i) => [i.id, { w: 264, h: 200, head: 22, rows: i.id === 's' ? { p: 80, more: 120 } : { p: 60, q: 90 } }]));
+  const lines = wiresOf(items, sizes);
+  assert.deepEqual(lines.slice(1).map((l) => [l.a.x, l.a.y, l.color]), [[1164, 80, RED], [1164, 120, RED]]); // The second is folded away.
+});
+
+test('A combine node turns many wires into one', () => {
+  const items = [text('t', 0, 44, { status: 'done' }), text('u', 0, 400), text('v', 900, 44), wire('1', 't', 'v'), wire('2', 'u', 'v')];
+  const { id, items: led } = combined(items, 'v');
+  assert.deepEqual(led.filter((i) => i.kind === 'wire').map((w) => [w.from, w.to]), [['t', id], ['u', id], [id, 'v']]);
+  assert.deepEqual(flagsIn(led, id, 'v'), ['progress', 'todo']);
+  assert.deepEqual(flagsIn(led.map((i) => (i.id === 'u' ? { ...i, status: 'done' } : i)), id, 'v'), ['done', 'ready']);
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(led))), led);
+  const back = c.removed(bridged(led, ids(id)), ids(id));
+  assert.deepEqual(back.filter((i) => i.kind === 'wire').map((w) => [w.from, w.to]), [['t', 'v'], ['u', 'v']]);
+  // Every wire has a pin of its own, and there is a free one.
+  const all = new Map(led.map((i) => [i.id, i]));
+  const sizes = { [id]: { w: 264, h: 200, head: 22, rows: { 'in 1': 70, 'in 2': 100, 'in ': 130 } } };
+  assert.deepEqual(pinsOf(all.get(id), all, sizes).slice(4).map((p) => [p.pin, p.isIn, p.y - all.get(id).y + 44]), [['1', true, 70], ['2', true, 100], ['', true, 130]]);
+  assert.deepEqual(['c|in|1', 'c|in', 's/p|out', 't|left', 'p|'].map(readPin), [{ id: 'c', isIn: true, pin: '1' }, { id: 'c', isIn: true, pin: '' }, { id: 's', pin: 'p' }, { id: 't', side: 'left' }, { id: 'p', side: undefined }]);
+  // Whatever you pull from, a wire ends there.
+  const known = new Map(withEnds(led).map((i) => [i.id, i]));
+  assert.equal(inOrder(known, { id, isIn: true, pin: '' }, { id: 't', side: 'left' })[0].id, 't');
+});
+
+test('A merge node follows others without a wire', () => {
+  const a = image('a', 0, 0);
+  const items = [a, { ...part('p', a), status: 'done' }, text('u', 0, 900), hub('merge', 'm', 900, ['p', 'u']), text('t', 1500, 44), text('v', 1500, 400), wire('1', 'm', 't'), wire('2', 'm', 'v', { fromPin: 'p' })];
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  assert.deepEqual(flagsIn(items, 'm', 't', 'v'), ['progress', 'todo', 'ready']);
+  const all = withEnds(items);
+  assert.match(wireProblem(all, 'u', 'm'), /only follows/);
+  assert.match(wireProblem(all, 't', 'u'), /loop/);
+  assert.equal(inOrder(new Map(all.map((i) => [i.id, i])), { id: 'u', side: 'right' }, { id: 'm', side: 'left' })[0].id, 'm');
+  // It can't follow what comes after it, but it can follow what is on the same board.
+  assert.deepEqual(mergeSources(flowOf(all), { nearby: true, id: 'm' }).map((s) => s.id).sort(), ['a', 'p', 'u', 'v']); // v only waits for p.
+  // What is deleted, it stops following.
+  const less = tidied(c.removed(items, ids('p')));
+  assert.deepEqual([find(less, 'm').sources, order(less)], [['u'], 'aumtv1']);
+  assert.deepEqual(c.readItems([{ ...hub('merge', 'm'), sources: ['gone', 5, null] }])[0].sources, []);
 });

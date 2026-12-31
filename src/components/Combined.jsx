@@ -6,9 +6,9 @@ import Port from './Port.jsx';
 
 /**
  * What is wired into a combine node, each with a pin of its own, and an empty pin for the next one.
- * `pins` has the ids of the wires in the order to list them, separated by spaces.
+ * one is what a single one is called. `pins` has the ids of the wires in the order to list them, separated by spaces.
  */
-export default function CombinedList({ graph, id, cardKey, pins = '', onGo }) {
+export default function CombinedList({ graph, id, cardKey, pins = '', one = 'task', onGo }) {
   const order = pins.split(' ');
   const rank = (s) => (order.includes(s.wire.id) ? order.indexOf(s.wire.id) : order.length); // Wires from further out come last.
   const sources = [...sourcesOf(graph, id)].sort((a, b) => rank(a) - rank(b));
@@ -32,7 +32,7 @@ export default function CombinedList({ graph, id, cardKey, pins = '', onGo }) {
         );
       })}
       {isLong && <li><button className="add-task more-tasks" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `${sources.length - limit} more`}</button></li>}
-      <li className="is-free"><Port id={cardKey} side="in" /><span>{sources.length ? 'Wire in another' : 'Wire in a task'}</span></li>
+      <li className="is-free"><Port id={cardKey} side="in" /><span>{sources.length ? 'Wire in another' : `Wire in a ${one}`}</span></li>
     </ul>
   );
 }

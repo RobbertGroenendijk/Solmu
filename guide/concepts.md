@@ -13,6 +13,7 @@ Press **Add node**, double-click an empty spot, or press `Tab` with the mouse ov
 - **Image node**: a picture with a title, a description and a list of items that you can draw on the picture for.
 - **Text node**: a title and text.
 - **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
+- **Merge, combine and split nodes**: see [Merging, combining and splitting](#merging-combining-and-splitting).
 
 You can also drop pictures on the canvas, or paste a picture or text. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
 
@@ -56,7 +57,7 @@ Pull a wire from any pin:
 
 You can also click a pin and then click where the wire should go. A pin can have as many wires as you like.
 
-**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are three exceptions: a wire from the left or top of a node leads to what comes *before* it, an item in a list always comes first, and so does the start node. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
+**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are exceptions: a wire from the left or top of a node leads to what comes *before* it. Start, list items, and what a merge or split node lists always come first. Wires always go into a combine node's list. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
 
 Wires from an item have the colour of that item. The others are grey, green when they come from something done, and purple when it was cut. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or an item, its wires go too.
 
@@ -94,6 +95,16 @@ The dot is green once it is approved. You can approve something when it is in re
 Every graph runs from a **start** node to a **done** node. Everything you add goes in between, and a faint line shows what has no wire on that side yet. The done node shows how all concepts together stand, just like on a task board.
 
 They move aside by themselves when you add or move nodes. Drag one, and it stays where you put it. They can't be deleted.
+
+## Merging, combining and splitting
+
+These work as in the [task graph](user-guide.md#merge-node):
+
+- **A split node** takes one wire from an image node, and gives every item in its list a pin of its own. What you wire to a pin only waits for that item. New items show up by themselves. An item in a list has a pin already, so use this when you want those pins somewhere else on the canvas.
+- **A combine node** turns many wires into one. Everything you wire in gets a pin of its own, and there is always a free one. What comes after it waits for all of them. When a node already has several wires coming in, select it and press **Combine into one wire** in Parameters.
+- **A merge node** follows other concepts without a wire, for example from the other side of a large canvas. Pick nodes and list items by name when you add it, and change them in Parameters. It is done when all of them are, and each has a pin of its own.
+
+When you delete a combine or split node, what was on either side is connected directly. A merge node stops following what you delete.
 
 ## Parameters
 

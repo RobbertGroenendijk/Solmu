@@ -1,8 +1,11 @@
 // The pins of nodes, and the wires between them. Every node has four pins, and every marked part of a picture has one of its own at
-// the right of its row. A wire remembers the pin that it was pulled from or dropped on. Dropped on a node as a whole, it takes the
+// the right of its row. Merge and split nodes have those too, for what they list, and a combine node has one at the left for every wire
+// that comes in, and a free one. A wire remembers the pin that it was pulled from or dropped on. Dropped on a node as a whole, it takes the
 // pins that are nearest to each other.
 //
-// sizes, by the id of a node: { w, h, head, rows }: how large it turned out to be, the middle of its title, and of the row of each part.
+// sizes, by the id of a node: { w, h, head, rows }: how large it turned out to be, the middle of its title, and of its rows.
+// Those go by the id of the part or of what is listed, or by 'in ID' for the pin of a wire ('in ' for the free one). 'more' is the button
+// for rows that are folded away.
 import { cornerOf, isNode } from './cards.js';
 
 export const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -13,7 +16,16 @@ const LOOSE = '#626262';
 export const WIDTH = 2.6;
 const round = (v) => Math.round(v * 10) / 10;
 
-/** Every pin of a node, or the one of a part: [{ id, side, x, y, dir }]. */
+/** A pin as in the page: { id, side }, { id, pin } for one in the list of a merge or split node, or { id, pin, isIn } on a combine node. */
+export function readPin(text) {
+  const [at, side, wire] = text.split('|');
+  if (side === 'in') return { id: at, isIn: true, pin: wire || '' };
+  const i = at.indexOf('/');
+  return i < 0 ? { id: at, side: side || undefined } : { id: at.slice(0, i), pin: at.slice(i + 1) };
+}
+export const isSamePin = (a, b) => a.id === b.id && a.side === b.side && a.pin === b.pin && Boolean(a.isIn) === Boolean(b.isIn);
+
+/** Every pin of a node, or the one of a part: [{ id, side, pin, isIn, x, y, dir }]. */
 export function pinsOf(item, known, sizes) {
   const node = item.kind === 'part' ? known.get(item.on) : item;
   const size = node && sizes[node.id];
@@ -22,7 +34,11 @@ export function pinsOf(item, known, sizes) {
   if (item.kind === 'part') return size.rows[item.id] === undefined ? [] : [{ id: item.id, x: x + size.w, y: y + size.rows[item.id], dir: DIRS.right }];
   if (!isNode(item)) return [];
   const spots = { top: [x + size.w / 2, y], right: [x + size.w, y + size.head], bottom: [x + size.w / 2, y + size.h], left: [x, y + size.head] };
-  return SIDES.map((side) => ({ id: item.id, side, x: spots[side][0], y: spots[side][1], dir: DIRS[side] }));
+  const all = SIDES.map((side) => ({ id: item.id, side, x: spots[side][0], y: spots[side][1], dir: DIRS[side] }));
+  if (!['merge', 'split', 'combine'].includes(item.kind)) return all;
+  const rows = Object.entries(size.rows).filter(([key]) => key !== 'more').map(([key, at]) => (key.startsWith('in ')
+    ? { id: item.id, isIn: true, pin: key.slice(3), x, y: y + at, dir: DIRS.left } : { id: item.id, pin: key, x: x + size.w, y: y + at, dir: DIRS.right }));
+  return [...all, ...rows];
 }
 
 /** The line of a wire, as the text of an SVG path. It leaves both ends straight. An end without a direction is still being pulled. */
@@ -56,25 +72,34 @@ function costOf(a, b) {
 }
 
 /** How a wire looks: its own colour, or that of the part it is from, or else how that node stands. */
-export const lookOf = (wire, known, flag) => ({ color: wire.color || (known.get(wire.from)?.kind === 'part' && known.get(wire.from).color) || (known.get(wire.to)?.kind === 'part' && known.get(wire.to).color) || STANDS[flag] || GREY, width: wire.width || WIDTH });
+export const lookOf = (wire, known, flag) => ({ color: wire.color || (known.get(wire.from)?.kind === 'part' && known.get(wire.from).color) || (wire.fromPin && known.get(wire.fromPin)?.kind === 'part' && known.get(wire.fromPin).color) || (known.get(wire.to)?.kind === 'part' && known.get(wire.to).color) || STANDS[flag] || GREY, width: wire.width || WIDTH });
 
 /**
- * Every wire that can be drawn: [{ id, d, arrow, a, b, color, width }]. flags has how each node and part stands, and loose are the lines to the
+ * Every wire that can be drawn: [{ id, d, arrow, a, b, color, width }]. flags has how each node and part stands, and each pin of a merge or split node by 'node/pin', and loose are the lines to the
  * ends for nodes that nothing is wired to.
  */
 export function wiresOf(items, sizes, { flags = new Map(), loose = [] } = {}) {
   const known = new Map(items.map((i) => [i.id, i]));
-  const ends = (id, side) => { const item = known.get(id); const pins = item ? pinsOf(item, known, sizes) : []; return side ? pins.filter((p) => p.side === side) : pins; };
+  /** The pins that an end of a wire can be on. A row that is folded away meets the button for it. */
+  const ends = (id, side, row) => {
+    const item = known.get(id);
+    const pins = item ? pinsOf(item, known, sizes) : [];
+    if (row === undefined) return pins.filter((p) => p.pin === undefined && (!side || p.side === side));
+    const isIn = row.startsWith('in ');
+    const own = pins.filter((p) => p.pin !== undefined && (p.isIn ? `in ${p.pin}` : p.pin) === row);
+    const edge = pins.filter((p) => p.side === (isIn ? 'left' : 'right'));
+    return own.length ? own : edge.map((p) => ({ ...p, y: cornerOf(item).y + (sizes[id].rows.more ?? sizes[id].head) }));
+  };
   const between = (wire) => {
     let best = null;
-    for (const a of ends(wire.from, wire.fromSide)) for (const b of ends(wire.to, wire.toSide)) { const cost = costOf(a, b); if (!best || cost < best.cost) best = { a, b, cost }; }
+    for (const a of ends(wire.from, wire.fromSide, wire.fromPin)) for (const b of ends(wire.to, wire.toSide, wire.kind && known.get(wire.to)?.kind === 'combine' ? `in ${wire.id}` : undefined)) { const cost = costOf(a, b); if (!best || cost < best.cost) best = { a, b, cost }; }
     return best;
   };
   const drawn = loose.map((line) => { const best = between(line); return best && { id: line.id, isLoose: true, d: curveOf(best.a, best.b), arrow: '', a: best.a, b: best.b, color: LOOSE, width: 2 }; });
   for (const wire of items) {
     if (wire.kind !== 'wire') continue;
     const best = between(wire);
-    const look = lookOf(wire, known, flags.get(wire.from));
+    const look = lookOf(wire, known, flags.get(wire.fromPin ? `${wire.from}/${wire.fromPin}` : wire.from));
     if (best) drawn.push({ id: wire.id, d: curveOf(best.a, best.b), arrow: arrowOf(best.a, best.b, look.width), a: best.a, b: best.b, ...look });
   }
   return drawn.filter(Boolean);

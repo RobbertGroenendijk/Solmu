@@ -653,14 +653,14 @@ function createsLoop(graph, from, to) {
 /**
  * What a merge node in a graph can point at, with what is far away before what is near. Leaves out what a plain wire can do,
  * the tasks the graph itself is in, and what would make a loop: `id` is the merge node when there is one
- * already, and `before` is the task a new one will be wired to.
+ * already, and `before` is the task a new one will be wired to. With `nearby`, what is on the same board counts too.
  */
-export function mergeSources(graph, { id, before } = {}) {
+export function mergeSources(graph, { id, before, nearby } = {}) {
   const { next, outputs } = flowOf(graph);
   const later = id || before ? reach(next, id ? `${placeOf(graph, id)}:out` : `${placeOf(graph, before)}:in`) : new Set();
   const here = placeOf(graph, '');
   const all = [...places(graph).values()].filter((s) => {
-    if (placeOf(s.graph, '') === here || here.startsWith(`${placeOf(s.graph, s.id)}/`)) return false;
+    if ((!nearby && placeOf(s.graph, '') === here) || here.startsWith(`${placeOf(s.graph, s.id)}/`)) return false;
     return !later.has(outputs.get(s.key));
   });
   const isNear = (s) => pathOf(s.graph)[0] === pathOf(graph)[0]; // Inside the same task on the main board.

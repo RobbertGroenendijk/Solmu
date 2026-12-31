@@ -4,14 +4,14 @@ import { FlagChoices } from '../../components/FlagPicker.jsx';
 import { Icon } from '../../components/Icons.jsx';
 import PopMenu from '../../components/PopMenu.jsx';
 import { approvalState } from '../../lib/approval-tasks.js';
-import { cutReason, departmentIdsOf, flagOf, locate, needs } from '../../lib/graph.js';
+import { cutReason, departmentIdsOf, flagOf, locate, needs, nodeOf } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { clamp, useCanvas } from '../../lib/useCanvas.js';
 import ConceptNode, { Mark } from './ConceptNode.jsx';
-import { connectedTo, cornerOf, isEnd, isNode, partsOf } from './cards.js';
+import { connectedTo, cornerOf, isEnd, isHub, isNode, partsOf } from './cards.js';
 import { inOrder, keyOf, looseIn, wireProblem } from './flow.js';
 import { LEAST, moved, outlineOf, rectBetween, resized } from './items.js';
-import { curveOf, pinsOf, wiresOf } from './wires.js';
+import { curveOf, isSamePin, pinsOf, readPin, wiresOf } from './wires.js';
 
 const ZOOM = [0.1, 4];
 const DRAG_START = 5; // Pixels before a press becomes a drag.
@@ -19,7 +19,10 @@ const NODES = [
   { id: 'image', icon: 'picture', name: 'Image node', hint: 'A picture, with a list of items that you can draw for' },
   { id: 'text', icon: 'text', name: 'Text node', hint: 'A title and text' },
   { id: 'approval', icon: 'approval', name: 'Approval node', hint: 'Waits until the right people approve' },
-];
+  { id: 'merge', icon: 'merge', name: 'Merge node', hint: 'Follows concepts elsewhere, without a wire', off: { after: 'Nothing can come before it' } },
+  { id: 'combine', icon: 'combine', name: 'Combine node', hint: 'Turns many wires into one' },
+  { id: 'split', icon: 'split', name: 'Split node', hint: 'Gives each item in a list its own wire', off: { before: 'Wire an image node into it first' } },
+]; // off is why one can't go before or after what a wire is pulled from.
 const NONE = [];
 
 /** All wires. They only change with the nodes, not while the canvas moves. */
@@ -74,7 +77,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
   const { parts } = useMemo(() => partsOf(all), [all]);
   const marks = useMemo(() => { const on = new Map(); all.forEach((i) => { if (i.on) on.set(i.on, [...(on.get(i.on) || []), i]); }); return on; }, [all]);
   const known = useMemo(() => new Map(all.map((i) => [i.id, i])), [all]);
-  const flags = useMemo(() => new Map(items.filter((i) => i.kind === 'part' || isNode(i)).map((i) => [i.id, flagOf(flow, keyOf(i))])), [items, flow]);
+  const flags = useMemo(() => new Map(items.filter((i) => i.kind === 'part' || isNode(i)).map((i) => [i.id, flagOf(flow, keyOf(i))]).concat(items.filter((i) => i.fromPin).map((i) => [`${i.from}/${i.fromPin}`, nodeOf(flow, `${i.from}/${i.fromPin}`) ? flagOf(flow, `${i.from}/${i.fromPin}`) : 'todo']))), [items, flow]);
   const loose = useMemo(() => looseIn(flow), [flow]);
   const wires = useMemo(() => wiresOf(all, sizes, { flags, loose }), [all, sizes, flags, loose]);
   const lit = useMemo(() => (focused ? connectedTo(items, focused) : null), [items, focused]);
@@ -97,7 +100,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
 
   const openMenu = (p, pulled = null) => {
     const { clientWidth: W, clientHeight: H } = box.current;
-    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 130)), spot: toWorld(p), wire: pulled });
+    setMenu({ x: clamp(p.x, 8, Math.max(8, W - 218)), y: clamp(p.y, 8, Math.max(8, H - 350)), spot: toWorld(p), wire: pulled });
   };
   const openFlags = useCallback((id, rect) => {
     const from = box.current.getBoundingClientRect();
@@ -180,8 +183,8 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
       return { type: 'mark', image, from: spot, points: [spot.x, spot.y] };
     }
     if (at('port')) {
-      const [id, side] = at('port').split('|');
-      const from = pinsOf(known.get(id), known, sizes).find((pin) => (pin.side || '') === side);
+      const pulled = readPin(at('port'));
+      const from = pinsOf(known.get(pulled.id), known, sizes).find((pin) => isSamePin(pin, pulled));
       if (from) { setWire({ from, at: toWorld(p), target: null }); return { type: 'wire' }; }
     }
     if (at('handle')) return { type: 'resize', item: items.find((i) => i.id === at('handle')) };
@@ -281,7 +284,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (items.some((i) => lights.has(i.id) && isNode(i) && isAway(rectOf(i)))) frame(new Set(items.filter((i) => isNode(i) && lights.has(i.id)).map((i) => i.id)));
   };
   const onDoubleClick = (e) => {
-    if (isMarking || e.target.closest('[data-port], [data-list], .flag, .label, .row-pen, .to-approve, .menu, .scrim')) return;
+    if (isMarking || e.target.closest('[data-port], [data-list], .flag, .label, .row-pen, .merged, .menu, .scrim')) return;
     const at = (name) => e.target.closest(`[data-${name}]`)?.dataset[name];
     if (at('number')) { onRename(at('number')); return; }
     const there = items.find((i) => i.id === at('item'));
@@ -290,8 +293,12 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     else if (!isEnd(there)) onRename(there.of || there.id);
   };
 
-  const landing = wire?.target && pinsOf(known.get(wire.target.id), known, sizes).find((pin) => pin.side === wire.target.side);
-  const refused = wire?.target && wireProblem(items, ...inOrder(known, wire.from, wire.target).map((end) => end.id));
+  const landing = wire?.target && pinsOf(known.get(wire.target.id), known, sizes).find((pin) => isSamePin(pin, wire.target));
+  const refused = wire?.target && wireProblem(items, ...inOrder(known, wire.from, wire.target));
+  /** Whether a new node comes before or after the pin that a wire is pulled from. */
+  const place = menu?.wire && (inOrder(known, menu.wire.from, { id: ' ' })[0].id === ' ' ? 'before' : 'after');
+  /** The wires into a combine node, those from higher up first. */
+  const pinsInto = (id) => { const from = (w) => known.get(w.from); const y = (w) => { const node = known.get(from(w)?.on) || from(w); return node ? cornerOf(node).y + (sizes[node.id]?.rows[w.fromPin || w.from] || 0) : 0; }; return all.filter((w) => w.kind === 'wire' && w.to === id).sort((a, b) => y(a) - y(b)).map((w) => w.id).join(' '); };
   const chosen = selected.size === 1 ? [...selected][0] : null;
   return (
     <div ref={box} className={`board concept grid-${settings.grid}${isMarking ? ' is-marking' : ''}${isOver ? ' is-over' : ''}${wire ? ' is-wiring' : ''}${live && 'dx' in live && step * view.z >= 5 ? ' is-snapping' : ''}`} role="application" aria-label="Concept graph" tabIndex={0}
@@ -308,7 +315,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
             chosen={marks.get(i.id)?.some((m) => m.id === chosen) ? chosen : null} focused={marks.get(i.id)?.some((m) => m.id === focused) ? focused : null}
             canResize={selected.size === 1 && !isMarking} live={live?.on === i.id ? live : null} pen={live?.on === i.id ? pen : null} isTyping={typing === i.id}
             flag={flags.get(i.id) || 'todo'} partFlags={(parts.get(i.id) || NONE).map((p) => flags.get(p.id) || 'todo')} reason={isEnd(i) || !flags.has(i.id) ? null : cutReason(flow, i.id)} waiting={isEnd(i) || !flags.has(i.id) ? '' : needs(flow, i.id).join(', ')} dot={isThere(i) ? dotOf(i) : null} partDots={(parts.get(i.id) || NONE).map((p) => (isThere(p) ? dotOf(p) : null))} departments={['image', 'text'].includes(i.kind) && isThere(i) ? departmentsOf(i) : NONE} partDepartments={(parts.get(i.id) || NONE).map((p) => (p.department && p.department !== i.department ? p.department : null))}
-            flow={i.kind === 'approval' ? flow : null} onDepartment={openDepartments} onApprove={approve} onGo={go} onFlag={openFlags} onDraw={drawFor} onTyped={onTyped} onMeasure={onMeasure} />
+            flow={isHub(i) ? flow : null} pins={i.kind === 'combine' ? pinsInto(i.id) : ''} onDepartment={openDepartments} onApprove={approve} onGo={go} onFlag={openFlags} onDraw={drawFor} onTyped={onTyped} onMeasure={onMeasure} />
         ))}
         {all.map((i) => selected.has(i.id) && i.kind === 'stroke' && !i.on && <div key={i.id} className="concept-chosen" style={{ left: i.x, top: i.y, width: i.w, height: i.h }} />)}
         {wire && (
@@ -328,7 +335,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
       )}
       {menu && (
         <PopMenu x={menu.x} y={menu.y} label="Add a node" className="add-menu" onClose={() => setMenu(null)}>
-          {NODES.map(({ id, icon, name, hint }) => <button key={id} role="menuitem" onClick={() => { const { spot, wire: pulled } = menu; setMenu(null); onAdd(id, spot, pulled?.from); }}><Icon name={icon} /><span>{name}<small>{hint}</small></span></button>)}
+          {NODES.map(({ id, icon, name, hint, off }) => <button key={id} role="menuitem" disabled={Boolean(off?.[place])} onClick={() => { const { spot, wire: pulled } = menu; setMenu(null); onAdd(id, spot, pulled?.from); }}><Icon name={icon} /><span>{name}<small>{off?.[place] || hint}</small></span></button>)}
         </PopMenu>
       )}
     </div>

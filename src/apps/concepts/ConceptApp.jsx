@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackupReminder, MoreMenu, ProjectMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
 import { Icon } from '../../components/Icons.jsx';
+import MergeDialog from '../../components/MergeDialog.jsx';
 import ProgressBar from '../../components/ProgressBar.jsx';
 import SettingsDialog from '../../components/SettingsDialog.jsx';
 import { downloadBlob } from '../../lib/files.js';
 import { toggled, youIn } from '../../lib/approval.js';
-import { locate, nodeOf, setFlag } from '../../lib/graph.js';
+import { locate, mergeSources, nodeOf, setFlag } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { nameOf } from '../../lib/projects.js';
 import { isTeam } from '../../lib/shared.js';
@@ -15,8 +16,8 @@ import { saveBackup, saveProject } from '../everything.js';
 import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
-import { ENDS, insideOf, isEnd, isNode, widthOf } from './cards.js';
-import { flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
+import { ENDS, HUB, insideOf, isEnd, isNode, widthOf } from './cards.js';
+import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
 import { useConcept } from './useConcept.js';
@@ -47,6 +48,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const [typing, setTyping] = useState(null); // The id of the text node that is being typed in.
   const [message, setMessage] = useMessage();
   const [pane, setPane] = useState(() => window.innerWidth > 760 && settings.panel === 'on');
+  const [merging, setMerging] = useState(null); // { id } to change a merge node, or { spot, from } for a new one
   const [isBusy, setBusy] = useState(false);
   const canvas = useRef(null);
   const file = useRef(null);
@@ -111,15 +113,22 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     frameFirst();
     if (!text) setTyping(made.id);
   };
+  const addHub = (kind, spot, from, sources) => {
+    const made = c.makeHub(kind, insideOf(kind, cornerAt(spot, HUB, 100, from)), sources);
+    change((all) => [...all, made, ...wireTo([...all, made], from, made.id)]);
+    setSelected(new Set([made.id]));
+    frameFirst();
+  };
+  const pickSources = (sources) => {
+    if (merging.id) change((all) => c.patched(all, new Set([merging.id]), { sources })); else addHub('merge', merging.spot, merging.from, sources);
+    setMerging(null);
+  };
+  /** Pulled from a node, a new merge node comes before that. */
+  const canMerge = () => mergeSources(flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) });
   const addNode = (kind, spot, from) => {
     if (kind === 'text') { addText(spot, from); return; }
-    if (kind === 'approval') {
-      const made = c.makeApproval(insideOf(kind, cornerAt(spot, 264, 100, from)));
-      change((all) => [...all, made, ...wireTo(all, from, made.id)]);
-      setSelected(new Set([made.id]));
-      frameFirst();
-      return;
-    }
+    if (kind === 'merge') { setMerging({ spot, from }); return; }
+    if (kind !== 'image') { addHub(kind, spot, from); return; }
     waiting.current = [spot, from];
     file.current.click();
   };
@@ -150,7 +159,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   };
   const connect = (a, b) => {
     const [from, to] = inOrder(new Map(items.map((i) => [i.id, i])), a, b);
-    const problem = wireProblem(items, from.id, to.id);
+    const problem = wireProblem(items, from, to);
     if (problem) { say(problem); return; }
     change((all) => [...all, c.makeWire(from, to)]);
   };
@@ -169,9 +178,9 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (!own.size) { say('The start and done nodes always stay.'); return; }
     const gone = chosen.filter((i) => own.has(i.id));
     const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
-    change((all) => c.removed(all, own));
+    change((all) => c.removed(bridged(all, own), own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', approval: 'the approval node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -290,10 +299,11 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel items={items} flow={flow} onFlag={mark} onApprove={approve} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
+        <ConceptPanel items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={go} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}
+      {merging && <MergeDialog title="Merge concepts" one="concept" withKeys={false} sources={canMerge()} current={merging.id && items.find((i) => i.id === merging.id)?.sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {settingsOpen && <SettingsDialog settings={settings} only={USES} onChange={setSetting} onReset={() => resetSettings(setSetting, USES)} onClose={() => setSettingsOpen(false)} />}
     </div>
   );

@@ -1,13 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApprovalBody, Dot, countOf } from '../../components/Approval.jsx';
+import CombinedList from '../../components/Combined.jsx';
 import { DepartmentLabel } from '../../components/Department.jsx';
 import { FlagMark, Icon } from '../../components/Icons.jsx';
+import { MergedList, originOf } from '../../components/Merged.jsx';
 import { flagName } from '../../config.js';
 import { departmentOf } from '../../lib/departments.js';
-import { cornerOf, isEnd, titleOf, widthOf } from './cards.js';
+import { mergedOf, nodeOf, partsOf, sourcesOf, statusOf } from '../../lib/graph.js';
+import { cornerOf, isEnd, isHub, titleOf, widthOf } from './cards.js';
 import { lettersOn, lineOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
-import { SIDES } from './wires.js';
+import { SIDES, readPin } from './wires.js';
 
 const Port = ({ id, side }) => <span className={`port port-${side || 'out'}`} data-port={`${id}|${side || ''}`} title="Pull a wire from here" />;
 
@@ -68,6 +71,16 @@ const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, onF
   </li>
 );
 
+/** Under the title of a node that lists others: how many there are, or how many of them are done. */
+function sumOf(flow, { id, kind }) {
+  if (kind === 'approval') return countOf(flow, id);
+  const count = kind === 'merge' && nodeOf(flow, id).sources.length;
+  if (kind === 'merge' && count < 2) return count ? originOf(flow, id) : 'Follows nothing yet';
+  const statuses = kind !== 'combine' ? mergedOf(flow, id).map((s) => statusOf(s.graph, s.id)) : sourcesOf(flow, id).map((s) => statusOf(s.graph, s.key));
+  if (statuses.length) return `${statuses.filter((s) => s === 'done').length} of ${statuses.length} done`;
+  return kind === 'split' && sourcesOf(flow, id).length ? 'No list to split' : 'Nothing wired in yet';
+}
+
 /** A bit darker, for the title of a node with a colour. */
 const darker = (color) => `#${[1, 3, 5].map((k) => Math.round(parseInt(color.slice(k, k + 2), 16) * 0.82).toString(16).padStart(2, '0')).join('')}`;
 const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isArray(b[k]) && a[k]?.length === b[k].length && b[k].every((v, i) => v === a[k][i])));
@@ -76,16 +89,20 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * An image node or text node. marks is everything that belongs to the picture, and parts the items in its list. chosen is the item or
  * stroke that is selected, and focused the item that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
  * is blocked, and waiting  the names of what it needs first. dot says how its approval stands: 'open', 'approved' or nothing. departments starts with its own, or null. flow is
- * only for an approval node, which lists what is in it.
+ * only for nodes that list others. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
     const el = ref.current;
     const look = () => {
       const middle = (of) => { let y = of.offsetHeight / 2; for (let e = of; e && e !== el; e = e.offsetParent) y += e.offsetTop; return y; };
-      onMeasure(item.id, { w: el.offsetWidth, h: el.offsetHeight, head: middle(el.querySelector('.port-left')), rows: Object.fromEntries([...el.querySelectorAll('[data-row]')].map((r) => [r.dataset.row, middle(r)])) });
+      onMeasure(item.id, { w: el.offsetWidth, h: el.offsetHeight, head: middle(el.querySelector('.port-left')), rows: Object.fromEntries([
+        ...[...el.querySelectorAll('[data-row]')].map((r) => [r.dataset.row, middle(r)]),
+        ...[...el.querySelectorAll('.merged .port')].map((r) => { const { pin, isIn } = readPin(r.dataset.port); return [isIn ? `in ${pin}` : pin, middle(r)]; }),
+        ...[...el.querySelectorAll('.merged .more-tasks')].map((r) => ['more', middle(r)]),
+      ]) });
     };
     look();
     const watch = new ResizeObserver(look);
@@ -95,6 +112,9 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const isImage = item.kind === 'image';
   const isText = item.kind === 'text';
   const isApproval = item.kind === 'approval';
+  const isMerge = item.kind === 'merge';
+  const hub = isHub(item) ? nodeOf(flow, item.id) : null;
+  const isUsed = hub && (isMerge ? hub.sources.length > 0 : isApproval || (item.kind === 'split' ? partsOf(flow, item.id) : sourcesOf(flow, item.id)).length > 0);
   const { x, y } = cornerOf(item);
   const lit = focused && parts.find((m) => m.id === focused);
   const strokes = marks.filter((m) => m.kind === 'mark' || m.kind === 'stroke');
@@ -104,26 +124,28 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const filled = isText && item.fill;
   const onColor = filled ? { color: lettersOn(filled) } : undefined;
   return (
-    <article ref={ref} className={`node concept-node${isEnd(item) || isApproval ? ` node-${item.kind}` : ''}${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
+    <article ref={ref} className={`node concept-node${isEnd(item) || hub ? ` node-${item.kind}` : ''}${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
       style={{ left: x, top: y, width: widthOf(item), background: filled || undefined }}>
       <header className="node-head" data-title data-draw="box" style={filled ? { background: darker(filled), color: lettersOn(filled) } : undefined}>
-        <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) ? '' : 'is-unnamed'}>{titleOf(item)}{dot && <Dot isApproved={dot === 'approved'} />}</strong>
+        <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) || isMerge ? '' : 'is-unnamed'}>{hub?.name || titleOf(item)}{dot && <Dot isApproved={dot === 'approved'} />}</strong>
           {(isImage || isText) && (
             <div className="labels">
               {(departments[0] || departments.length < 2) && <DepartmentLabel id={departments[0]} task={titleOf(item)} onOpen={(rect) => onDepartment(item.id, rect)} />}
               {departments.slice(1).map((d) => <DepartmentLabel key={d} id={d} />)}
             </div>
           )}
-          {isApproval && <p><span>{countOf(flow, item.id)}</span></p>}
+          {hub && <p><span>{sumOf(flow, item)}</span></p>}
         </div>
         {(isImage || isText) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
-        {(item.kind === 'done' || isApproval) && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={isApproval && flag === 'ready' ? 'Awaiting approval' : isApproval && flag === 'done' ? 'Approved' : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
+        {(item.kind === 'done' || isUsed) && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={isApproval && flag === 'ready' ? 'Awaiting approval' : isApproval && flag === 'done' ? 'Approved' : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
       {isImage && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
       {reason && <p className="node-text stopped" data-draw="text" style={onColor}>Blocked: {reason}</p>}
       {waiting && <p className="node-text waiting" data-draw="text" style={onColor}>Needs {waiting}</p>}
       {isApproval && <ApprovalBody graph={flow} id={item.id} onApprove={onApprove} onGo={onGo} />}
+      {(isMerge || item.kind === 'split') && isUsed && <MergedList graph={flow} id={item.id} cardKey={item.id} onGo={onGo} />}
+      {item.kind === 'combine' && <CombinedList graph={flow} id={item.id} cardKey={item.id} pins={pins} one="concept" onGo={onGo} />}
       {isImage && (
         <div className="concept-body">
           <div className="concept-picture" data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>

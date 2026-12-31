@@ -97,7 +97,7 @@ export async function asPicture({ box, view, wires }, items) {
     Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
     block(rectOf(node), getComputedStyle(node));
     c.shadowColor = 'transparent';
-    for (const el of node.querySelectorAll('[data-draw], .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .check')) {
+    for (const el of node.querySelectorAll('[data-draw], .node-title p span, .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .merged-source .dot, .check')) {
       const [r, style] = [rectOf(el), getComputedStyle(el)];
       if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
@@ -107,7 +107,7 @@ export async function asPicture({ box, view, wires }, items) {
         c.translate(r.x - image.x, r.y - image.y);
         items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
         c.restore();
-      } else if (el.dataset.draw === 'flag') {
+      } else if (el.dataset.draw === 'flag' || el.matches('.dot')) {
         block(r, style);
         c.save();
         c.translate(r.x + r.w / 2 - 8.5, r.y + r.h / 2 - 8.5);
@@ -119,7 +119,7 @@ export async function asPicture({ box, view, wires }, items) {
           if (part.getAttribute('stroke')) { Object.assign(c, { strokeStyle: style.color, lineWidth: Number(part.getAttribute('stroke-width')) || 1, lineCap: 'butt', lineJoin: 'miter' }); c.stroke(shape); }
         }
         c.restore();
-      } else if (el.dataset.draw === 'text') text(el, r, style);
+      } else if (el.dataset.draw === 'text' || el.matches('.node-title p span')) text(el, r, style);
       else if (el.matches('.merged-source > span')) text(el.firstChild, r, style); // Without what is below the name.
       else { block(r, style); if (el.dataset.draw === 'badge' || el.matches('.label')) text(el, r, style, true); if (el.matches('.check') && el.firstChild) text({ textContent: '✓' }, r, style, true); }
     }
