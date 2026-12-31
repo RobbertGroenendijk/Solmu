@@ -5,6 +5,9 @@
 //   need       how many people have to approve each task, or null for all of them
 //   approvals  who approved which task and when: the id of the approver, and the key of the task
 //
+// A task that no approval node lists can be approved by itself: task.approved = { id, name, at }. Anyone who can change the task can do
+// that, and nothing waits for it.
+//
 // With a team, the id of an approver is that of their account, and the database only takes an approval from that account.
 // In one browser there are no accounts, so there it goes by the name in Settings.
 import { readKey } from './keys.js';
@@ -13,16 +16,25 @@ import { isTeam } from './shared.js';
 
 const isId = (v) => typeof v === 'string' && /^[\w-]+$/.test(v);
 
-export function readApproval(raw) {
+const isTime = (at) => !Number.isNaN(Date.parse(at));
+/** Who approved a task by itself, as fields to put in it. */
+export const readApproved = ({ approved: a }) => (isId(a?.id) && isTime(a.at) ? { approved: { id: a.id, name: typeof a.name === 'string' ? a.name : '', at: new Date(a.at).toISOString() } } : {});
+export const approveNow = (now = new Date()) => ({ approved: { ...me(), at: now.toISOString() } });
+
+/** isTask says whether something can be the key of a task. */
+export function readApproval(raw, isTask = (key) => readKey(key) === key) {
   const approvers = (Array.isArray(raw.approvers) ? raw.approvers : []).filter((p) => isId(p?.id)).map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : '' }))
     .filter((p, i, all) => all.findIndex((o) => o.id === p.id) === i);
   const seen = new Set();
   const approvals = (Array.isArray(raw.approvals) ? raw.approvals : []).filter((a) => {
     const name = `${a?.id} ${a?.task}`;
-    return approvers.some((p) => p.id === a?.id) && readKey(a.task) === a.task && !Number.isNaN(Date.parse(a.at)) && !seen.has(name) && seen.add(name);
+    return approvers.some((p) => p.id === a?.id) && isTask(a.task) && isTime(a.at) && !seen.has(name) && seen.add(name);
   }).map((a) => ({ id: a.id, task: a.task, at: new Date(a.at).toISOString() }));
   return { approvers, need: Number.isInteger(raw.need) && raw.need > 0 ? raw.need : null, ...(approvals.length ? { approvals } : {}) };
 }
+
+/** What to change on a node when you approve a task there, or take that back. */
+export const toggled = (node, id, task) => (approvalOf(node, id, task) ? withoutApproval(node, id, task) : withApproval(node, id, task));
 
 /** How many people have to approve each task. Never more than there are. */
 export const neededOf = ({ approvers, need }) => (need ? Math.min(need, approvers.length) : approvers.length);

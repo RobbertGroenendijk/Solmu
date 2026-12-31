@@ -64,9 +64,28 @@ export const approvalFor = (graph, key) => once(rootOf(graph), `approval of ${ke
   return on.length ? { isApproved: on.every((a) => isApproved(a.node, key)), on } : null;
 });
 
+/**
+ * The same for a task with its own approval taken along: { isApproved, on, approved }. On an approval node, only that counts. Null when
+ * nobody has to approve it, or did.
+ */
+export function approvalState(graph, id) {
+  const { key, forApproval, approved } = nodeOf(graph, id);
+  const listed = forApproval ? approvalFor(graph, key) : null;
+  if (listed) return listed;
+  const flag = flagOf(graph, id);
+  if (approved && canApprove({ flag })) return { isApproved: true, on: [], approved };
+  return forApproval && flag !== 'cut' ? { isApproved: false, on: [] } : null;
+}
+/** Finished tasks on a board and inside it that have to be approved, but that no approval node lists: [{ graph, id, node }]. */
+export const toApproveAlone = (graph) => boardsOf(graph).flatMap((g) => g.nodes.filter((n) => n.kind === 'work' && n.forApproval && canApprove({ flag: flagOf(g, n.id) }) && approvalState(g, n.id)?.on.length === 0 && !approvalState(g, n.id).isApproved).map((node) => ({ graph: g, id: node.id, node })));
+
 /** An approval goes away when its task is opened again, or is not up for approval any more. */
-export const tidyApprovals = (board) => approvalNodes(board).filter(({ node }) => node.approvals).reduce((b, { graph, id, node }) => {
-  const keys = new Set(tasksFor(graph, id).filter(canApprove).map((t) => t.key));
-  const stays = (a) => keys.has(a.task) && node.approvers.some((p) => p.id === a.id);
-  return node.approvals.every(stays) ? b : editInside(b, pathOf(graph), (x) => updateNode(x, id, onlyApprovals(node, stays)));
-}, board);
+export function tidyApprovals(main) {
+  const opened = boardsOf(main).flatMap((g) => g.nodes.filter((n) => n.kind === 'work' && n.approved && !canApprove({ flag: flagOf(g, n.id) })).map((n) => [pathOf(g), n.id]));
+  const board = opened.reduce((b, [path, id]) => editInside(b, path, (x) => updateNode(x, id, { approved: undefined })), main);
+  return approvalNodes(board).filter(({ node }) => node.approvals).reduce((b, { graph, id, node }) => {
+    const keys = new Set(tasksFor(graph, id).filter(canApprove).map((t) => t.key));
+    const stays = (a) => keys.has(a.task) && node.approvers.some((p) => p.id === a.id);
+    return node.approvals.every(stays) ? b : editInside(b, pathOf(graph), (x) => updateNode(x, id, onlyApprovals(node, stays)));
+  }, board);
+}

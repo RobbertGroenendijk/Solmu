@@ -38,7 +38,7 @@ import { hasNested } from '../../lib/scene.js';
 import { litBy, litWith } from '../../lib/search.js';
 import { resetSettings, useSettings } from '../../lib/useSettings.js';
 import { addBox, boxOf, groupOf, makeBox, putIn, removeBox, updateBox, withBoxes, boxesOf } from '../../lib/boxes.js';
-import { withApproval, withoutApproval, youIn } from '../../lib/approval.js';
+import { toggled, youIn } from '../../lib/approval.js';
 import { canChange } from '../../lib/shared.js';
 import { useDocument } from '../../lib/useDocument.js';
 import { TeamState } from '../../components/Team.jsx';
@@ -360,8 +360,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     const node = g.nodeOf(level, id);
     const you = youIn(node);
     if (!you) return;
-    const isBack = Boolean(node.approvals?.some((a) => a.id === you.id && a.task === key));
-    editAt(g.pathOf(level), (x) => g.updateNode(x, id, isBack ? withoutApproval(g.nodeOf(x, id), you.id, key) : withApproval(g.nodeOf(x, id), you.id, key)), null, { isApproval: true });
+    editAt(g.pathOf(level), (x) => g.updateNode(x, id, toggled(g.nodeOf(x, id), you.id, key)), null, { isApproval: true });
   }, [editAt, say]);
   const sendNotice = useCallback((key) => {
     const place = g.locate(openGraph.current, key);

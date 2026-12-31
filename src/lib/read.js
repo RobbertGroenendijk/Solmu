@@ -1,5 +1,5 @@
 // Reads boards from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
-import { readApproval } from './approval.js';
+import { readApproval, readApproved } from './approval.js';
 import { readBoxes } from './boxes.js';
 import { CHARTS, FLAGS, PRIORITIES, SCOPES, TRIGGERS } from '../config.js';
 import { addWires, newId, sharedTask, splitKey } from './graph.js';
@@ -75,6 +75,7 @@ export function readGraph(input, place = null) {
     priority: PRIORITIES.find((p) => p.id === n.priority)?.id || null,
     ...(readHours(n.spent) ? { spent: readHours(n.spent) } : {}),
     ...(n.forApproval === true && !KINDS.includes(n.kind) ? { forApproval: true } : {}),
+    ...(KINDS.includes(n.kind) ? {} : readApproved(n)),
     ...readTalk(n),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,

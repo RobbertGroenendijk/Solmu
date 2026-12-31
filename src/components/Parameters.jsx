@@ -1,10 +1,10 @@
 import { PRIORITIES, flagName, priorityName } from '../config.js';
 import Typed from './Typed.jsx';
-import { departmentOf, departments } from '../lib/departments.js';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
-import { toApprove } from '../lib/approval-tasks.js';
-import { ApprovalFields, ApprovalNote, WaitingForApproval } from './Approval.jsx';
+import { toApprove, toApproveAlone } from '../lib/approval-tasks.js';
+import { ApprovalField, ApprovalFields, WaitingForApproval } from './Approval.jsx';
+import { DepartmentField } from './Department.jsx';
 import BoxPanel from './BoxPanel.jsx';
 import { boxOf } from '../lib/boxes.js';
 import Decided from './Decided.jsx';
@@ -304,7 +304,7 @@ function Overview({ graph, path, withTime, onOpen }) {
         </>
       )}
       <WaitingForApproval graph={graph} isFirst={!late.length} onOpen={onOpen} />
-      <h3 className={late.length || toApprove(graph).length ? undefined : 'first'}>Awaiting</h3>
+      <h3 className={late.length || toApprove(graph).length || toApproveAlone(graph).length ? undefined : 'first'}>Awaiting</h3>
       {!tasks.length && <p className="hint">Nothing right now. Tasks show up here when everything they depend on is done.</p>}
       <ul className="ready">
         {tasks.map(({ path: inside, task, priority }) => (
@@ -330,8 +330,6 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
   const set = (patch, field) => edit((x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const reason = g.cutReason(graph, id);
   const next = downstreamOf(graph, id).length > 0;
-  const inherited = graph.context?.department;
-  const known = departments().some((d) => d.id === task.department);
   const isTask = kind === 'work' || (kind === 'start' && !g.isMain(graph)); // The start of a board stands for the task it is in.
   return (
     <>
@@ -347,15 +345,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
         </div>
       )}
       {reason && kind !== 'start' && <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the dependency.</p>}
-      {kind === 'work' && (
-        <label className="field"><span>Department</span>
-          <select value={task.department || ''} onChange={(e) => set({ department: e.target.value || null })}>
-            <option value="">{inherited ? `Same as its task (${departmentOf(inherited).name})` : 'None'}</option>
-            {task.department && !known && <option value={task.department}>{departmentOf(task.department).name}</option>}
-            {departments().map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-      )}
+      {kind === 'work' && <DepartmentField graph={graph} id={id} onChange={(department) => set({ department })} />}
       {kind === 'work' && (
         <label className="field"><span>Priority</span>
           <select value={task.priority || ''} onChange={(e) => set({ priority: e.target.value || null })}>
@@ -366,12 +356,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       )}
       {kind === 'work' && <DueField key={`due ${path.join('/')}/${id} ${task.due}`} graph={graph} id={id} onChange={(due) => set({ due })} />}
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
-      {kind === 'work' && (
-        <div className="field">
-          <button type="button" role="checkbox" aria-checked={Boolean(task.forApproval)} className={`tick${task.forApproval ? ' is-on' : ''}`} onClick={() => set({ forApproval: task.forApproval ? undefined : true })}><Check on={Boolean(task.forApproval)} />Include in approval process</button>
-          {task.forApproval ? <ApprovalNote graph={graph} task={task} /> : <p className="hint">Lists it on the next approval node.</p>}
-        </div>
-      )}
+      {kind === 'work' && <ApprovalField graph={graph} id={id} set={set} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
       {kind === 'work' && withTime && <SpentField key={`spent ${path.join('/')}/${id}`} graph={graph} task={task} onChange={(spent) => set({ spent }, 'spent')} />}

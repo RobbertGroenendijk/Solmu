@@ -40,3 +40,18 @@ export function DepartmentMenu({ graph, id, onPick, ...place }) {
     </PopMenu>
   );
 }
+
+/** The same as a field in the parameters. Something inside a task has that of the task, unless it says otherwise. */
+export function DepartmentField({ graph, id, what = 'task', onChange }) {
+  const own = nodeOf(graph, id).department;
+  const outer = graph.context?.department;
+  return (
+    <label className="field"><span>Department</span>
+      <select value={own || ''} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">{outer ? `Same as its ${what} (${departmentOf(outer).name})` : 'None'}</option>
+        {own && !departments().some((d) => d.id === own) && <option value={own}>{departmentOf(own).name}</option>}
+        {departments().map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+      </select>
+    </label>
+  );
+}

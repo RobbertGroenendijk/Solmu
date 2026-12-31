@@ -7,7 +7,7 @@ import { keyFor } from './keys.js';
 import { readGraph, withOwnKeys } from './read.js';
 
 // What only a task has and a board does not. In a file they are on the start node.
-const OWN = ['jira', 'status', 'estimate', 'due', 'priority', 'spent', 'comments', 'history', 'forApproval'];
+const OWN = ['jira', 'status', 'estimate', 'due', 'priority', 'spent', 'comments', 'history', 'forApproval', 'approved'];
 const own = (node) => Object.fromEntries(OWN.filter((field) => node[field] !== undefined).map((field) => [field, node[field]]));
 
 /** The task that a board on its own is the board of. */
@@ -15,7 +15,7 @@ export function asTask(graph) {
   const start = graph.nodes.find((n) => n.kind === 'start');
   const { key, name, description, owner, department } = start;
   // They stay on the task only, or they would come back when the board is changed.
-  const inside = { ...graph, nodes: graph.nodes.map((n) => { if (n !== start) return n; const { spent, comments, history, forApproval, ...rest } = n; return rest; }) };
+  const inside = { ...graph, nodes: graph.nodes.map((n) => { if (n !== start) return n; const { spent, comments, history, forApproval, approved, ...rest } = n; return rest; }) };
   return { ...makeTask(), id: graph.id, key, name, description, owner, department, ...own(start), inside };
 }
 

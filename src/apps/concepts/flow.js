@@ -3,7 +3,8 @@
 //
 // Every board runs from a start to a done node. They keep themselves on either side of all the others, and are only kept with the rest
 // (as items with those ids) from when you put them somewhere yourself.
-import { addWires, emptyGraph, splitKey, wireProblem as loopProblem } from '../../lib/graph.js';
+import { tidyApprovals } from '../../lib/approval-tasks.js';
+import { MAIN, addWires, emptyGraph, splitKey, wireProblem as loopProblem } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { ENDS, ENDS_SIZE, cornerOf, isEnd, isNode, partsOf, titleOf, widthOf } from './cards.js';
 
@@ -31,13 +32,23 @@ export const keyOf = (item) => (item.kind === 'part' ? `${item.on}/${item.id}` :
 export function flowOf(items) {
   const known = new Map(items.map((i) => [i.id, i]));
   const { parts } = partsOf(items);
-  const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: titleOf(i), status: i.status || 'todo' });
+  const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: titleOf(i), status: i.status || 'todo', department: i.department || null, forApproval: i.forApproval, approved: i.approved });
   const nodes = items.filter(isNode).map((i) => {
     if (isEnd(i)) return taskOf(i, i.kind);
+    if (i.kind === 'approval') return { ...taskOf(i, 'approval'), name: i.name || '', approvers: i.approvers, need: i.need, approvals: i.approvals };
     const inside = parts.has(i.id) && emptyGraph('', i.id);
     return { ...taskOf(i), ...(inside ? { inside: { ...inside, nodes: [...inside.nodes, ...parts.get(i.id).map((p) => taskOf(p))] } } : {}) };
   });
-  return addWires({ id: 'concepts', nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).map((w) => ({ id: w.id, from: keyOf(known.get(w.from)), to: keyOf(known.get(w.to)) })));
+  return addWires({ id: MAIN, nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).map((w) => ({ id: w.id, from: keyOf(known.get(w.from)), to: keyOf(known.get(w.to)) })));
+}
+
+/** Takes away approvals of what was opened again, or is gone. For after every change. */
+export function tidied(items) {
+  if (!items.some((i) => i.approvals || i.approved)) return items;
+  const { nodes } = tidyApprovals(flowOf(withEnds(items)));
+  const now = new Map([...nodes, ...nodes.flatMap((n) => n.inside?.nodes || [])].map((n) => [n.id, n]));
+  const isStale = (i) => ['approvals', 'approved'].some((field) => i[field] && i[field] !== now.get(i.id)?.[field]);
+  return items.some(isStale) ? items.map((i) => { if (!isStale(i)) return i; const { approvals, approved, ...rest } = i; const n = now.get(i.id); return { ...rest, ...(n?.approvals ? { approvals: n.approvals } : {}), ...(n?.approved ? { approved: n.approved } : {}) }; }) : items;
 }
 
 /**
@@ -69,8 +80,8 @@ export function wireProblem(items, from, to) {
 /** Turns a wire around, so that the other end comes first. */
 export const turned = (wire) => { const { from, to, fromSide, toSide, ...rest } = wire; return { ...rest, from: to, to: from, ...(toSide ? { fromSide: toSide } : {}), ...(fromSide ? { toSide: fromSide } : {}) }; };
 
-/** Nodes that nothing is wired to still come after the start and lead to done: [{ id, from, to }]. */
+/** Nodes that nothing is wired to still come after the start and lead to done: [{ id, from, to }]. An approval only does with something before it. */
 export function looseIn({ nodes, wires }) {
   const [after, before] = [new Set(wires.map((w) => splitKey(w.to).card)), new Set(wires.map((w) => splitKey(w.from).card))];
-  return nodes.filter((n) => n.kind === 'work').flatMap(({ id }) => [...(after.has(id) ? [] : [{ id: `${id} in`, from: 'start', to: id }]), ...(before.has(id) ? [] : [{ id: `${id} out`, from: id, to: 'done' }])]);
+  return nodes.filter((n) => n.kind === 'work' || (n.kind === 'approval' && after.has(n.id))).flatMap(({ id }) => [...(after.has(id) ? [] : [{ id: `${id} in`, from: 'start', to: id }]), ...(before.has(id) ? [] : [{ id: `${id} out`, from: id, to: 'done' }])]);
 }

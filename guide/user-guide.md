@@ -232,16 +232,18 @@ A point where people have to say yes before the work goes on. It lists tasks, ea
 
 **Who approves** you choose in Parameters of the node: one or more people, and whether all of them have to approve each task, or at least the number you choose.
 
-**Approving** happens only on the node, on its card or in Parameters. Tick the box behind a task. You can do that once the task is in review or done, and only if you are one of the chosen people. If more people have to, the number before the box shows how many did. Click your own tick to take it back.
+**Approving** what is on the list happens on the node, on its card or in Parameters. Tick the box behind a task. You can do that once the task is in review or done, and only if you are one of the chosen people. If more people have to, the number before the box shows how many did. Click your own tick to take it back.
 
 Approving never changes the status of a task. The task shows a small dot instead:
 
-- **orange**: on the list, and not approved yet;
+- **orange**: has to be approved, and is not yet;
 - **green**: approved.
 
 If an approved task is opened again, it has to be approved again. The other tasks stay approved.
 
-**Overview** lists the approval nodes where someone can approve something, with those that wait for you at the top. Comments and the history, at the bottom of Parameters, show who approved what and who changed the list of people.
+**Without an approval node** you can approve a single task too: tick **Approved** in its Parameters, once it is in review or done. It gets the green dot, and Parameters shows who approved it and when. Nothing waits for this, and anyone who can change the task can do it. To see an orange dot until then, tick **Include in approval process** as well. As soon as an approval node lists the task, only the people chosen there count.
+
+**Overview** lists the approval nodes where someone can approve something, with those that wait for you at the top, and finished tasks that have to be approved without a node. Comments and the history, at the bottom of Parameters, show who approved what and who changed the list of people.
 
 Who you are depends on where your projects are. In one browser it goes by **Your name** in Settings, so there it is an agreement and not a lock: anyone who uses that browser can fill in another name. When a [team shares its projects](#working-with-a-team), you choose people from the team, and only they can approve, signed in to their own account. Someone who can only view the project can approve too.
 

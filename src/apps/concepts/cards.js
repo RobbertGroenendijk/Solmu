@@ -1,5 +1,5 @@
 // The nodes of the concept graph. An image node has a title, a description, its picture, and a list of items: text that
-// can have strokes on the picture. A text node has a title and a text.
+// can have strokes on the picture. A text node has a title and a text. An approval node lists what has to be approved before it.
 //
 // Where a picture or text is kept, is where it would be in a node without a description. That way the node stays in its place when
 // its description gets longer, and no stroke on a picture has to move.
@@ -11,9 +11,9 @@ export const ENDS_SIZE = { w: 140, h: HEAD };
 const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp)$/i;
 
 /** The title of a node, or what something is called in a list. */
-export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled item', mark: 'Stroke', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
+export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', approval: 'Approval', part: 'Untitled item', mark: 'Stroke', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
 export const isEnd = (item) => ENDS.includes(item.kind);
-export const isNode = (item) => item.kind === 'image' || isEnd(item) || (item.kind === 'text' && !item.on);
+export const isNode = (item) => item.kind === 'image' || item.kind === 'approval' || isEnd(item) || (item.kind === 'text' && !item.on);
 /** The corner of a node, and the other way around: where its picture or text is kept when the node is at a spot. */
 export const cornerOf = (item) => ({ x: item.x - (item.kind === 'image' ? EDGE : 0), y: item.y - (isEnd(item) ? 0 : HEAD) });
 export const insideOf = (kind, { x, y }) => ({ x: x + (kind === 'image' ? EDGE : 0), y: y + HEAD });

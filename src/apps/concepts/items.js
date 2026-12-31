@@ -9,15 +9,17 @@
 //                  [x, y, x, y, ...] in the same numbers as the picture. shape is 'ellipse' or 'rect', 'line' for one that is open, or
 //                  nothing when it was drawn around something. The last point of all but a line is the first one again. x, y, w and h
 //                  are around it
+//   kind 'approval' an approval node: name, and approvers, need and approvals as in lib/approval.js. The key of a task is the id here
 //   kind 'text'    a text node: name, text, color, size, and fill (the colour of the node, or null)
 //   kind 'start' and 'done', with that as their id: the ends of the board, once you moved them. See flow.js
 //   kind 'wire'    from and to (the ids of nodes or parts, or of the ends; to comes after from), with fromSide and toSide when it is on a pin that was chosen. color and
 //                  width are only there when they differ from the usual ones. It has no place of its own, see wires.js
 // Nodes and the items in lists have a status like tasks do. Nothing means to do. An image node with a list follows that, so by itself it can only
-// be cut.
+// be cut. They can also have a department, forApproval and approved, as tasks do.
 // From before there were nodes, these can still be there: kind 'stroke', a line that was drawn on a picture or next to it, and texts
 // with on, that were written on a picture. Items had one stroke in them then, with its points and width. Reading takes those apart.
 import { FLAGS } from '../../config.js';
+import { readApproval, readApproved } from '../../lib/approval.js';
 import { newId } from '../../lib/graph.js';
 import { ENDS, ENDS_SIZE } from './cards.js';
 
@@ -45,6 +47,7 @@ export function boundsOf(points, width = 0) {
 }
 
 export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
+export const makeApproval = (spot) => ({ id: newId(), kind: 'approval', ...spot, w: 264, h: 90, approvers: [], need: null });
 /** An item for the list of an image node. */
 export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
@@ -165,7 +168,7 @@ export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.i
 /** Without wires and strokes that lost what they belong to. */
 const withoutLoose = (items) => {
   const there = new Map(items.map((i) => [i.id, i.kind]));
-  const canWire = (id) => ENDS.includes(id) || ['image', 'text', 'part'].includes(there.get(id));
+  const canWire = (id) => ENDS.includes(id) || ['image', 'text', 'part', 'approval'].includes(there.get(id));
   const isLoose = (i) => (i.kind === 'wire' && !(canWire(i.from) && canWire(i.to))) || (i.kind === 'mark' && there.get(i.of) !== 'part');
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
@@ -235,7 +238,7 @@ export function copied(items, ids, by = 24) {
   // A wire is copied when both of its ends are.
   items.forEach((i) => { if (i.kind === 'wire') { if (all.has(i.from) && all.has(i.to)) all.add(i.id); else all.delete(i.id); } });
   const names = new Map([...all].map((id) => [id, newId()]));
-  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to) } : {}) }));
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.approved || i.approvals ? { approved: undefined, approvals: undefined } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to) } : {}) }));
   return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id)).filter(Boolean)) };
 }
 
@@ -269,7 +272,13 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 const ID = /^[\w-]{1,60}$/;
 const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 const arePoints = (points, least) => Array.isArray(points) && points.length >= least && points.length % 2 === 0 && points.every(isNumber);
-const statusIn = ({ status }) => (status !== 'todo' && FLAGS.some((f) => f.id === status) ? { status } : {});
+/** What everything with a status can have. */
+const careIn = (i) => ({
+  ...(i.status !== 'todo' && FLAGS.some((f) => f.id === i.status) ? { status: i.status } : {}),
+  ...(typeof i.department === 'string' && ID.test(i.department) ? { department: i.department } : {}),
+  ...(i.forApproval === true ? { forApproval: true } : {}),
+  ...readApproved(i),
+});
 /** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
 export function readItems(raw) {
   const ids = new Set();
@@ -280,16 +289,17 @@ export function readItems(raw) {
     if (i.kind === 'part') {
       if (typeof i.on !== 'string' || (i.points !== undefined && !arePoints(i.points, 8))) return null;
       ids.add(i.id);
-      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...statusIn(i) };
+      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...careIn(i) };
       if (!i.points || ids.has(`${i.id}-1`)) return part;
       ids.add(`${i.id}-1`);
       const width = isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1];
       return [part, { id: `${i.id}-1`, kind: 'mark', of: i.id, on: i.on, ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), points: i.points, width, ...boundsOf(i.points, width) }];
     }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && !['stroke', 'mark'].includes(i.kind) ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && i.kind === 'image' ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) ? statusIn(i) : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && !['stroke', 'mark'].includes(i.kind) ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && i.kind === 'image' ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) ? careIn(i) : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
+    if (i.kind === 'approval') return { ...base, ...readApproval(i, (id) => ID.test(id)) };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
     if (i.kind === 'stroke' && arePoints(i.points, 2)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
     if (i.kind === 'mark' && typeof i.of === 'string' && arePoints(i.points, i.shape === 'line' ? 4 : 8)) return { ...base, of: i.of, points: i.points, width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1], ...(['ellipse', 'rect', 'line'].includes(i.shape) ? { shape: i.shape } : {}) };

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
-import { flowOf, inOrder, keepingEnds, looseIn, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
+import { flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
 import { GREY, pinsOf, wiresOf } from '../src/apps/concepts/wires.js';
-import { cutReason, flagOf, needs } from '../src/lib/graph.js';
+import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
+import { withApproval } from '../src/lib/approval.js';
+import { cutReason, departmentIdOf, locate, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
 
 const RED = '#ff5247';
@@ -232,4 +234,28 @@ test('A wire goes from what comes first to what comes after', () => {
   assert.deepEqual(flow.wires.map((w) => w.id), ['1']);
   assert.deepEqual([flagOf(flow, 'a'), flagOf(flow, 'b')], ['ready', 'todo']);
   assert.deepEqual(turned(wire('1', 'a', 'b', { fromSide: 'top', color: RED })), { id: '1', kind: 'wire', from: 'b', to: 'a', toSide: 'top', color: RED });
+});
+
+test('Concepts have departments and approval like tasks', () => {
+  const a = { ...image('a', 0, 0), department: 'art' };
+  const AT = '2027-01-04T10:00:00.000Z';
+  const anna = { id: 'anna', name: 'Anna' };
+  const ok = { ...c.makeApproval({ x: 900, y: 44 }), id: 'ok', approvers: [anna] };
+  const items = [a, { ...part('p', a), forApproval: true, status: 'done' }, { ...part('q', a), department: 'sound', status: 'done', approved: { ...anna, at: AT } }, { ...text('t', 0, 900), forApproval: true, status: 'review' }, ok, wire('1', 'a', 'ok')];
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  const flow = flowOf(withEnds(items));
+  assert.deepEqual(['a', 'a/p', 'a/q', 't'].map((key) => departmentIdOf(flow, key)), ['art', 'art', 'sound', null]);
+  assert.deepEqual(tasksFor(flow, 'ok').map((t) => t.id), ['p']);
+  const state = (all, key) => { const at = locate(flowOf(withEnds(all)), key); const s = approvalState(at.graph, at.id); return s && [s.isApproved, s.on.length]; };
+  assert.deepEqual(['a', 'a/p', 'a/q', 't'].map((key) => state(items, key)), [null, [false, 1], [true, 0], [false, 0]]);
+  assert.equal(flagOf(flow, 'ok'), 'ready');
+  const passed = items.map((i) => (i.id === 'ok' ? { ...i, ...withApproval(i, 'anna', 'p', new Date(AT)) } : i));
+  assert.deepEqual([state(passed, 'a/p'), flagOf(flowOf(withEnds(passed)), 'ok')], [[true, 1], 'done']);
+  assert.equal(tidied(passed), passed);
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(passed))), passed);
+  // Opened again, or gone.
+  const opened = tidied(passed.map((i) => (i.id === 'p' || i.id === 'q' ? { ...i, status: 'progress' } : i)));
+  assert.deepEqual([find(opened, 'ok').approvals, find(opened, 'q').approved], [undefined, undefined]);
+  assert.equal(find(tidied(c.removed(passed, ids('p'))), 'ok').approvals, undefined);
+  assert.ok(c.copied(passed, ids('a', 'ok')).items.slice(passed.length).every((i) => !i.approved && !i.approvals));
 });

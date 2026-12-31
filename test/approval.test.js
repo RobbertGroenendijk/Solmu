@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as g from '../src/lib/graph.js';
 import * as a from '../src/lib/approval.js';
 import { changesBetween } from '../src/lib/history.js';
-import { approvalFor, tasksFor, tidyApprovals, toApprove } from '../src/lib/approval-tasks.js';
+import { approvalFor, approvalState, tasksFor, tidyApprovals, toApprove, toApproveAlone } from '../src/lib/approval-tasks.js';
 import { readGraph, withOwnKeys } from '../src/lib/read.js';
 import { makeTemplate } from '../src/lib/templates.js';
 import { graph, mark, t } from './helpers.js';
@@ -126,4 +126,35 @@ test('It looks through merge nodes, and the tick is kept', () => {
   const main = { ...x, id: g.MAIN };
   const told = [...changesBetween(main, g.updateNode(main, 'far', { forApproval: undefined })).values()].flat();
   assert.deepEqual(told, [{ what: 'forApproval', from: 'yes', to: null }]);
+});
+
+test('A task can be approved by itself, without an approval node', () => {
+  const by = a.approveNow(new Date(AT)).approved;
+  assert.equal(by.at, AT);
+  let x = graph([t('one'), { ...t('big', [t('sub')]), forApproval: true }], []);
+  const state = (id) => { const { graph: at, id: own } = g.locate(x, id); const s = approvalState(at, own); return s && (s.isApproved ? 'green' : 'orange'); };
+  assert.deepEqual([state('one'), state('big')], [null, 'orange']); // One that has to be approved says so, also without a node.
+  assert.deepEqual(toApproveAlone(x), []);
+  x = mark(mark(x, 'one', 'done'), 'big/sub', 'review');
+  assert.deepEqual(toApproveAlone(x).map((p) => p.id), ['big']);
+  x = g.updateNode(g.updateNode(x, 'one', { approved: by }), 'big', { approved: by });
+  x = g.editInside(x, ['big'], (b) => g.updateNode(b, 'sub', { approved: by }));
+  assert.deepEqual([state('one'), state('big'), state('big/sub'), toApproveAlone(x).length], ['green', 'green', 'green', 0]);
+  assert.equal(tidyApprovals(x), x);
+  assert.deepEqual(g.nodeOf(readGraph(JSON.parse(JSON.stringify(x))), 'one').approved, by);
+  assert.equal(makeTemplate(g.nodeOf(x, 'one')).task.approved, undefined);
+  // Opened again, it has to be approved again, and so does what it is in.
+  const again = tidyApprovals(mark(x, 'big/sub', 'progress'));
+  assert.deepEqual([g.nodeOf(again, 'one').approved, g.nodeOf(again, 'big').approved, g.find(again, 'big/sub').approved], [by, undefined, undefined]);
+  const main = { ...x, id: g.MAIN };
+  assert.deepEqual([...changesBetween(main, g.updateNode(main, 'one', { approved: undefined })).values()].flat(), [{ what: 'approved', from: by.name || 'someone', to: null }]);
+});
+
+test('On an approval node only the people there count', () => {
+  const own = a.approveNow().approved;
+  const x = mark(board(node([ANNA])), 'one', 'done');
+  const y = g.updateNode(x, 'one', { approved: own });
+  assert.equal(approvalState(y, 'one').isApproved, false);
+  assert.equal(approvalState(approve(y, 'anna'), 'one').isApproved, true);
+  assert.deepEqual(toApproveAlone(y), []);
 });

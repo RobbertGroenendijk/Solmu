@@ -10,7 +10,7 @@ import { Icon } from './Icons.jsx';
 /** For example: 14 Jan, 09:30. */
 export const momentOf = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 /** Your own entries follow when you change your name. */
-const nameOf = (by) => (by?.id === me().id ? me().name || 'You' : by?.name || 'Someone');
+export const nameOf = (by) => (by?.id === me().id ? me().name || 'You' : by?.name || 'Someone');
 
 const FIELDS = {
   name: ['Name', (v) => `“${v}”`],
@@ -32,6 +32,7 @@ function told({ what, from, to }) {
   if (what === 'description') return 'Changed the description';
   if (what === 'approvers') return to ? `Changed who approves: ${to}` : 'Removed everyone who approves';
   if (what === 'forApproval') return to ? 'Included it in the approval process' : 'Left it out of the approval process';
+  if (what === 'approved') return to ? 'Approved this' : 'No longer approved';
   if (what === 'approvals') return to ? `Approved now: ${to}` : `No longer approved: ${from}`;
   const [name, as] = FIELDS[what];
   if (to === null) return `${name}: removed ${say(as, from)}`;

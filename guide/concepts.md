@@ -12,6 +12,7 @@ Press **Add node**, double-click an empty spot, or press `Tab` with the mouse ov
 
 - **Image node**: a picture with a title, a description and a list of items that you can draw on the picture for.
 - **Text node**: a title and text.
+- **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
 
 You can also drop pictures on the canvas, or paste a picture or text. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
 
@@ -23,12 +24,9 @@ Drag a node by any part of it. It snaps to the grid, as in the task graph. Hold 
 
 Click a node to give it a title and description in Parameters. They are shown at the top of the node.
 
-The list at the right of the picture has numbered items. Each has a title, a description, a colour, a status and a pin for wires. There are two ways to add one:
+The list at the right of the picture has numbered items. Each has a title, a description, a colour, a status and a pin for wires. Press **Add item** and type its title in Parameters. It can stay only text.
 
-- **Add item** adds one with only text, for something that you can't point at. Type its title in Parameters.
-- **Mark a part** (or `C`) lets you draw on the picture first. That stroke gets the next number, in the list as well.
-
-**Draw for an item that is there already** with the pen in its row, or with **Draw on the picture** in Parameters. You can add as many strokes as you like, all with the number and colour of the item. Press **Done** or `Escape` to stop. An item without strokes always shows its pen, others do when you click them.
+**Draw on the picture for an item** with the pen in its row, with **Draw on the picture** in Parameters, or with `C` when it is selected. You can add as many strokes as you like, all with the number and colour of the item. Press **Done** or `Escape` to stop.
 
 There are four ways to draw:
 
@@ -77,6 +75,20 @@ What you wire to an item only waits for that item.
 
 The bar at the bottom shows how many concepts have each status. An image node with a list is counted as its items. On a phone, tap it to see the numbers.
 
+## Departments
+
+Image and text nodes, and items in a list, can have a department, from the same list as tasks. Click **Set department** on a node, or choose one in Parameters. An item has the department of its image, unless you choose another one. It then shows as a small square in its row, and as a label on the node.
+
+## Approval
+
+This works as it does for [tasks](user-guide.md#approval-node):
+
+- **Include in approval process**, in Parameters of a node or item, gives it an orange dot until it is approved.
+- **An approval node** lists everything before it that has this ticked. The people you choose there tick each one, and what comes after the node waits for that.
+- **Without an approval node** you tick **Approved** in Parameters.
+
+The dot is green once it is approved. You can approve something when it is in review or done. If it is opened again, it has to be approved again.
+
 ## Start and done
 
 Every graph runs from a **start** node to a **done** node. Everything you add goes in between, and a faint line shows what has no wire on that side yet. The done node shows how all concepts together stand, just like on a task board.
@@ -98,8 +110,8 @@ The first version had a pen, an eraser and texts that you could write on a pictu
 | Action | Keys |
 | --- | --- |
 | Add a node | `Tab`, or double-click |
-| Mark a part of a picture, or draw for the item you selected | `C` |
-| Stop marking, select nothing | `Escape` |
+| Draw on the picture for the item you selected | `C` |
+| Stop drawing, select nothing | `Escape` |
 | Move the canvas | Drag an empty spot, or hold the space bar |
 | Zoom | Scroll, or pinch |
 | Parameters | `P` |

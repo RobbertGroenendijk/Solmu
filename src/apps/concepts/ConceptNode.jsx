@@ -1,6 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ApprovalBody, Dot, countOf } from '../../components/Approval.jsx';
+import { DepartmentLabel } from '../../components/Department.jsx';
 import { FlagMark, Icon } from '../../components/Icons.jsx';
 import { flagName } from '../../config.js';
+import { departmentOf } from '../../lib/departments.js';
 import { cornerOf, isEnd, titleOf, widthOf } from './cards.js';
 import { lettersOn, lineOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
@@ -49,14 +52,16 @@ const FlagButton = ({ item, flag, onFlag }) => (
 );
 
 /** A row of the list in an image node: an item, with an output of its own. The pen draws on the picture for it. */
-const Row = ({ part, n, flag, hasMarks, isFocused, isSelected, isDim, onFlag, onDraw }) => (
+const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, onFlag, onDraw }) => (
   <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
     <div className="task-row">
       <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
         <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}</span>
+        {dot && <Dot isApproved={dot === 'approved'} />}
+        {department && <i className="department-dot" style={{ background: departmentOf(department).color }} title={departmentOf(department).name} />}
       </button>
-      {(isSelected || !hasMarks) && <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>}
+      <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>
       <FlagButton item={part} flag={flag} onFlag={onFlag} />
       <Port id={part.id} />
     </div>
@@ -70,16 +75,17 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
 /**
  * An image node or text node. marks is everything that belongs to the picture, and parts the items in its list. chosen is the item or
  * stroke that is selected, and focused the item that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
- * is blocked, and waiting the names of what it needs first.
+ * is blocked, and waiting  the names of what it needs first. dot says how its approval stands: 'open', 'approved' or nothing. departments starts with its own, or null. flow is
+ * only for an approval node, which lists what is in it.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, reason, waiting, onFlag, onDraw, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
     const el = ref.current;
     const look = () => {
       const middle = (of) => { let y = of.offsetHeight / 2; for (let e = of; e && e !== el; e = e.offsetParent) y += e.offsetTop; return y; };
-      onMeasure(item.id, { w: el.offsetWidth, h: el.offsetHeight, head: middle(el.querySelector('.node-head')), rows: Object.fromEntries([...el.querySelectorAll('[data-row]')].map((r) => [r.dataset.row, middle(r)])) });
+      onMeasure(item.id, { w: el.offsetWidth, h: el.offsetHeight, head: middle(el.querySelector('.port-left')), rows: Object.fromEntries([...el.querySelectorAll('[data-row]')].map((r) => [r.dataset.row, middle(r)])) });
     };
     look();
     const watch = new ResizeObserver(look);
@@ -88,6 +94,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   });
   const isImage = item.kind === 'image';
   const isText = item.kind === 'text';
+  const isApproval = item.kind === 'approval';
   const { x, y } = cornerOf(item);
   const lit = focused && parts.find((m) => m.id === focused);
   const strokes = marks.filter((m) => m.kind === 'mark' || m.kind === 'stroke');
@@ -97,17 +104,26 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const filled = isText && item.fill;
   const onColor = filled ? { color: lettersOn(filled) } : undefined;
   return (
-    <article ref={ref} className={`node concept-node${isEnd(item) ? ` node-${item.kind}` : ''}${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
+    <article ref={ref} className={`node concept-node${isEnd(item) || isApproval ? ` node-${item.kind}` : ''}${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
       style={{ left: x, top: y, width: widthOf(item), background: filled || undefined }}>
       <header className="node-head" data-title data-draw="box" style={filled ? { background: darker(filled), color: lettersOn(filled) } : undefined}>
-        <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) ? '' : 'is-unnamed'}>{titleOf(item)}</strong></div>
+        <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) ? '' : 'is-unnamed'}>{titleOf(item)}{dot && <Dot isApproved={dot === 'approved'} />}</strong>
+          {(isImage || isText) && (
+            <div className="labels">
+              {(departments[0] || departments.length < 2) && <DepartmentLabel id={departments[0]} task={titleOf(item)} onOpen={(rect) => onDepartment(item.id, rect)} />}
+              {departments.slice(1).map((d) => <DepartmentLabel key={d} id={d} />)}
+            </div>
+          )}
+          {isApproval && <p><span>{countOf(flow, item.id)}</span></p>}
+        </div>
         {(isImage || isText) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
-        {item.kind === 'done' && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
+        {(item.kind === 'done' || isApproval) && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={isApproval && flag === 'ready' ? 'Awaiting approval' : isApproval && flag === 'done' ? 'Approved' : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
       {isImage && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
       {reason && <p className="node-text stopped" data-draw="text" style={onColor}>Blocked: {reason}</p>}
       {waiting && <p className="node-text waiting" data-draw="text" style={onColor}>Needs {waiting}</p>}
+      {isApproval && <ApprovalBody graph={flow} id={item.id} onApprove={onApprove} onGo={onGo} />}
       {isImage && (
         <div className="concept-body">
           <div className="concept-picture" data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
@@ -134,11 +150,8 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
           </div>
           <div className="concept-side">
-            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} hasMarks={strokes.some((m) => m.of === p.id)} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
-            <div className="list-foot">
-              <button type="button" className="add-task" data-list={item.id} title="Add an item with only text">Add item</button>
-              <button type="button" className="add-task" data-add={item.id} title="Draw on the picture to add an item (C)">Mark a part</button>
-            </div>
+            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
+            <button type="button" className="add-task" data-list={item.id}>Add item</button>
           </div>
         </div>
       )}

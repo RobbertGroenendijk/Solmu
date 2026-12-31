@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { approvalOf, approvedBy, isApproved, listNames, neededOf, ruleOf, youIn } from '../lib/approval.js';
-import { approvalFor, canApprove, tasksFor, toApprove } from '../lib/approval-tasks.js';
+import { approvalOf, approveNow, approvedBy, isApproved, listNames, neededOf, ruleOf, youIn } from '../lib/approval.js';
+import { approvalState, canApprove, tasksFor, toApprove, toApproveAlone } from '../lib/approval-tasks.js';
 import { flagName } from '../config.js';
-import { labelOf, newId, nodeOf, pathOf, placeOf, titleOf, trailOf } from '../lib/graph.js';
+import { flagOf, labelOf, newId, nodeOf, pathOf, placeOf, titleOf, trailOf } from '../lib/graph.js';
 import { me } from '../lib/me.js';
 import { loadProjects } from '../lib/projects.js';
 import { isTeam } from '../lib/shared.js';
 import { maySee } from '../lib/team/access.js';
 import { Check, Icon } from './Icons.jsx';
 import { useFold } from './ListLimit.jsx';
-import { momentOf } from './Talk.jsx';
+import { momentOf, nameOf } from './Talk.jsx';
 import { useAccess } from './Team.jsx';
 
 /** For example: 1 of 3 approved. */
@@ -18,24 +18,35 @@ export const countOf = (graph, id) => {
   return tasks.length ? `${tasks.filter((t) => isApproved(nodeOf(graph, id), t.key)).length} of ${tasks.length} approved` : 'Nothing to approve yet';
 };
 
-/** On a task that an approval node lists: orange until it is approved there, and then green. */
+/** On a task that has to be approved: orange until it is, and then green. */
+export const Dot = ({ isApproved: is }) => { const said = is ? 'Approved' : 'Not approved yet'; return <i className={`approval-dot${is ? ' is-approved' : ''}`} role="img" title={said} aria-label={said} />; };
 export function ApprovalDot({ graph, task }) {
-  const state = task.forApproval ? approvalFor(graph, task.key) : null;
-  if (!state) return null;
-  const said = state.isApproved ? 'Approved' : 'Not approved yet';
-  return <i className={`approval-dot${state.isApproved ? ' is-approved' : ''}`} role="img" title={said} aria-label={said} />;
+  const state = task.kind === 'work' && (task.forApproval || task.approved) ? approvalState(graph, task.id) : null;
+  return state && <Dot isApproved={state.isApproved} />;
 }
 
-/** The same in words, in the parameters of a task. */
-export function ApprovalNote({ graph, task }) {
-  const state = approvalFor(graph, task.key);
-  if (!state) return <p className="hint">There is no approval node after it yet.</p>;
-  return state.on.map(({ graph: at, id, node, by }) => (
-    <p key={placeOf(at, id)} className="hint approval-note">
-      <i className={`approval-dot${isApproved(node, task.key) ? ' is-approved' : ''}`} aria-hidden="true" />
-      <span>{isApproved(node, task.key) ? 'Approved' : 'Not approved yet'} on “{labelOf(at, id)}”{by.length > 0 && `, by ${listNames(by, 'and')}`}</span>
-    </p>
-  ));
+/** In the parameters of a task: whether it has to be approved, and by whom it was. what is a word for such a task. */
+export function ApprovalField({ graph, id, set, what = 'task' }) {
+  const task = nodeOf(graph, id);
+  const state = approvalState(graph, id);
+  const isOn = Boolean(state?.approved);
+  const may = canApprove({ flag: flagOf(graph, id) });
+  return (
+    <div className="field">
+      <button type="button" role="checkbox" aria-checked={Boolean(task.forApproval)} className={`tick${task.forApproval ? ' is-on' : ''}`} onClick={() => set({ forApproval: task.forApproval ? undefined : true })}><Check on={Boolean(task.forApproval)} />Include in approval process</button>
+      {state?.on.length > 0 ? state.on.map(({ graph: at, id: nodeId, node, by }) => (
+        <p key={placeOf(at, nodeId)} className="hint approval-note">
+          <i className={`approval-dot${isApproved(node, task.key) ? ' is-approved' : ''}`} aria-hidden="true" />
+          <span>{isApproved(node, task.key) ? 'Approved' : 'Not approved yet'} on “{labelOf(at, nodeId)}”{by.length > 0 && `, by ${listNames(by, 'and')}`}</span>
+        </p>
+      )) : (
+        <>
+          <button type="button" role="checkbox" aria-checked={isOn} disabled={!may} className={`tick approve-here${isOn ? ' is-on' : ''}`} onClick={() => set(isOn ? { approved: undefined } : approveNow())}><Check on={isOn} />Approved</button>
+          <p className="hint">{isOn ? `By ${nameOf(state.approved).replace(/^You$/, 'you')}, ${momentOf(state.approved.at)}.` : !may ? `You can approve this ${what} once it is in review or done.` : task.forApproval ? 'There is no approval node after it, so you can approve it right here.' : 'Works without an approval node.'}</p>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** The tasks on an approval node, each with a tickbox to approve it. On a card only the first few show. */
@@ -173,7 +184,8 @@ export function ApprovalFields({ graph, id, set, onApprove, onGo }) {
 /** In Overview: every approval node where someone can approve something, with what waits for you first. */
 export function WaitingForApproval({ graph, isFirst, onOpen }) {
   const list = toApprove(graph).map((a) => { const you = youIn(a.node); return { ...a, yours: you ? a.tasks.filter((t) => !approvalOf(a.node, you.id, t.key)).length : 0 }; }).sort((a, b) => b.yours - a.yours);
-  if (!list.length) return null;
+  const alone = toApproveAlone(graph);
+  if (!list.length && !alone.length) return null;
   const count = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
   return (
     <>
@@ -186,6 +198,9 @@ export function WaitingForApproval({ graph, isFirst, onOpen }) {
               <small>{yours ? `You can approve ${count(yours)}` : node.approvers.length ? `${count(tasks.length)}, by ${listNames(node.approvers, 'or')}` : 'Nobody is chosen to approve it'}</small>
             </button>
           </li>
+        ))}
+        {alone.map(({ graph: at, id, node }) => (
+          <li key={placeOf(at, id)}><button onClick={() => onOpen(pathOf(at), id)}>{node.name || 'Untitled task'}<small>Not on an approval node. Approve it in its parameters</small></button></li>
         ))}
       </ul>
     </>

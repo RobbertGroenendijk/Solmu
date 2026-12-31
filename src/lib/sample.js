@@ -214,6 +214,7 @@ const everyTaskBoard = () => dated({
   dialogue: { owner: CLEO },
   camp: { owner: BEN, priority: 'urgent', due: inDays(1), spent: 18 },
   'states/early': { priority: 'low' },
+  'charts/one': { approved: { id: 'anna', name: 'Anna', at: ago(2) } },
   map: { owner: CLEO, jira: 'https://example.atlassian.net/browse/QUEST-12' },
   charts: { charts: ['ring', 'bar', 'status', 'departments', 'tiles', 'number'].map((view) => ({ view, scope: 'inside' })) },
 }, example(TASKS_ID, 'How every task feature works', 'Shows what a task can have. Click a card and look at Parameters on the right.', 'Everything on this board is done.', [
@@ -237,7 +238,7 @@ const everyTaskBoard = () => dated({
   { id: 'demo', kind: 'milestone', name: 'Quest in the demo', due: inDays(2), description: 'Runs short: Cleo has more work before it than fits, and does one thing at a time. “What decides the date” in Parameters shows which tasks that comes from.' },
   task('map', 'ui', 'Quest on the map', 'Jira: linked to an issue. The key on the card opens it. The address is made up.', 'todo'),
   task('charts', 'qa', 'Test the quest', 'Visualisers: any task can show charts. This one has all six kinds. Add or remove them in Parameters.', 'todo', holds([
-    sub('one', 'Start of the quest', 'done', 'Talk to everyone.'),
+    sub('one', 'Start of the quest', 'done', 'Talk to everyone. The green dot says that Anna approved this, without an approval node.'),
     sub('two', 'Sneak past the guards', 'progress', 'And run into them on purpose.'),
     sub('three', 'Way back', 'review', 'With and without the loot.'),
     sub('four', 'Quest log', 'todo', 'Texts and markers.', null, 'ui'),

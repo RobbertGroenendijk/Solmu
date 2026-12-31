@@ -97,7 +97,7 @@ export async function asPicture({ box, view, wires }, items) {
     Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
     block(rectOf(node), getComputedStyle(node));
     c.shadowColor = 'transparent';
-    for (const el of node.querySelectorAll('[data-draw]')) {
+    for (const el of node.querySelectorAll('[data-draw], .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .check')) {
       const [r, style] = [rectOf(el), getComputedStyle(el)];
       if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
@@ -120,7 +120,8 @@ export async function asPicture({ box, view, wires }, items) {
         }
         c.restore();
       } else if (el.dataset.draw === 'text') text(el, r, style);
-      else { block(r, style); if (el.dataset.draw === 'badge') text(el, r, style, true); }
+      else if (el.matches('.merged-source > span')) text(el.firstChild, r, style); // Without what is below the name.
+      else { block(r, style); if (el.dataset.draw === 'badge' || el.matches('.label')) text(el, r, style, true); if (el.matches('.check') && el.firstChild) text({ textContent: '✓' }, r, style, true); }
     }
   }
   // The pins that have a wire.

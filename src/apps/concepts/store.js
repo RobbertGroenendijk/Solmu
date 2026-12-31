@@ -2,6 +2,7 @@
 // the task graph has. A canvas belongs to a project. When a team shares its projects, canvases still stay in this browser.
 //   canvases   by the id of the project: { items, rev }
 //   pictures   by their own id: { blob, w, h, at }
+import { departmentsFor, learnDepartments } from '../../lib/departments.js';
 import { newId } from '../../lib/graph.js';
 import { merged, picturesIn, readItems } from './items.js';
 
@@ -96,7 +97,7 @@ export async function tidyPictures(now = Date.now()) {
 const asText = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
 const PICTURE = /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
 
-/** { items, pictures: { id: { data, w, h } } }, or null when there is nothing on the canvas. */
+/** { items, pictures: { id: { data, w, h } }, departments }, or null when there is nothing on the canvas. */
 export async function canvasFile(project) {
   const { items } = await loadCanvas(project);
   if (!items.length) return null;
@@ -105,12 +106,14 @@ export async function canvasFile(project) {
     const p = await loadPicture(id); // eslint-disable-line no-await-in-loop
     if (p) pictures[id] = { data: await asText(p.blob), w: p.w, h: p.h }; // eslint-disable-line no-await-in-loop
   }
-  return { items, pictures };
+  // With the departments in it, for a browser that doesn't have those.
+  return { items, pictures, departments: departmentsFor({ nodes: items }) };
 }
 /** Puts such a canvas in a project, in place of what is there. */
 export async function putCanvas(project, file) {
   const items = readItems(file?.items);
   if (!items.length) return;
+  learnDepartments(file.departments);
   const names = new Map();
   for (const id of picturesIn(items)) {
     const p = file.pictures?.[id];
