@@ -12,11 +12,12 @@
 
 ## Overview
 
-Solmu is a React app that works without a server. An [optional server](server.md) lets a team share projects. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
+Solmu is a React app that works without a server. A team can share projects through [a database](sharing.md): Supabase, Firebase or Solmu's own server. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
 
 ```mermaid
 flowchart LR
   storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>main board, undo]
+  shared[shared.js<br/>this browser, or a team] <--> storage
   document --> app[App.jsx<br/>selection, actions]
   app --> scene[scene.js<br/>what goes where]
   scene --> view[BoardView.jsx<br/>canvas]
@@ -38,6 +39,10 @@ Two ideas explain most of the code:
 | `src/config.js` | App name, the departments everyone starts with, statuses, priorities, triggers and charts |
 | `src/App.jsx` | Selection, shortcuts, and every action on the open board |
 | `src/styles.css` | All styles |
+| `src/main.jsx` | Starts the app: with a team or without, or with a link that someone opened |
+| `server/` | The server for a team, see [Your own server](server.md) |
+| `firebase/rules.json` | Who may do what in Firebase |
+| `test/` | The tests, and stand-ins for Supabase and Firebase |
 
 In `src/lib/`, without React unless noted:
 
@@ -80,6 +85,7 @@ In `src/lib/`, without React unless noted:
 | `team/kinds.js` | The list of databases it can use. See [Adding a database](adding-a-database.md) |
 | `team/supabase.js`, `team/firebase.js`, `team/server.js` | One of those each |
 | `team/supabase-setup.js` | What runs in Supabase's SQL editor |
+| `team/problem.js` | Errors that the app understands |
 | `team/index.js` | Which one is used, links, and the team that is open |
 | `team/switch.js` | Going from one to another |
 | `storage.js` | Loading and saving the work of a project, also from earlier versions |
@@ -104,7 +110,7 @@ In `src/components/`, the main ones:
 | `Team.jsx` | People, and the state of the connection |
 | `Database.jsx` | Choosing and testing a database |
 | `Root.jsx` | Shows the open project, or the page to manage them |
-| `Manage.jsx` | The page to manage projects and departments |
+| `Manage.jsx` | The page to manage projects, departments and the team |
 | `Timeline.jsx` | The open board on a calendar |
 | `Due.jsx` | Due dates in Parameters and on cards |
 | `Decided.jsx` | The tasks that decide a date |
@@ -137,6 +143,7 @@ graph = {
   align,   // 'top', 'center', 'bottom', or null for the same as the graph it is in
   nodes: [node],
   wires: [{ id, from, to }],
+  boxes,       // Optional group boxes and comment boxes, see boxes.js
   overtime,    // Only on the main board: true when dates include overtime
 }
 
@@ -224,17 +231,24 @@ Everything is in the browser's `localStorage`:
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:example-times` | That older examples got time estimates |
 | `solmu:examples` | That the example of every node was added |
-| `solmu:session`, `solmu:account` | With a team: your session, and who you are |
+| `solmu:folds` | Which cards are collapsed or open |
+| `solmu:connection` | The database that was chosen in this browser |
+| `solmu:first-code` | The code for the first manager, until it is used |
+| `solmu:session`, `solmu:supabase:...`, `solmu:account` | With a team: your session, and who you are |
 | `solmu:place`, `solmu:copy`, `solmu:waiting:...` | With a team: which board you have open, what the database had last, and what still has to be sent |
 | `solmu:snap`, `solmu:grid-size` and so on | Settings, one for each id in `settings.js` |
 
 A tab saves only when it has a change of its own, and takes over what other tabs save. If two tabs change something at the same moment, `save()` puts the changes together.
 
-### Connecting a backend
+### With a team
 
-See [Sharing](sharing.md). The tests for Supabase need PostgreSQL on your computer, and are skipped without it.
+`shared.js` then reads and writes in a database instead. See [Sharing](sharing.md) for how that works.
 
 ## Changing things
+
+### A kind of database
+
+See [Adding a database](adding-a-database.md).
 
 ### Departments
 
@@ -281,13 +295,14 @@ People may have changed the examples they got. An example is only replaced when 
 
 ## Speed
 
-Measured with 8 boards of 360 tasks each, which is far more than most projects have:
+Measured with 10,000 tasks on 100 boards, in Node.js on an ordinary computer:
 
 | | Time |
 | --- | --- |
 | Reading everything that is saved | 130 ms |
-| Working everything out after an edit | 20 to 35 ms |
-| Moving or zooming the canvas, 60 cards | 12 to 16 ms per step |
+| Working out statuses and dates after renaming a task | 55 ms |
+| The same after changing an estimate | 170 ms |
+| Making the text to save | 15 ms |
 
 What keeps it fast:
 
@@ -299,6 +314,10 @@ What keeps it fast:
 ## Tests
 
 `npm test` runs the tests in `test/` with Node's own test runner. They cover `src/lib/` and `server/`; there are no automatic tests for the components.
+
+- `connections.test.js` puts every kind of database through the same test, with several people.
+- The tests for Supabase run its setup on a real PostgreSQL. They need one in `/usr/lib/postgresql`, as on Debian and Ubuntu, and are skipped without it.
+- `large.test.js` has thousands of tasks, and `examples.test.js` checks that the examples show every feature.
 
 `test/helpers.js` makes small graphs:
 

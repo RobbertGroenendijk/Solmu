@@ -8,7 +8,8 @@
 - [Tasks and sub-tasks](#tasks-and-sub-tasks)
 - [Statuses](#statuses)
 - [Wires](#wires)
-- [Kinds of nodes](#kinds-of-nodes)
+- [Kinds of nodes](#kinds-of-nodes): [task](#task-node), [merge](#merge-node), [combine](#combine-node), [split](#split-node), [milestone](#milestone-node), [approval](#approval-node), [visualiser](#visualiser-node), [template](#from-a-template), [notify](#notify-node)
+- [Group boxes and comment boxes](#group-boxes-and-comment-boxes)
 - [Telling people](#telling-people)
 - [Progress](#progress)
 - [Due dates and priorities](#due-dates-and-priorities)
@@ -17,6 +18,7 @@
 - [Settings](#settings)
 - [Searching](#searching)
 - [Shortcuts](#shortcuts)
+- [Working with a team](#working-with-a-team)
 - [Your data](#your-data)
 - [Problems](#problems)
 
@@ -35,6 +37,7 @@ A project is a main board with everything in it. Tasks, wires and merge nodes st
 - add, rename, duplicate and delete projects. Deleting can't be undone, so export the project first if you want a copy;
 - see how far each one is;
 - export a project as a file, or import one from a file as a new project;
+- choose who sees a project, when a [team](#working-with-a-team) shares them;
 - choose which departments a project uses. Tasks that already have another department keep it.
 
 What you had before there were projects is in the first one, *My project*.
@@ -48,6 +51,8 @@ A project uses all departments, unless you turn some off. After that, new depart
 ### People and hours
 
 Each department says how many people it has and how long they work. The dates in the timeline, on cards and at milestones follow from that.
+
+![The page to manage departments](images/departments.png)
 
 | Field | When it is empty | What it does |
 | --- | --- | --- |
@@ -69,7 +74,7 @@ These settings are for all projects, but every project is planned by itself: som
 4. Keep pulling wires to add what comes next. Wire the last task to **Done**.
 5. Click the coloured square on a card to change its status. The task on the main board follows along.
 
-The task *How every node works* on the main board shows each kind of node with an explanation on the card.
+The task *How every node works* on the main board shows each kind of node with an explanation on the card. *How every task feature works* does the same for everything a task can have: statuses, comments, dates, approval, charts and boxes.
 
 ![Every kind of node on one board](images/nodes.png)
 
@@ -101,6 +106,10 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 ![A board with the boards inside it in one view](images/boards.png)
 
+![The example with every feature of a task, and Overview at the right](images/task-features.png)
+
+**Overview** is what Parameters shows when nothing is selected. It lists what is running late, what waits for approval, which tasks can start, how much work each person has, and how estimates compare with the time spent. Click a row to go there.
+
 **Owners** can have a link to their Slack profile. Fold out a sub-task on a card to see its owner and open that link, or select a task to see it in Parameters.
 
 **Jira**: paste the link of an issue to show its key on the task and open it from there. Nothing is read from or written to Jira.
@@ -113,7 +122,7 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 **Time spent**: type how long a task really took under its estimate, or press **+ 1h**, **+ 4h** or **+ 1d** while you go. What you spent comes off the estimate, so dates count only what is left. **Overview**, which Parameters shows when nothing is selected, compares estimates with time spent per department, for finished tasks that have both.
 
-**Comments and history** are at the bottom of Parameters. Write a comment and press **Add comment**, or `Ctrl+Enter`. The first time you fill in your name; you can change it in Settings. The card shows how many comments there are, and you can delete your own. **History** lists what changed, when and by whom: the 40 latest changes for each task, from when this was added. Changes to the same field within ten minutes count as one.
+**Comments and history** are at the bottom of Parameters. Write a comment and press **Add comment**, or `Ctrl+Enter`. The first time you fill in your name, and you can change it in Settings. In a team it is the name of your account. The card shows how many comments there are, and you can delete your own. **History** lists what changed, when and by whom: the 40 latest changes for each task, from when this was added. Changes to the same field within ten minutes count as one.
 
 **Keys**: every task has a key of six characters, shown in Parameters. It stays the same when you rename or move the task. Merge nodes use it to find what they follow.
 
@@ -173,7 +182,7 @@ Waits for tasks on other boards, like an Object Merge in Houdini. A task with su
 - With several, it lists them and is done when all of them are. Each has a port of its own, for work that only waits for that one.
 - Click a task in the list to go there. Parameters of that task shows where it is merged into.
 
-Merge nodes only find tasks that are in the same browser.
+Merge nodes only find tasks in the same project.
 
 ### Combine node
 
@@ -213,6 +222,8 @@ It compares the working days until the date, today included, with the longest ro
 
 ### Approval node
 
+![An approval node, with an orange dot on the tasks that are not approved yet](images/approval.png)
+
 A point where people have to say yes before the work goes on. It lists tasks, each with a tickbox, and what comes after it waits until everything before it is done **and** every task on the list is approved.
 
 **Which tasks are on the list** you choose on the tasks themselves: tick **Include in approval process** in their Parameters. The node lists every ticked task before it, however far back. It stops at an earlier approval node, because what comes before that was approved there. Sub-tasks count one by one. Without any ticked task the node keeps waiting, because nobody looked at anything.
@@ -230,7 +241,7 @@ If an approved task is opened again, it has to be approved again. The other task
 
 **Overview** lists the approval nodes where someone can approve something, with those that wait for you at the top. Comments and the history, at the bottom of Parameters, show who approved what and who changed the list of people.
 
-Who you are depends on where your projects are. In one browser it goes by **Your name** in Settings, so there it is an agreement and not a lock: anyone who uses that browser can fill in another name. When a [team shares its projects](sharing.md), you choose people from the team, and only they can approve, signed in to their own account. Someone who can only view the project can approve too.
+Who you are depends on where your projects are. In one browser it goes by **Your name** in Settings, so there it is an agreement and not a lock: anyone who uses that browser can fill in another name. When a [team shares its projects](#working-with-a-team), you choose people from the team, and only they can approve, signed in to their own account. Someone who can only view the project can approve too.
 
 Anyone who can change the board can also change the list of people, or wire around the node. The history shows changes to the list.
 
@@ -251,6 +262,8 @@ Not a kind of node, but a task you saved before. Select a task and press **Save 
 Tells people about the tasks wired into it. See below.
 
 ## Group boxes and comment boxes
+
+![Two nodes in a group box](images/boxes.png)
 
 Boxes keep a board tidy. They only organise what you see: they have no wires, and change nothing about statuses, progress or the timeline.
 
@@ -290,6 +303,7 @@ A **notify node** listens for the changes you choose:
 | On change | Any change of status |
 | On awaiting | A task can start |
 | On start | A task is in progress |
+| On review | A task is ready to be approved |
 | On block | A task is blocked |
 | On complete | A task is done |
 | On all complete | Everything wired in is done |
@@ -303,7 +317,7 @@ Solmu does not send anything by itself. For email it opens your mail app with th
 
 ## Progress
 
-The bar at the bottom shows the open board. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
+The bar at the bottom shows how many tasks of the open board have each status. With [time estimates](#tasks-and-sub-tasks), a second bar shows the time per department. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
 
 ## Due dates and priorities
 
@@ -394,6 +408,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `depth:1`, `depth:2-3`, `depth:3+`, `depth:<3` | Tasks at that depth. The main board is depth 1 |
 | `in:*attack` | Everything inside a task, however deep |
 | `*attack/*`, `*attack/**` | A path from the main board: directly inside a task, or at any depth |
+| `**/final*` | A name at the end of any path |
 | `dept:audio` | A department, or `dept:none` |
 | `status:blocked` | A status. `status:todo` is To do |
 | `priority:urgent,high` | A priority, also when a sub-task takes it over |
@@ -431,12 +446,60 @@ The **i** in the search bar explains all of this too, with examples to click.
 | Show or hide parameters | `P` | Toolbar |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | Toolbar |
 
+## Working with a team
+
+By default everything is in your own browser. To work on the same projects with others, connect Solmu to a database. One person sets it up, and becomes the first manager.
+
+### Connecting
+
+Open **... > Share with a team**, or **Team** at the top of the page to manage projects.
+
+![Choosing a database](images/database.png)
+
+1. Choose [Supabase](supabase.md), [Firebase](firebase.md) or [your own server](server.md). Supabase is the quickest to try.
+2. Follow the steps, fill in the address and key, and press **Test the connection**. It says what is missing.
+3. Connect, and make your account or sign in.
+4. Choose which projects in this browser to share. They stay in this browser as well.
+
+This is only for your own browser, until you publish the app with the database in it. The links you make take the database along, and Solmu asks people whether they trust it before it connects.
+
+### People and roles
+
+The menu now has **Team**.
+
+![The people in a team, with their roles](images/team.png)
+
+| | Manager | Editor | Viewer |
+| --- | --- | --- | --- |
+| See projects | All | Those they have access to | Those they have access to |
+| Change them | Yes | Yes | |
+| Approve something they were chosen for | Yes | Yes | Yes |
+| Invite people, change roles and access, remove people | Yes | | |
+
+- **Invite someone**: choose a role and which projects they see, and press **Make a link**. It is for one person, works once, and lasts a week. To try it yourself, open it in a private window.
+- **Change a role** in the list. It counts right away.
+- **Limit a project** to some people under **Manage projects**, with **Open to the team**. Or choose the projects of one person under **Team**, with **Sees ... projects**.
+- **Remove someone** with the bin. Their tasks and comments stay.
+- **A forgotten password**: with Supabase and Firebase you get an email, from **Forgot your password?** on the page to sign in. On your own server, a manager makes a link with **New password**.
+
+### Working at the same time
+
+- Changes show up for the others by themselves. If two people change different things about a task, both stay. For the same field, the last one counts.
+- **Undo** only takes back what you did.
+- Without a connection you can go on. The bar at the top says so, and your changes are sent when it is back.
+- Projects, departments and templates are shared. Settings, collapsed cards and the board you have open are your own.
+- Your name on comments and changes is that of your account.
+
+**Sign out** is in the `...` menu. **Disconnect**, under **Team**, goes back to the projects in your own browser. Nothing is removed from the database.
+
 ## Your data
+
+This is about working on your own. When a team shares its projects, they are in the [database](#working-with-a-team) that you chose.
 
 Your work is saved in the browser you use, after every change. That means:
 
-- Nobody else can see them, and you won't find them in another browser or on another device.
-- Clearing the browser's data for the site removes them.
+- Nobody else can see it, and you won't find it in another browser or on another device.
+- Clearing the browser's data for the site removes it.
 - Two tabs with Solmu follow each other, and changes from both are kept. Undo only takes back what you did in that tab.
 
 **Back up everything** in the `...` menu saves all projects, departments and templates in one file. Solmu reminds you when there are changes that no backup has: after a week, or as you choose in Settings. To put a backup back, open **Manage projects** and choose **Import a project or backup**. **Restore** replaces the projects that are here too, and leaves others alone. **Add as copies** keeps both.
@@ -447,12 +510,6 @@ You start with four example tasks. *Make a character model* and *Make an attack*
 
 **Reset the examples** in the `...` menu makes the four example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 
-### Sharing with a team
-
-**... > Share with a team** connects Solmu to a database, so that several people work on the same projects. You choose which kind, follow the steps, and test the connection. [Supabase](supabase.md) is the quickest to try.
-
-After that the menu has **Team**, where a manager invites people, chooses whether someone is a manager, editor or viewer, and which projects they see. **Disconnect** brings back the projects in your own browser.
-
 ### Large projects
 
 Solmu works with more than 10,000 tasks in one project. It is quickest when they are spread over many boards, because a board only draws what is on it.
@@ -460,6 +517,10 @@ Solmu works with more than 10,000 tasks in one project. It is quickest when they
 The limit is the room that a browser gives to one site, which is about five million characters for all your projects together. A task takes about 220 of those. Descriptions, comments and the history of changes come on top, so a project that has been in use for a while can fill it with around 10,000 tasks. When it is full, a red message says that your work is not saved.
 
 ## Problems
+
+**"Your last change was not accepted, so it was taken back."** The database refused it, for example because someone just changed your role or your access to the project.
+
+**"Solmu can't open your team."** The page says why, such as a database that can't be reached or is not set up yet. **Change database** lets you check the connection, or go back to only this browser.
 
 **"Not saved. This browser is full or blocks storage."** The browser has no room left, or it does not let the site keep data, for example in a private window. Use **Back up everything** before you close the page.
 

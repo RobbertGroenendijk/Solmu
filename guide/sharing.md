@@ -1,6 +1,6 @@
 # Sharing
 
-Solmu can keep projects in one browser, or share them with a team through a database. It starts in the browser, where nobody signs in. **... > Share with a team** lets you choose a database, test it, and connect. After that the same page, **... > Team**, is where you invite people and choose their roles.
+Solmu can keep projects in one browser, or share them with a team through a database. It starts in the browser, where nobody signs in. **... > Share with a team** lets you choose a database, test it, and connect. After that the same page, **... > Team**, is where you invite people and choose their roles. The [user guide](user-guide.md#working-with-a-team) explains it for the people who use it. This page is about how it works.
 
 | | |
 | --- | --- |

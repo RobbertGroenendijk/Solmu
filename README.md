@@ -2,44 +2,62 @@
 
 A node-based dependency tracker for game development. It is inspired by Houdini's network editor, and flows from left to right: a board starts on one side, departments add the tasks it takes, and it ends at done.
 
-**[Open Solmu](https://robbertgroenendijk.github.io/Solmu/)**. It runs in your browser, without an account.
+**[Open Solmu](https://robbertgroenendijk.github.io/Solmu/)**. It runs in your browser, without an account. When you want to work with others, you connect it to a database.
 
 ![A board in Solmu, with tasks from several departments wired together](guide/images/overview.png)
 
 ## What it does
 
-- **Shows what waits for what.** Wire tasks and sub-tasks together. A task turns to *awaiting* by itself once everything before it is done.
-- **Breaks work up as far as you like.** Every task has a board of its own, for the tasks inside it.
-- **Starts from one main board.** It works like any other board, and everything else is inside its tasks.
-- **Adds up time estimates** per department, for every board.
-- **Plans per person.** Tasks with the same owner come after each other, and you see how much work everyone has left.
-- **Learns from what work really took**, next to the estimates.
-- **Remembers what was said and changed** on every task, and keeps templates for work that comes back.
-- **Warns about dates.** Set due dates and milestones, and see on a timeline what won't be ready in time, and which tasks decide that.
-- **Finds any task.** Search by name, department, owner, priority or due date, on every board at once.
-- **Connects separate boards.** A merge node waits for tasks anywhere else.
-- **Shows progress** at any point, in rings, bars, tiles or numbers.
+**Boards and tasks**
+
+- **Shows what waits for what.** Wire tasks and sub-tasks together. A task turns to *awaiting* by itself once everything before it is done, and what comes after a task that was cut is blocked.
+- **Breaks work up as far as you like.** Every task has a board of its own, for the tasks inside it. It all starts from one main board, and you can have several projects.
+- **Has nodes for more than tasks:** [merge](guide/user-guide.md#merge-node), [combine](guide/user-guide.md#combine-node), [split](guide/user-guide.md#split-node), [milestone](guide/user-guide.md#milestone-node), [approval](guide/user-guide.md#approval-node), [visualiser](guide/user-guide.md#visualiser-node) and [notify](guide/user-guide.md#notify-node).
+- **Keeps boards tidy.** Auto layout stacks parallel work and puts sequential work side by side. Group boxes and comment boxes, as in Houdini, organise the rest.
+- **Finds any task.** Search by name, department, status, owner, priority or due date, with patterns and depth, on every board at once.
+- **Saves work that comes back** as a template.
+
+**Planning**
+
+- **Adds up time estimates** per department, and compares them with the time work really took.
+- **Shows a timeline.** Dates follow from the estimates, what waits for what, and how many people a department has and how long they work. With or without overtime.
+- **Warns about dates.** See which tasks and milestones won't make it, and which tasks decide that.
+- **Shows how much work each person has left.**
+
+**Working together**
+
+- **Shares projects with a team**, through Supabase, Firebase or a server of your own. Managers invite people, choose their role, and decide who sees which project.
+- **Asks for approval.** Chosen people tick off tasks on an approval node before the work goes on.
+- **Remembers what was said and changed** on every task.
 - **Collects updates for people** and prepares one Slack or email message, instead of one for every change.
-- **Arranges itself**, with parallel work stacked and sequential work side by side.
+- **Links to Jira issues and Slack profiles.**
+
+| | |
+| --- | --- |
+| ![The timeline of the main board](guide/images/timeline.png) | ![The boards of sub-tasks in one view](guide/images/boards.png) |
+| The timeline | Boards inside a board |
+| ![An approval node that lists two tasks](guide/images/approval.png) | ![The page to invite people and choose their roles](guide/images/team.png) |
+| Approving tasks | Managing a team |
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [User guide](guide/user-guide.md) | Nodes, statuses, wires, layout, shortcuts and where your data is |
+| [User guide](guide/user-guide.md) | Everything the app can do, with a list of shortcuts and search filters |
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
-| [Sharing](guide/sharing.md) | How a team shares projects, and choosing a database for it |
+| [Sharing](guide/sharing.md) | Choosing a database for a team, and how sharing works |
 | [Supabase](guide/supabase.md) | The quickest way to try sharing |
 | [Adding a database](guide/adding-a-database.md) | For developers: making Solmu work with another one |
 | [Your own server](guide/server.md) | Running Solmu for a team on your own computer or server |
 | [Firebase](guide/firebase.md) | Doing the same with Firebase |
 | [Contributing](CONTRIBUTING.md) | Setting up, checks before a change, and publishing |
 
-The task *How every node works* in the app shows each kind of node in use.
+In the app itself, the task *How every node works* shows each kind of node, and *How every task feature works* everything a task can have.
 
 ## Good to know
 
-- Your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Back up everything** in the `...` menu for a copy, or **Export this task** to pass one on.
+- Without a database, your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Back up everything** in the `...` menu for a copy.
+- Sharing is new. The server of your own was tested from end to end. Supabase and Firebase were tested with stand-ins, and not on a real project yet. Keep a backup when you try them.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.
 
@@ -52,6 +70,8 @@ git clone https://github.com/RobbertGroenendijk/Solmu.git
 cd Solmu
 npm install
 npm run dev     # http://localhost:5173
+npm test        # the tests
+npm run server  # the server for a team, see guide/server.md
 ```
 
 Built with React and esbuild, and hosted on GitHub Pages.

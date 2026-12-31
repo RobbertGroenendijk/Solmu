@@ -7,7 +7,7 @@ You need Node.js 22 or newer.
 ```bash
 npm install
 npm run dev     # http://localhost:5173, rebuilds when you save. Reload the page to see it.
-npm test        # tests for the rules
+npm test        # the tests
 npm run build   # production build into docs/
 ```
 
@@ -18,8 +18,9 @@ npm run build   # production build into docs/
 1. `npm test` passes. Add a test in `test/` for a new rule or a fixed bug.
 2. Try the change in the browser, on a wide window and at the width of a phone.
 3. If you changed what is saved, open a board that was saved before your change. See [Changing the data format](guide/development.md#changing-the-data-format).
-4. Update the [user guide](guide/user-guide.md) if people will notice the change.
-5. `npm run build`, and commit `docs/` together with the source.
+4. Update the [user guide](guide/user-guide.md) if people will notice the change, and the README if it is something new. Show a new feature in one of the examples.
+5. Something that a team shares has to work with every database. See [Sharing](guide/sharing.md#in-new-code).
+6. `npm run build`, and commit `docs/` together with the source.
 
 ## Conventions
 

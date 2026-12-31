@@ -63,7 +63,7 @@ Give `manage.js` the same options, or it looks at another database.
 
 ### Keep the app on GitHub Pages
 
-People can also go on using the GitHub Pages site, with only the data on your server:
+People can also go on using the GitHub Pages site, with only the data on your server. To try that in one browser, start the server as in step 2, and fill in its address under **... > Share with a team > Your own server**. For everyone:
 
 1. Set `CONNECTION` in `src/config.js` to `{ kind: 'server', address: 'https://solmu.example.com' }`, run `npm run build`, and push.
 2. Start the server with `SOLMU_ORIGINS=https://robbertgroenendijk.github.io`, and `SOLMU_ADDRESS=https://robbertgroenendijk.github.io/Solmu`.
