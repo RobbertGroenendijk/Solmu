@@ -3,12 +3,13 @@
 //
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
 //   kind 'image'   an image node: src (the id of the picture in store.js), name and about (its title and description)
+//   kind 'collage' a collage node: name, about, and what is in collage.js. w is how wide the pictures are together, and h follows
 //   kind 'part'    an item in the list of an image node: on (the id of its image), name, about, color, and fill (how much of the colour
 //                  is in its strokes, in %). It can be only text, so it has no place of its own
 //   kind 'mark'    a stroke on a picture: of (the id of the item that it belongs to), on (the id of its image), width, and points
 //                  [x, y, x, y, ...] in the same numbers as the picture. shape is 'ellipse' or 'rect', 'line' for one that is open, or
 //                  nothing when it was drawn around something. The last point of all but a line is the first one again. x, y, w and h
-//                  are around it
+//                  are around it. In a collage, pic is the id of the picture that it is on
 //   kind 'approval' an approval node: name, and approvers, need and approvals as in lib/approval.js. The key of a task is the id here
 //   kind 'merge'   follows others without a wire: sources (the ids of nodes and list items)
 //   kind 'combine' and 'split'  turn many wires into one, and one into many
@@ -24,7 +25,8 @@
 import { FLAGS } from '../../config.js';
 import { readApproval, readApproved } from '../../lib/approval.js';
 import { newId } from '../../lib/graph.js';
-import { ENDS, ENDS_SIZE, HUB, HUBS } from './cards.js';
+import { ENDS, ENDS_SIZE, HUB, HUBS, hasList } from './cards.js';
+import { ALIGNS, LARGEST_GAP, LAYOUTS, MOST, arrange, surfaceOf } from './collage.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
 const FRESH = ['Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Orange'].map((name) => COLORS.find(([n]) => n === name)[1]); // Those that stand out from each other come first.
@@ -53,12 +55,14 @@ export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src
 export const makeHub = (kind, spot, sources = []) => ({ id: newId(), kind, ...spot, w: HUB, h: 90, ...(kind === 'approval' ? { approvers: [], need: null } : {}), ...(kind === 'merge' ? { sources } : {}) });
 /** An item for the list of an image node. */
 export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
+export const pictureOf = ({ src, w, h }) => ({ id: newId(), src, w, h });
+export const makeCollage = (pictures, w = 560) => { const made = { id: newId(), kind: 'collage', name: '', x: 0, y: 0, w, pictures, layout: 'rows', per: 0, gap: 8, align: 'top' }; return { ...made, h: arrange(made).h }; };
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
 /** Each end is a pin, see wires.js, or { id } for a node as a whole. */
 export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from: from.id, to: to.id, ...(from.pin ? { fromPin: from.pin } : {}), ...(from.side ? { fromSide: from.side } : {}), ...(to.side ? { toSide: to.side } : {}) });
 
 const onImage = (points, image) => points.map((v, i) => (i % 2 ? Math.min(image.y + image.h, Math.max(image.y, v)) : Math.min(image.x + image.w, Math.max(image.x, v))));
-const markWith = (points, part, image, width, shape) => ({ id: newId(), kind: 'mark', of: part.id, ...(shape ? { shape } : {}), points, width: round(width), ...boundsOf(points, width), on: image.id });
+const markWith = (points, part, image, width, shape) => ({ id: newId(), kind: 'mark', of: part.id, ...(shape ? { shape } : {}), points, width: round(width), ...boundsOf(points, width), on: image.id, ...(image.pic ? { pic: image.pic } : {}) });
 /** The same without closing it, such as a line along something. */
 export function makeLine(points, part, image, width) {
   const thin = thinned(onImage(points, image), width / 8).map(round);
@@ -171,12 +175,12 @@ export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.i
 /** Without wires and strokes that lost what they belong to, and without what a merge node followed. */
 export const withoutLoose = (all) => {
   const there = new Map(all.map((i) => [i.id, i.kind]));
-  const isTask = (id) => ['image', 'text', 'part'].includes(there.get(id));
+  const isTask = (id) => ['image', 'collage', 'text', 'part'].includes(there.get(id));
   const items = all.some((i) => i.sources && !i.sources.every(isTask)) ? all.map((i) => (i.sources ? { ...i, sources: i.sources.filter(isTask) } : i)) : all;
   const sources = new Map(items.filter((i) => i.sources).map((i) => [i.id, i.sources]));
   // Only a merge or split node has pins in its list, and a split node has no other way out.
   const isPin = (i) => (there.get(i.from) === 'split' ? Boolean(i.fromPin) : !i.fromPin || Boolean(sources.get(i.from)?.includes(i.fromPin)));
-  const canWire = (id) => ENDS.includes(id) || ['image', 'text', 'part', ...HUBS].includes(there.get(id));
+  const canWire = (id) => ENDS.includes(id) || ['image', 'collage', 'text', 'part', ...HUBS].includes(there.get(id));
   const isLoose = (i) => (i.kind === 'wire' && !(canWire(i.from) && canWire(i.to) && isPin(i))) || (i.kind === 'mark' && there.get(i.of) !== 'part');
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
@@ -186,7 +190,7 @@ const shifted = (i, dx, dy) => (i.kind === 'wire' || i.kind === 'part' ? i : { .
 const within = (from, size, start, long, by) => Math.min(Math.max(by, Math.min(0, start - from)), Math.max(0, start + long - from - size));
 /** Moves one of `all`. A stroke that goes without its picture stays on it. */
 function moveOne(items, all, i, dx, dy) {
-  const image = i.kind === 'mark' && !all.has(i.on) && items.find((o) => o.id === i.on);
+  const image = i.kind === 'mark' && !all.has(i.on) && surfaceOf(items.find((o) => o.id === i.on), i);
   return image ? shifted(i, within(i.x, i.w, image.x, image.w, dx), within(i.y, i.h, image.y, image.h, dy)) : shifted(i, dx, dy);
 }
 /** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. A text with a card of its own stays one. */
@@ -199,9 +203,10 @@ export function moved(items, ids, dx, dy) {
 export function resized(items, id, w, h = null) {
   const item = items.find((i) => i.id === id);
   if (!item || !(w >= 1)) return items;
+  if (item.kind === 'collage') return rearranged(items, id, { w: round(w) });
   if (item.kind === 'text') return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
   if (item.kind === 'mark') {
-    const image = items.find((i) => i.id === item.on);
+    const image = surfaceOf(items.find((i) => i.id === item.on), item);
     const was = boundsOf(item.points);
     const [nw, nh] = [Math.min(Math.max(1, w - item.width), image.x + image.w - was.x), Math.min(Math.max(1, (h ?? item.h) - item.width), image.y + image.h - was.y)];
     const points = item.points.map((v, k) => round(k % 2 ? was.y + ((v - was.y) * nh) / (was.h || 1) : was.x + ((v - was.x) * nw) / (was.w || 1)));
@@ -217,19 +222,34 @@ export function resized(items, id, w, h = null) {
     return next;
   });
 }
+/** Changes a collage: its pictures, how they are arranged, or its width. Strokes stay on the same spot of their picture, and go with it. */
+export function rearranged(items, id, patch) {
+  const was = items.find((i) => i.id === id);
+  if (was?.kind !== 'collage') return items;
+  const now = { ...was, ...patch };
+  now.h = arrange(now).h;
+  const [before, after] = [was, now].map((i) => new Map(arrange(i).rects.map((r) => [r.id, r])));
+  return items.filter((i) => i.on !== id || !i.pic || after.has(i.pic)).map((i) => {
+    if (i.id === id) return now;
+    const [a, b] = [before.get(i.pic), after.get(i.pic)];
+    if (i.on !== id || !a || !b || (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)) return i;
+    const points = i.points.map((v, k) => round(k % 2 ? now.y + b.y + ((v - was.y - a.y) * b.h) / a.h : now.x + b.x + ((v - was.x - a.x) * b.w) / a.w));
+    return { ...i, points, ...boundsOf(points, i.width) };
+  });
+}
 export function removed(items, ids) {
   const all = withMarks(items, ids);
   const left = withoutLoose(items.filter((i) => !all.has(i.id)));
   // An image node that loses its last parts keeps the status it got from them, when they agree.
   return left.map((i) => {
-    const parts = i.kind === 'image' && !i.status ? items.filter((p) => p.kind === 'part' && p.on === i.id) : [];
+    const parts = hasList(i) && !i.status ? items.filter((p) => p.kind === 'part' && p.on === i.id) : [];
     return parts.length && parts[0].status && parts.every((p) => all.has(p.id) && p.status === parts[0].status) ? { ...i, status: parts[0].status } : i;
   });
 }
 /** The other way around: the first parts of an image node take over its status. */
 export const settled = (items) => items.map((i) => {
-  if (i.kind !== 'image' && i.kind !== 'part') return i;
-  const image = i.kind === 'image' ? i : items.find((o) => o.id === i.on);
+  if (!hasList(i) && i.kind !== 'part') return i;
+  const image = hasList(i) ? i : items.find((o) => o.id === i.on);
   if (!image?.status || image.status === 'cut') return i;
   const parts = items.filter((p) => p.kind === 'part' && p.on === image.id);
   if (!parts.length) return i;
@@ -304,18 +324,27 @@ export function readItems(raw) {
       return [part, { id: `${i.id}-1`, kind: 'mark', of: i.id, on: i.on, ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), points: i.points, width, ...boundsOf(i.points, width) }];
     }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && !['stroke', 'mark'].includes(i.kind) ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && i.kind === 'image' ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) ? careIn(i) : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && !hasList(i) ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && !['stroke', 'mark'].includes(i.kind) ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && hasList(i) ? { about: i.about } : {}), ...(hasList(i) || i.kind === 'text' ? careIn(i) : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
+    if (i.kind === 'collage' && Array.isArray(i.pictures)) {
+      const seen = new Set();
+      const pictures = i.pictures.filter((p) => p && [p.id, p.src].every((v) => typeof v === 'string' && ID.test(v)) && [p.w, p.h].every((v) => isNumber(v) && v > 0) && !seen.has(p.id) && seen.add(p.id)).map(({ id, src, w, h }) => ({ id, src, w, h }));
+      const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, layout: LAYOUTS.some(([id]) => id === i.layout) ? i.layout : 'rows', per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: ALIGNS.some(([id]) => id === i.align) ? i.align : 'top' };
+      return { ...made, h: arrange(made).h };
+    }
     if (i.kind === 'approval') return { ...base, ...readApproval(i, (id) => ID.test(id)) };
     if (i.kind === 'merge') return { ...base, sources: [...new Set((Array.isArray(i.sources) ? i.sources : []).filter((id) => typeof id === 'string' && ID.test(id)))] };
     if (i.kind === 'combine' || i.kind === 'split') return base;
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
     if (i.kind === 'stroke' && arePoints(i.points, 2)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
-    if (i.kind === 'mark' && typeof i.of === 'string' && arePoints(i.points, i.shape === 'line' ? 4 : 8)) return { ...base, of: i.of, points: i.points, width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1], ...(['ellipse', 'rect', 'line'].includes(i.shape) ? { shape: i.shape } : {}) };
+    if (i.kind === 'mark' && typeof i.of === 'string' && arePoints(i.points, i.shape === 'line' ? 4 : 8)) return { ...base, of: i.of, points: i.points, width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1], ...(['ellipse', 'rect', 'line'].includes(i.shape) ? { shape: i.shape } : {}), ...(typeof i.pic === 'string' && ID.test(i.pic) ? { pic: i.pic } : {}) };
     return null;
   }).filter(Boolean);
-  const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));
-  return settled(withoutLoose(read.filter((i) => !['part', 'mark'].includes(i.kind) || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
+  const images = new Set(read.filter(hasList).map((i) => i.id));
+  const pictures = new Map(read.filter((i) => i.kind === 'collage').map((i) => [i.id, new Set(i.pictures.map((p) => p.id))])); // A stroke on a collage is on one of its pictures.
+  return settled(withoutLoose(read.filter((i) => !['part', 'mark'].includes(i.kind) || images.has(i.on)).filter((i) => i.kind !== 'mark' || !pictures.has(i.on) || pictures.get(i.on).has(i.pic)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
 }
-export const picturesIn = (items) => [...new Set(items.filter((i) => i.kind === 'image').map((i) => i.src))];
+export const picturesIn = (items) => [...new Set(items.flatMap((i) => (i.kind === 'image' ? [i.src] : i.kind === 'collage' ? i.pictures.map((p) => p.src) : [])))];
+/** The same items with other pictures: names has the new id of each. */
+export const withPictures = (items, names) => { const own = (o) => (names.has(o.src) ? { ...o, src: names.get(o.src) } : o); return items.map((i) => (i.pictures ? { ...i, pictures: i.pictures.map(own) } : own(i))); };

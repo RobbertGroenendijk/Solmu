@@ -4,7 +4,7 @@
 //   pictures   by their own id: { blob, w, h, at }
 import { departmentsFor, learnDepartments } from '../../lib/departments.js';
 import { newId } from '../../lib/graph.js';
-import { merged, picturesIn, readItems } from './items.js';
+import { merged, picturesIn, readItems, withPictures } from './items.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 let opened = null;
@@ -123,5 +123,5 @@ export async function putCanvas(project, file) {
     names.set(id, await addPicture({ blob, w: Number(p.w) || 0, h: Number(p.h) || 0 })); // eslint-disable-line no-await-in-loop
   }
   const now = await loadCanvas(project);
-  await saveCanvas(project, items.map((i) => (names.has(i.src) ? { ...i, src: names.get(i.src) } : i)), now);
+  await saveCanvas(project, withPictures(items, names), now);
 }

@@ -11,6 +11,7 @@ This is a first version. Video, sharing with a team, and links to tasks are not 
 Press **Add node**, double-click an empty spot, or press `Tab` with the mouse over the canvas. Then choose what you want:
 
 - **Image node**: a picture with a title, a description and a list of items that you can draw on the picture for.
+- **Collage node**: several pictures that are arranged for you, with one list. See [Collage nodes](#collage-nodes).
 - **Text node**: a title and text.
 - **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
 - **Merge, combine and split nodes**: see [Merging, combining and splitting](#merging-combining-and-splitting).
@@ -40,6 +41,31 @@ Every new item gets a colour that the picture doesn't have yet. You can change i
 **Click an item in the list** to light up its strokes. The nodes it is wired to stay as they are, and everything else fades. If one of them is out of view, the canvas moves to show them all. Click it again, or an empty spot, to see everything.
 
 **Click a stroke on the picture** to change only that one: drag it or its handle, choose another shape or line width, or press `Delete`. Its item stays, also when it was the last one. Deleting an item takes its strokes with it.
+
+## Collage nodes
+
+![A collage node with five pictures, and an item in its list that is drawn on two of them](images/collage.png)
+
+A collage has as many pictures as you like, next to each other in one node. It has a title, a description and a list with items, just like an image node. An item can have strokes on several of its pictures.
+
+Choose the pictures when you add the node. For more, press **Add pictures** on the node, drop them on it, or select it and paste one.
+
+**Arrangement** in Parameters says how the pictures are placed. They are never cropped.
+
+| Arrangement | What it does |
+| --- | --- |
+| Rows | Fills every row, with pictures of the same height |
+| Columns | Makes all pictures equally wide, each in the shortest column |
+| Grid | Gives every picture the same space |
+| Large first | Makes the first picture large, with the next ones beside it |
+| Side by side | Puts all in one row |
+| Stacked | Puts all below each other |
+
+You can also choose how many go next to each other, the space between them, the width of the collage, and for columns and grids whether pictures align at the top, middle or bottom.
+
+Under **Pictures** you change their order, or take one out. Strokes stay on the same spot of their picture, however you arrange them. When you take a picture out, the strokes on it go too, and the items in the list stay.
+
+A stroke stays on the picture where you start drawing it.
 
 ## Text nodes
 

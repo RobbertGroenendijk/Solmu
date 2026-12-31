@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
+import { LAYOUTS, arrange, perOf, surfaceAt } from '../src/apps/concepts/collage.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
@@ -322,4 +323,60 @@ test('A merge node follows others without a wire', () => {
   const less = tidied(c.removed(items, ids('p')));
   assert.deepEqual([find(less, 'm').sources, order(less)], [['u'], 'aumtv1']);
   assert.deepEqual(c.readItems([{ ...hub('merge', 'm'), sources: ['gone', 5, null] }])[0].sources, []);
+});
+
+const shot = (id, w, h) => ({ id, src: `s-${id}`, w, h });
+const SHOTS = [shot('a', 1600, 900), shot('b', 800, 1200), shot('c', 1000, 1000), shot('d', 1920, 800), shot('e', 600, 900), shot('f', 1500, 1000), shot('g', 1024, 768)];
+const collage = (more) => { const made = { ...c.makeCollage(SHOTS), id: 'k', ...more }; return { ...made, h: arrange(made).h }; };
+
+test('Every arrangement shows all pictures whole, without overlap', () => {
+  for (const [layout] of LAYOUTS) {
+    for (let n = 1; n <= SHOTS.length; n += 1) {
+      for (const [w, gap, per] of [[560, 8, 0], [200, 60, 8], [900, 0, 3]]) {
+        const pictures = SHOTS.slice(0, n);
+        const { rects, h } = arrange({ pictures, layout, per, gap, align: 'bottom', w });
+        const said = `${layout} ${n} ${w}`;
+        assert.deepEqual(rects.map((r) => r.id), pictures.map((p) => p.id), said);
+        rects.forEach((r, i) => {
+          assert.ok(r.x >= -0.2 && r.y >= -0.2 && r.x + r.w <= w + 0.3 && r.y + r.h <= h + 0.3 && r.w > 2 && r.h > 2, `${said} ${JSON.stringify(r)} ${h}`);
+          assert.ok(Math.abs(r.w / r.h / (pictures[i].w / pictures[i].h) - 1) < 0.05, `${said} is cropped`);
+          rects.slice(i + 1).forEach((o) => assert.ok(r.x + r.w <= o.x + 0.3 || o.x + o.w <= r.x + 0.3 || r.y + r.h <= o.y + 0.3 || o.y + o.h <= r.y + 0.3, `${said} overlaps`));
+        });
+      }
+    }
+  }
+  assert.equal(perOf({ pictures: SHOTS, per: 0 }), 3);
+  const auto = arrange(collage()); // As wide as a screen, more or less.
+  assert.ok(560 / auto.h > 0.9 && 560 / auto.h < 2.2);
+  assert.ok(arrange({ ...collage(), pictures: [] }).h > 50);
+  const top = arrange(collage({ layout: 'side' })).rects;
+  assert.ok(top.every((r) => r.y === 0 && Math.abs(r.h - top[0].h) < 0.2));
+});
+
+test('Strokes on a collage go with their picture', () => {
+  const k = collage({ x: 100, y: 100 });
+  const at = (item, id) => { const r = arrange(item).rects.find((p) => p.id === id); return { ...r, x: item.x + r.x, y: item.y + r.y }; };
+  const place = at(k, 'c');
+  const surface = surfaceAt(k, { x: place.x + 5, y: place.y + 5 });
+  assert.deepEqual([surface.id, surface.pic, surface.w], ['k', 'c', place.w]);
+  const m = { ...c.makeShape('rect', { x: place.x + place.w / 4, y: place.y + place.h / 4, w: place.w / 2, h: place.h / 2 }, { id: 'p' }, surface, 2), id: 'm' };
+  const items = [k, part('p', k), m];
+  /** Where the stroke is on its picture, as shares of it. */
+  const share = (all) => { const r = at(find(all, 'k'), 'c'); const { points } = find(all, 'm'); return [(points[0] - r.x) / r.w, (points[1] - r.y) / r.h, (points[4] - r.x) / r.w, (points[5] - r.y) / r.h].map((v) => Math.round(v * 100) / 100); };
+  assert.deepEqual(share(items), [0.25, 0.25, 0.75, 0.75]);
+  for (const patch of [{ layout: 'columns' }, { layout: 'grid', align: 'top', per: 2 }, { w: 1200 }, { pictures: [...SHOTS].reverse() }, { gap: 40 }]) assert.deepEqual(share(c.rearranged(items, 'k', patch)), [0.25, 0.25, 0.75, 0.75], JSON.stringify(patch));
+  assert.deepEqual(share(c.resized(items, 'k', 300)), [0.25, 0.25, 0.75, 0.75]);
+  assert.deepEqual(share(c.moved(items, ids('k'), 40, 30)), [0.25, 0.25, 0.75, 0.75]);
+  // It stays on its picture, and goes when that is taken out. The item in the list stays.
+  const far = find(c.moved(items, ids('m'), 5000, 0), 'm');
+  assert.ok(Math.abs(far.x + far.w - place.x - place.w) < 3);
+  assert.equal(order(c.rearranged(items, 'k', { pictures: SHOTS.filter((p) => p.id !== 'c') })), 'kp');
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  assert.equal(order(c.readItems([k, part('p', k), { ...m, pic: 'gone' }])), 'kp');
+  assert.deepEqual(c.picturesIn(items), SHOTS.map((p) => p.src));
+  assert.equal(c.withPictures(items, new Map([['s-a', 'new']]))[0].pictures[0].src, 'new');
+  const odd = c.readItems([{ ...k, layout: 'x', per: 99, gap: -5, align: 1, pictures: [null, SHOTS[0], SHOTS[0], { ...SHOTS[1], w: 0 }] }])[0];
+  assert.deepEqual([odd.layout, odd.per, odd.gap, odd.align, odd.pictures.length], ['rows', 8, 0, 'top', 1]);
+  // Its status follows the list, as with an image node.
+  assert.equal(flagOf(flowOf(withEnds([k, { ...part('p', k), status: 'done' }])), 'k'), 'done');
 });

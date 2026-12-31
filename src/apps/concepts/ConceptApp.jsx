@@ -16,7 +16,7 @@ import { saveBackup, saveProject } from '../everything.js';
 import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
-import { ENDS, HUB, insideOf, isEnd, isNode, widthOf } from './cards.js';
+import { ENDS, HUB, hasList, insideOf, isEnd, isNode, widthOf } from './cards.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
@@ -76,17 +76,28 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   /** The first node makes the ends go aside, so they have to come in view. */
   const frameFirst = () => { if (isEmpty) setTimeout(() => canvas.current?.frame(), 80); };
 
-  const waiting = useRef([]); // Where the pictures go that you are choosing now, and the pin they are for.
-  const addFiles = async (files, spot = null, from = null) => {
+  const waiting = useRef([]); // Where the pictures go that you are choosing now, the pin they are for, and the collage, as below.
+  /** Every picture gets a node of its own, or they go in a collage: into is the id of one, or 'new'. */
+  const addFiles = async (files, spot = null, from = null, into = null) => {
     const pictures = files.filter((f) => f.type.startsWith('image/'));
     if (!files.length) { say('That can’t be copied from another page. Save the picture first, or copy it and paste it here.'); return; }
-    if (!pictures.length) { say('Only pictures can go in an image node for now.'); return; }
+    if (!pictures.length) { say('Only pictures can be added for now.'); return; }
     setBusy(true);
     const made = [];
     let isFull = false;
     for (const f of pictures) { try { made.push(await takeIn(f)); } catch (error) { isFull ||= /quota/i.test(`${error?.name} ${error?.message}`); } } // eslint-disable-line no-await-in-loop
     setBusy(false);
-    if (made.length) {
+    if (made.length && into === 'new') {
+      const collage = c.makeCollage(made.map(c.pictureOf));
+      const placed = { ...collage, ...insideOf('collage', cornerAt(spot || canvas.current.spot(), widthOf(collage), collage.h + 80, from)) };
+      change((all) => [...all, placed, ...wireTo(all, from, placed.id)]);
+      setSelected(new Set([placed.id]));
+      frameFirst();
+      nameSoon();
+    } else if (made.length && into) {
+      change((all) => c.rearranged(all, into, { pictures: [...(all.find((i) => i.id === into)?.pictures || []), ...made.map(c.pictureOf)] }));
+      setSelected(new Set([into]));
+    } else if (made.length) {
       const columns = Math.ceil(Math.sqrt(made.length));
       const at = spot || canvas.current.spot();
       const [wide, high] = [700, 500]; // Between the corners of two new nodes.
@@ -128,10 +139,11 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const addNode = (kind, spot, from) => {
     if (kind === 'text') { addText(spot, from); return; }
     if (kind === 'merge') { setMerging({ spot, from }); return; }
-    if (kind !== 'image') { addHub(kind, spot, from); return; }
-    waiting.current = [spot, from];
+    if (!hasList({ kind })) { addHub(kind, spot, from); return; }
+    waiting.current = [spot, from, kind === 'collage' ? 'new' : null];
     file.current.click();
   };
+  const addPictures = (id) => { waiting.current = [null, null, id]; file.current.click(); };
   const typed = useCallback((id, text) => {
     setTyping(null);
     change((all) => (all.find((i) => i.id === id)?.text === text ? all : c.patched(all, new Set([id]), { text })));
@@ -180,7 +192,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
     change((all) => c.removed(bridged(all, own), own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -245,7 +257,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const text = e.clipboardData.getData('text/plain').trim();
     if (!files.length && !text) return;
     e.preventDefault();
-    if (files.length) addFiles(files, canvas.current.spot(true)); else addText(canvas.current.spot(true), null, text);
+    if (files.length) addFiles(files, canvas.current.spot(true), null, chosen.length === 1 && chosen[0].kind === 'collage' ? chosen[0].id : null); else addText(canvas.current.spot(true), null, text);
   };
   useEffect(() => {
     const onKey = (e) => keys.current(e);
@@ -278,13 +290,13 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         <button className="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
         <button className="icon-button" title="Show everything (H)" aria-label="Show everything" onClick={() => canvas.current?.frame()}><Icon name="frame" /></button>
         <button className="icon-button" title="Parameters (P)" aria-label="Parameters" aria-pressed={pane} onClick={() => setPane(!pane)}><Icon name="panel" /></button>
-        <input ref={file} type="file" accept="image/*" multiple hidden onCancel={() => { waiting.current = []; }} onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; const [spot, from] = waiting.current; waiting.current = []; if (files.length) addFiles(files, spot, from); }} />
+        <input ref={file} type="file" accept="image/*" multiple hidden onCancel={() => { waiting.current = []; }} onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; const [spot, from, into] = waiting.current; waiting.current = []; if (files.length) addFiles(files, spot, from, into); }} />
       </div>
 
       <main>
         {items && (
           <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
-            onSelect={setSelected} onFocus={focus} onRename={rename} onMove={move} onFlag={mark} onApprove={approve} onGo={go} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
+            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onMove={move} onFlag={mark} onApprove={approve} onGo={go} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
         {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
@@ -299,7 +311,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
+        <ConceptPanel onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => c.rearranged(all, id, patch), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={go} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}

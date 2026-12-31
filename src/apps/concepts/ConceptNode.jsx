@@ -7,7 +7,8 @@ import { MergedList, originOf } from '../../components/Merged.jsx';
 import { flagName } from '../../config.js';
 import { departmentOf } from '../../lib/departments.js';
 import { mergedOf, nodeOf, partsOf, sourcesOf, statusOf } from '../../lib/graph.js';
-import { cornerOf, isEnd, isHub, titleOf, widthOf } from './cards.js';
+import { cornerOf, hasList, isEnd, isHub, titleOf, widthOf } from './cards.js';
+import { arrange } from './collage.js';
 import { lettersOn, lineOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
 import { SIDES, readPin } from './wires.js';
@@ -19,6 +20,12 @@ function Picture({ item }) {
   useEffect(() => { let isGone = false; addressOf(item.src).then((a) => { if (!isGone) setAddress(a); }); return () => { isGone = true; }; }, [item.src]);
   if (address === null) return <div className="concept-missing">This picture is not in this browser</div>;
   return <img src={address} alt={titleOf(item)} draggable={false} />;
+}
+/** All pictures of a collage, where its arrangement puts them. */
+function Collage({ item }) {
+  if (!item.pictures.length) return <div className="concept-missing">Add pictures, or drop them here</div>;
+  const { rects } = arrange(item);
+  return item.pictures.map((p, i) => <div key={p.id} className="collage-picture" style={{ left: rects[i].x, top: rects[i].y, width: rects[i].w, height: rects[i].h }}><Picture item={{ ...p, kind: 'image' }} /></div>);
 }
 
 /** A stroke, with the colour and fill of the item it belongs to. In another colour behind it is what you can press. */
@@ -91,7 +98,7 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * is blocked, and waiting  the names of what it needs first. dot says how its approval stands: 'open', 'approved' or nothing. departments starts with its own, or null. flow is
  * only for nodes that list others. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -109,7 +116,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
     watch.observe(el);
     return () => watch.disconnect();
   });
-  const isImage = item.kind === 'image';
+  const isImage = hasList(item);
   const isText = item.kind === 'text';
   const isApproval = item.kind === 'approval';
   const isMerge = item.kind === 'merge';
@@ -148,8 +155,8 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
       {item.kind === 'combine' && <CombinedList graph={flow} id={item.id} cardKey={item.id} pins={pins} one="concept" onGo={onGo} />}
       {isImage && (
         <div className="concept-body">
-          <div className="concept-picture" data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
-            <Picture item={item} />
+          <div className={`concept-picture${item.kind === 'collage' ? ' is-collage' : ''}`} data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
+            {item.kind === 'collage' ? <Collage item={item} /> : <Picture item={item} />}
             <svg className="concept-marks" viewBox={`${item.x} ${item.y} ${item.w} ${item.h}`} aria-hidden="true">
               {strokes.map((m) => !own.includes(m) && <Mark key={m.id} item={m} part={partOf(m)} isDim={Boolean(lit)} />)}
               {own.length > 0 && (
@@ -174,6 +181,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
           <div className="concept-side">
             {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
             <button type="button" className="add-task" data-list={item.id}>Add item</button>
+            {item.kind === 'collage' && <button type="button" className="add-task" onClick={() => onAddPictures(item.id)}>Add pictures</button>}
           </div>
         </div>
       )}
