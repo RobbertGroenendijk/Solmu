@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
-import { LAYOUTS, arrange, perOf, surfaceAt } from '../src/apps/concepts/collage.js';
+import { LAYOUTS, SIZES, arrange, inOrder as ordered, perOf, surfaceAt, withMore } from '../src/apps/concepts/collage.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
@@ -325,31 +325,31 @@ test('A merge node follows others without a wire', () => {
   assert.deepEqual(c.readItems([{ ...hub('merge', 'm'), sources: ['gone', 5, null] }])[0].sources, []);
 });
 
-const shot = (id, w, h) => ({ id, src: `s-${id}`, w, h });
-const SHOTS = [shot('a', 1600, 900), shot('b', 800, 1200), shot('c', 1000, 1000), shot('d', 1920, 800), shot('e', 600, 900), shot('f', 1500, 1000), shot('g', 1024, 768)];
+const shot = (id, w, h) => ({ id, src: `s-${id}`, w, h, name: `Shot ${id}` });
+const SHOTS = withMore([], [shot('a', 1600, 900), shot('b', 800, 1200), shot('c', 1000, 1000), shot('d', 1920, 800), shot('e', 600, 900), shot('f', 1500, 1000), shot('g', 1024, 768)]);
 const collage = (more) => { const made = { ...c.makeCollage(SHOTS), id: 'k', ...more }; return { ...made, h: arrange(made).h }; };
 
 test('Every arrangement shows all pictures whole, without overlap', () => {
   for (const [layout] of LAYOUTS) {
     for (let n = 1; n <= SHOTS.length; n += 1) {
-      for (const [w, gap, per] of [[560, 8, 0], [200, 60, 8], [900, 0, 3]]) {
+      for (const [w, gap, per, size, shape] of [[560, 8, 0, 'area', 'wide'], [200, 60, 8, 'height', 'tall'], [900, 0, 3, 'scale', 'square'], [700, 20, 0, 'width', 'wide'], [700, 5, 2, 'size', 'wide']]) {
         const pictures = SHOTS.slice(0, n);
-        const { rects, h } = arrange({ pictures, layout, per, gap, align: 'bottom', w });
+        const { rects, h } = arrange({ pictures, layout, per, gap, size, shape, align: 'bottom', w });
         const said = `${layout} ${n} ${w}`;
         assert.deepEqual(rects.map((r) => r.id), pictures.map((p) => p.id), said);
         rects.forEach((r, i) => {
           assert.ok(r.x >= -0.2 && r.y >= -0.2 && r.x + r.w <= w + 0.3 && r.y + r.h <= h + 0.3 && r.w > 2 && r.h > 2, `${said} ${JSON.stringify(r)} ${h}`);
           assert.ok(Math.abs(r.w / r.h / (pictures[i].w / pictures[i].h) - 1) < 0.05, `${said} is cropped`);
-          rects.slice(i + 1).forEach((o) => assert.ok(r.x + r.w <= o.x + 0.3 || o.x + o.w <= r.x + 0.3 || r.y + r.h <= o.y + 0.3 || o.y + o.h <= r.y + 0.3, `${said} overlaps`));
+          if (layout !== 'pile') rects.slice(i + 1).forEach((o) => assert.ok(r.x + r.w <= o.x + 0.3 || o.x + o.w <= r.x + 0.3 || r.y + r.h <= o.y + 0.3 || o.y + o.h <= r.y + 0.3, `${said} overlaps`));
         });
       }
     }
   }
   assert.equal(perOf({ pictures: SHOTS, per: 0 }), 3);
-  const auto = arrange(collage()); // As wide as a screen, more or less.
+  const auto = arrange(collage({ layout: 'rows' })); // As wide as a screen, more or less.
   assert.ok(560 / auto.h > 0.9 && 560 / auto.h < 2.2);
   assert.ok(arrange({ ...collage(), pictures: [] }).h > 50);
-  const top = arrange(collage({ layout: 'side' })).rects;
+  const top = arrange(collage({ layout: 'side', size: 'height' })).rects;
   assert.ok(top.every((r) => r.y === 0 && Math.abs(r.h - top[0].h) < 0.2));
 });
 
@@ -379,4 +379,35 @@ test('Strokes on a collage go with their picture', () => {
   assert.deepEqual([odd.layout, odd.per, odd.gap, odd.align, odd.pictures.length], ['rows', 8, 0, 'top', 1]);
   // Its status follows the list, as with an image node.
   assert.equal(flagOf(flowOf(withEnds([k, { ...part('p', k), status: 'done' }])), 'k'), 'done');
+});
+
+test('Pictures can be made equal in the ways of PureRef', () => {
+  const same = (size, of) => { const { rects } = arrange(collage({ size })); const all = rects.map(of); return Math.max(...all) / Math.min(...all) < 1.02; };
+  assert.deepEqual([same('height', (r) => r.h), same('width', (r) => r.w), same('size', (r) => Math.max(r.w, r.h)), same('area', (r) => r.w * r.h), same('scale', (r) => r.w * r.h)], [true, true, true, true, false]);
+  // Packed closely, and about as wide as asked for.
+  for (const [size] of SIZES) {
+    for (const [shape, low, high] of [['wide', 1.1, 2.6], ['square', 0.7, 1.4], ['tall', 0.4, 0.95]]) {
+      const k = collage({ size, shape, gap: 0 });
+      const { rects, h } = arrange(k);
+      const full = rects.reduce((sum, r) => sum + r.w * r.h, 0) / (k.w * h);
+      assert.ok(full > 0.72 && k.w / h > low && k.w / h < high, `${size} ${shape}: ${full.toFixed(2)} full, ${(k.w / h).toFixed(2)}`);
+    }
+  }
+});
+
+test('Pictures go by when they were added, by name, or in any order', () => {
+  const ids = (list) => list.map((p) => p.id).join('');
+  const mixed = [2, 0, 5, 1, 6, 3, 4].map((i) => SHOTS[i]);
+  assert.equal(ids(ordered(mixed, 'addition')), 'abcdefg');
+  assert.equal(ids(ordered(ordered(mixed, 'addition'), 'addition')), 'gfedcba'); // Again turns it around.
+  assert.equal(ids(ordered([shot('x', 1, 1), shot('b', 1, 1)].map((p, i) => ({ ...p, n: i + 1, name: ['Shot 10', 'shot 9'][i] })), 'name')), 'bx');
+  assert.deepEqual([...ordered(mixed, 'random')].sort((a, b) => a.n - b.n), SHOTS);
+  assert.deepEqual(withMore(mixed, [shot('z', 1, 1)]).at(-1).n, 8);
+  // One from before there were these choices.
+  const { size, shape, ...early } = collage({ layout: 'side' });
+  const read = c.readItems([{ ...early, pictures: early.pictures.map(({ n, name, ...p }) => p) }])[0];
+  assert.deepEqual([read.size, read.shape, read.pictures.map((p) => p.n)], ['height', 'wide', [1, 2, 3, 4, 5, 6, 7]]);
+  // In a stack you draw on the one on top.
+  const k = collage({ layout: 'pile', gap: 10 });
+  assert.equal(surfaceAt(k, { x: k.x + k.w / 2 - 30, y: k.y + k.h / 2 - 30 }).pic, 'a');
 });

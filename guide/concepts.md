@@ -50,18 +50,33 @@ A collage has as many pictures as you like, next to each other in one node. It h
 
 Choose the pictures when you add the node. For more, press **Add pictures** on the node, drop them on it, or select it and paste one.
 
-**Arrangement** in Parameters says how the pictures are placed. They are never cropped.
+If you know PureRef, you will recognise the options in Parameters. Pictures are never cropped.
 
-| Arrangement | What it does |
-| --- | --- |
-| Rows | Fills every row, with pictures of the same height |
-| Columns | Makes all pictures equally wide, each in the shortest column |
-| Grid | Gives every picture the same space |
-| Large first | Makes the first picture large, with the next ones beside it |
-| Side by side | Puts all in one row |
-| Stacked | Puts all below each other |
+**Arrangement** says how the pictures are placed:
 
-You can also choose how many go next to each other, the space between them, the width of the collage, and for columns and grids whether pictures align at the top, middle or bottom.
+| Arrangement | What it does | In PureRef |
+| --- | --- | --- |
+| Optimal | Packs the pictures as close together as they go | Arrange > Optimal |
+| Horizontal | Puts all in one row | Distribute > Horizontal |
+| Vertical | Puts all below each other | Distribute > Vertical |
+| Stack | Puts them on top of each other | Stack |
+| Rows | Fills every row, with pictures of the same height | |
+| Columns | Makes all pictures equally wide, each in the shortest column | |
+| Grid | Gives every picture the same space | |
+| Large first | Makes the first picture large, with the next ones beside it | |
+
+**Make equal** says how large pictures are next to each other, like *Normalize* in PureRef: the same height, width, longest side or area. **As they are** keeps the size that the files have. This is for the first four arrangements. The others decide it themselves.
+
+**Order** sorts the pictures by when you added them, by the name of the file, or randomly. Choose the same one again to turn the order around. For Optimal the order makes no difference.
+
+You can also choose:
+
+- the shape of an optimal collage: wide, square or tall;
+- how many go next to each other, for rows, columns and grids;
+- where pictures align that are not equally high or wide;
+- the space between them, and the width of the collage.
+
+In a **stack**, the first picture is on top. **Next picture** on the node puts it at the back. You see the strokes of the picture on top, and draw on that one. Click an item in the list to bring up the picture it is drawn on.
 
 Under **Pictures** you change their order, or take one out. Strokes stay on the same spot of their picture, however you arrange them. When you take a picture out, the strokes on it go too, and the items in the list stay.
 

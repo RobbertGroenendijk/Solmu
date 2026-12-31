@@ -17,6 +17,7 @@ import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
 import { ENDS, HUB, hasList, insideOf, isEnd, isNode, widthOf } from './cards.js';
+import { withMore } from './collage.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
@@ -95,7 +96,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       frameFirst();
       nameSoon();
     } else if (made.length && into) {
-      change((all) => c.rearranged(all, into, { pictures: [...(all.find((i) => i.id === into)?.pictures || []), ...made.map(c.pictureOf)] }));
+      change((all) => c.rearranged(all, into, { pictures: withMore(all.find((i) => i.id === into)?.pictures || [], made.map(c.pictureOf)) }));
       setSelected(new Set([into]));
     } else if (made.length) {
       const columns = Math.ceil(Math.sqrt(made.length));
@@ -296,7 +297,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       <main>
         {items && (
           <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
-            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onMove={move} onFlag={mark} onApprove={approve} onGo={go} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
+            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onNext={(id) => change((all) => { const [top, ...others] = all.find((i) => i.id === id).pictures; return c.rearranged(all, id, { pictures: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
         {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}

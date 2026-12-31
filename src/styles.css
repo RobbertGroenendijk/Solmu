@@ -1032,11 +1032,15 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .concept-picture img { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
 .concept-picture.is-collage { background: none; }
 .concept-picture.is-collage > .concept-missing { background: #3a3a3a; }
+/* A stack is a pile of its own, so that strokes are always above it. */
+.collage-pictures { position: absolute; inset: 0; isolation: isolate; }
 .collage-picture { position: absolute; background: #3a3a3a; }
 .collage-hint { margin: -6px 0 12px; }
 .thumbs { list-style: none; margin: 0 0 8px; padding: 0; }
 .thumbs li { display: flex; align-items: center; gap: 2px; padding: 3px 0; }
-.thumb { flex: 1; min-width: 0; height: 44px; }
+.thumb { flex: 0 0 72px; height: 44px; }
+.thumb-name { flex: 1; min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.order-hint { margin-top: 4px; }
 .thumb img { display: block; height: 100%; max-width: 100%; object-fit: contain; object-position: left; border-radius: 2px; }
 .is-later .icon { transform: rotate(180deg); }
 .concept-missing { display: grid; place-items: center; height: 100%; padding: 8px; text-align: center; color: var(--muted); }

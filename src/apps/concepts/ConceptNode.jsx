@@ -21,11 +21,11 @@ function Picture({ item }) {
   if (address === null) return <div className="concept-missing">This picture is not in this browser</div>;
   return <img src={address} alt={titleOf(item)} draggable={false} />;
 }
-/** All pictures of a collage, where its arrangement puts them. */
-function Collage({ item }) {
+/** All pictures of a collage, where its arrangement puts them. In a stack, top is the id of the one on top. */
+function Collage({ item, top }) {
   if (!item.pictures.length) return <div className="concept-missing">Add pictures, or drop them here</div>;
   const { rects } = arrange(item);
-  return item.pictures.map((p, i) => <div key={p.id} className="collage-picture" style={{ left: rects[i].x, top: rects[i].y, width: rects[i].w, height: rects[i].h }}><Picture item={{ ...p, kind: 'image' }} /></div>);
+  return <div className="collage-pictures">{item.pictures.map((p, i) => <div key={p.id} className="collage-picture" style={{ left: rects[i].x, top: rects[i].y, width: rects[i].w, height: rects[i].h, ...(item.layout === 'pile' ? { zIndex: p.id === top ? rects.length : rects.length - 1 - i } : {}) }}><Picture item={{ ...p, kind: 'image' }} /></div>)}</div>;
 }
 
 /** A stroke, with the colour and fill of the item it belongs to. In another colour behind it is what you can press. */
@@ -98,7 +98,7 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * is blocked, and waiting  the names of what it needs first. dot says how its approval stands: 'open', 'approved' or nothing. departments starts with its own, or null. flow is
  * only for nodes that list others. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -124,7 +124,10 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const isUsed = hub && (isMerge ? hub.sources.length > 0 : isApproval || (item.kind === 'split' ? partsOf(flow, item.id) : sourcesOf(flow, item.id)).length > 0);
   const { x, y } = cornerOf(item);
   const lit = focused && parts.find((m) => m.id === focused);
-  const strokes = marks.filter((m) => m.kind === 'mark' || m.kind === 'stroke');
+  const isPile = item.kind === 'collage' && item.layout === 'pile';
+  // In a stack you only see the strokes on the picture on top. An item that is lit brings up its own picture.
+  const top = isPile ? marks.find((m) => lit && m.of === lit.id && m.pic)?.pic || item.pictures[0]?.id : null;
+  const strokes = marks.filter((m) => (m.kind === 'mark' || m.kind === 'stroke') && (!isPile || m.pic === top));
   const partOf = (m) => parts.find((o) => o.id === m.of);
   const own = lit ? strokes.filter((m) => m.of === lit.id) : []; // Those of the item that is lit.
   const chosenPart = marks.find((m) => m.id === chosen)?.of || chosen;
@@ -156,7 +159,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
       {isImage && (
         <div className="concept-body">
           <div className={`concept-picture${item.kind === 'collage' ? ' is-collage' : ''}`} data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
-            {item.kind === 'collage' ? <Collage item={item} /> : <Picture item={item} />}
+            {item.kind === 'collage' ? <Collage item={item} top={top} /> : <Picture item={item} />}
             <svg className="concept-marks" viewBox={`${item.x} ${item.y} ${item.w} ${item.h}`} aria-hidden="true">
               {strokes.map((m) => !own.includes(m) && <Mark key={m.id} item={m} part={partOf(m)} isDim={Boolean(lit)} />)}
               {own.length > 0 && (
@@ -173,7 +176,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
             </svg>
             {marks.map((m) => m.kind === 'text' && <div key={m.id} className={`concept-text on-picture${chosen === m.id ? ' is-chosen' : ''}`} data-item={m.id} style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, fontSize: m.size, color: m.color, background: m.fill || undefined }}>{m.text}</div>)}
             {strokes.map((m) => { const o = partOf(m); return o && <b key={m.id} className={`part-number${lit && o !== lit ? ' is-dim' : ''}`} data-draw="badge" style={{ left: m.x - item.x, top: m.y - item.y, background: o.color, color: lettersOn(o.color) }}>{parts.indexOf(o) + 1}</b>; })}
-            {marks.map((m) => m.points && m.id === chosen && (
+            {strokes.map((m) => m.id === chosen && (
               <div key={m.id} className="concept-chosen" style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, height: m.h }}>{m.kind === 'mark' && canResize && <i data-handle={m.id} />}</div>
             ))}
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
@@ -182,6 +185,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
             {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
             <button type="button" className="add-task" data-list={item.id}>Add item</button>
             {item.kind === 'collage' && <button type="button" className="add-task" onClick={() => onAddPictures(item.id)}>Add pictures</button>}
+            {isPile && item.pictures.length > 1 && <button type="button" className="add-task" onClick={() => onNext(item.id)}>Next picture</button>}
           </div>
         </div>
       )}

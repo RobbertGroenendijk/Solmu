@@ -103,14 +103,14 @@ export async function asPicture({ box, view, wires }, items) {
       if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
         if (image.kind === 'collage') block(r, style);
-        const own = image.kind === 'collage' ? arrange(image).rects.map((p, k) => ({ src: image.pictures[k].src, x: r.x + p.x, y: r.y + p.y, w: p.w, h: p.h })) : [{ src: image.src, ...r }];
+        const own = image.kind === 'collage' ? arrange(image).rects.map((p, k) => ({ src: image.pictures[k].src, x: r.x + p.x, y: r.y + p.y, w: p.w, h: p.h })).reverse() : [{ src: image.src, ...r }];
         for (const p of own) {
           const address = await addressOf(p.src); // eslint-disable-line no-await-in-loop
           if (address) c.drawImage(await loadImage(address), p.x, p.y, p.w, p.h); // eslint-disable-line no-await-in-loop
         }
         c.save();
         c.translate(r.x - image.x, r.y - image.y);
-        items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
+        items.forEach((i) => { if (i.on === image.id && i.points && (image.layout !== 'pile' || i.pic === image.pictures[0]?.id)) mark(i); });
         c.restore();
       } else if (el.dataset.draw === 'flag' || el.matches('.dot')) {
         block(r, style);

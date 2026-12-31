@@ -26,7 +26,7 @@ import { FLAGS } from '../../config.js';
 import { readApproval, readApproved } from '../../lib/approval.js';
 import { newId } from '../../lib/graph.js';
 import { ENDS, ENDS_SIZE, HUB, HUBS, hasList } from './cards.js';
-import { ALIGNS, LARGEST_GAP, LAYOUTS, MOST, arrange, surfaceOf } from './collage.js';
+import { SHAPES as OUTLINES, LARGEST_GAP, LAYOUTS, MOST, SIZES, alignsFor, arrange, surfaceOf, withMore } from './collage.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
 const FRESH = ['Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Orange'].map((name) => COLORS.find(([n]) => n === name)[1]); // Those that stand out from each other come first.
@@ -55,8 +55,8 @@ export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src
 export const makeHub = (kind, spot, sources = []) => ({ id: newId(), kind, ...spot, w: HUB, h: 90, ...(kind === 'approval' ? { approvers: [], need: null } : {}), ...(kind === 'merge' ? { sources } : {}) });
 /** An item for the list of an image node. */
 export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
-export const pictureOf = ({ src, w, h }) => ({ id: newId(), src, w, h });
-export const makeCollage = (pictures, w = 560) => { const made = { id: newId(), kind: 'collage', name: '', x: 0, y: 0, w, pictures, layout: 'rows', per: 0, gap: 8, align: 'top' }; return { ...made, h: arrange(made).h }; };
+export const pictureOf = ({ src, w, h, name }) => ({ id: newId(), src, w, h, ...(name ? { name } : {}) });
+export const makeCollage = (pictures, w = 560) => { const made = { id: newId(), kind: 'collage', name: '', x: 0, y: 0, w, pictures: withMore([], pictures), layout: 'optimal', size: 'height', shape: 'wide', per: 0, gap: 8, align: 'top' }; return { ...made, h: arrange(made).h }; };
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
 /** Each end is a pin, see wires.js, or { id } for a node as a whole. */
 export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from: from.id, to: to.id, ...(from.pin ? { fromPin: from.pin } : {}), ...(from.side ? { fromSide: from.side } : {}), ...(to.side ? { toSide: to.side } : {}) });
@@ -329,8 +329,11 @@ export function readItems(raw) {
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
     if (i.kind === 'collage' && Array.isArray(i.pictures)) {
       const seen = new Set();
-      const pictures = i.pictures.filter((p) => p && [p.id, p.src].every((v) => typeof v === 'string' && ID.test(v)) && [p.w, p.h].every((v) => isNumber(v) && v > 0) && !seen.has(p.id) && seen.add(p.id)).map(({ id, src, w, h }) => ({ id, src, w, h }));
-      const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, layout: LAYOUTS.some(([id]) => id === i.layout) ? i.layout : 'rows', per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: ALIGNS.some(([id]) => id === i.align) ? i.align : 'top' };
+      const pictures = i.pictures.filter((p) => p && [p.id, p.src].every((v) => typeof v === 'string' && ID.test(v)) && [p.w, p.h].every((v) => isNumber(v) && v > 0) && !seen.has(p.id) && seen.add(p.id)).map(({ id, src, w, h, name, n }, k) => ({ id, src, w, h, ...(typeof name === 'string' && name ? { name } : {}), n: Number.isInteger(n) && n > 0 ? n : k + 1 }));
+      // Before there was a choice, pictures in a row were equally high, and those below each other equally wide.
+      const oneOf = (list, v, other) => (list.some(([id]) => id === v) ? v : other);
+      const layout = oneOf(LAYOUTS, i.layout, 'rows');
+      const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, layout, size: oneOf(SIZES, i.size, layout === 'stack' ? 'width' : 'height'), shape: oneOf(OUTLINES, i.shape, 'wide'), per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: oneOf(alignsFor(layout), i.align, 'top') };
       return { ...made, h: arrange(made).h };
     }
     if (i.kind === 'approval') return { ...base, ...readApproval(i, (id) => ID.test(id)) };

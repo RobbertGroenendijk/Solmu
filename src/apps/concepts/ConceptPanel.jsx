@@ -9,7 +9,7 @@ import Typed from '../../components/Typed.jsx';
 import { flagName } from '../../config.js';
 import { cutReason, flagOf, labelOf as nameIn, locate, partsOf as splitInto, sourcesOf } from '../../lib/graph.js';
 import { HUBS, hasList, isEnd, isHub, nameOf, partsOf, titleOf } from './cards.js';
-import { ALIGNS, HINTS, LARGEST_GAP, LAYOUTS, MOST, hasAlign, hasPer, perOf } from './collage.js';
+import { HINTS, LARGEST_GAP, LAYOUTS, MOST, SHAPES as OUTLINES, SIZES, alignsFor, hasAlign, hasOrder, hasPer, hasSize, inOrder, perOf } from './collage.js';
 import { keyOf, startOf, turned, wireProblem } from './flow.js';
 import { COLORS, SHAPES, lettersOn } from './items.js';
 import { addressOf } from './store.js';
@@ -73,13 +73,15 @@ function Thumb({ src }) {
 }
 /** The pictures of a collage in their order, and how they are arranged. */
 function CollageFields({ item, onArrange, onAddPictures }) {
-  const { pictures, layout, per, gap, align } = item;
+  const { pictures, layout, size, shape, per, gap, align } = item;
   const set = (patch, group) => onArrange(item.id, patch, group);
   const swap = (i, j) => { const next = [...pictures]; [next[i], next[j]] = [next[j], next[i]]; set({ pictures: next }); };
   return (
     <>
       <Choice name="Arrangement" columns={3} options={LAYOUTS} value={layout} onChange={(id) => set({ layout: id })} />
       <p className="hint collage-hint">{HINTS[layout]}</p>
+      {hasSize(layout) && <Choice name="Make equal" columns={3} options={SIZES} value={size} onChange={(id) => set({ size: id })} />}
+      {layout === 'optimal' && <Choice name="Shape of the collage" options={OUTLINES} value={shape} onChange={(id) => set({ shape: id })} />}
       {hasPer(layout) && (
         <label className="field"><span>{layout === 'rows' ? 'Next to each other, about' : 'Next to each other'}</span>
           <select value={per} onChange={(e) => set({ per: Number(e.target.value) })}>
@@ -88,13 +90,19 @@ function CollageFields({ item, onArrange, onAddPictures }) {
           </select>
         </label>
       )}
-      {hasAlign(layout) && <Choice name="Align" options={ALIGNS} value={align} onChange={(id) => set({ align: id })} />}
-      <Slider id={item.id} name="Space between" unit=" px" min={0} max={LARGEST_GAP} value={gap} onChange={(v) => set({ gap: v }, 'gap')} />
+      {hasAlign(layout, size) && <Choice name="Align" options={alignsFor(layout)} value={align} onChange={(id) => set({ align: id })} />}
+      <Slider id={item.id} name={layout === 'pile' ? 'How far they stick out' : 'Space between'} unit=" px" min={0} max={LARGEST_GAP} value={gap} onChange={(v) => set({ gap: v }, 'gap')} />
+      {hasOrder(layout) && pictures.length > 1 && (
+        <div className="field"><span>Order</span>
+          <div className="segments" role="group" aria-label="Order">{[['addition', 'By addition'], ['name', 'By name'], ['random', 'Randomly']].map(([by, name]) => <button key={by} type="button" onClick={() => set({ pictures: inOrder(pictures, by) })}>{name}</button>)}</div>
+          <p className="hint order-hint">Choose the same one again to turn it around.</p>
+        </div>
+      )}
       <div className="field"><span>Pictures</span>
         {pictures.length > 0 && (
           <ol className="thumbs">
             {pictures.map((p, i) => (
-              <li key={p.id}><Thumb src={p.src} />
+              <li key={p.id}><Thumb src={p.src} /><span className="thumb-name" title={p.name}>{p.name}</span>
                 <button className="icon-button" title="Earlier" aria-label={`Move picture ${i + 1} earlier`} disabled={!i} onClick={() => swap(i, i - 1)}><Icon name="up" /></button>
                 <button className="icon-button is-later" title="Later" aria-label={`Move picture ${i + 1} later`} disabled={i === pictures.length - 1} onClick={() => swap(i, i + 1)}><Icon name="up" /></button>
                 <button className="icon-button" title="Take out, with what is drawn on it" aria-label={`Take out picture ${i + 1}`} onClick={() => set({ pictures: pictures.filter((o) => o !== p) })}><Icon name="close" /></button>
