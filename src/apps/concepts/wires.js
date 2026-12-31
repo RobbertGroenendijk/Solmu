@@ -1,4 +1,4 @@
-// The pins of nodes, and the wires between them. Every node has four pins, and every marked part of a picture has one of its own at
+// The pins of nodes, and the wires between them. Every node has a pin at the left and one at the right, and every marked part of a picture has one of its own at
 // the right of its row. Merge and split nodes have those too, for what they list, and a combine node has one at the left for every wire
 // that comes in, and a free one. A wire remembers the pin that it was pulled from or dropped on. Dropped on a node as a whole, it takes the
 // pins that are nearest to each other.
@@ -8,8 +8,8 @@
 // for rows that are folded away.
 import { cornerOf, isNode } from './cards.js';
 
-export const SIDES = ['top', 'right', 'bottom', 'left'];
-const DIRS = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
+export const SIDES = ['left', 'right'];
+const DIRS = { left: [-1, 0], right: [1, 0] };
 export const GREY = '#9c9c9c';
 const STANDS = { done: '#62b86f', cut: '#ab6ee8' }; // As in the task graph: what comes from done or cut work.
 const LOOSE = '#626262';
@@ -33,7 +33,7 @@ export function pinsOf(item, known, sizes) {
   const { x, y } = cornerOf(node);
   if (item.kind === 'part') return size.rows[item.id] === undefined ? [] : [{ id: item.id, x: x + size.w, y: y + size.rows[item.id], dir: DIRS.right }];
   if (!isNode(item)) return [];
-  const spots = { top: [x + size.w / 2, y], right: [x + size.w, y + size.head], bottom: [x + size.w / 2, y + size.h], left: [x, y + size.head] };
+  const spots = { left: [x, y + size.head], right: [x + size.w, y + size.head] };
   const all = SIDES.map((side) => ({ id: item.id, side, x: spots[side][0], y: spots[side][1], dir: DIRS[side] }));
   if (!['merge', 'split', 'combine'].includes(item.kind)) return all;
   const rows = Object.entries(size.rows).filter(([key]) => key !== 'more').map(([key, at]) => (key.startsWith('in ')
@@ -51,7 +51,7 @@ function bendsOf(a, b) {
   const [dx, dy] = b.dir || [-a.dir[0], -a.dir[1]];
   return [{ x: a.x + a.dir[0] * pull, y: a.y + a.dir[1] * pull }, { x: b.x + dx * pull, y: b.y + dy * pull }];
 }
-/** An arrow halfway the line, that points at what comes after. Nodes can be wired at any side, so the pins alone don't tell. */
+/** An arrow halfway the line, that points at what comes after. Nodes can be wired at either side, so the pins alone don't tell. */
 function arrowOf(a, b, width) {
   if (Math.hypot(b.x - a.x, b.y - a.y) < 44) return '';
   const [p, q] = bendsOf(a, b);

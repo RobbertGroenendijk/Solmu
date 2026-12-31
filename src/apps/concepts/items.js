@@ -299,7 +299,7 @@ export function merged(base, mine, theirs) {
 }
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
-const SIDES = ['top', 'right', 'bottom', 'left'];
+const SIDES = ['left', 'right']; // There were pins at the top and bottom too. Wires on those now take the side that fits best.
 const ID = /^[\w-]{1,60}$/;
 const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 const arePoints = (points, least) => Array.isArray(points) && points.length >= least && points.length % 2 === 0 && points.every(isNumber);

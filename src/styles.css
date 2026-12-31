@@ -1024,8 +1024,6 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .concept-node > .port { z-index: 3; }
 .concept .port-left { left: -15px; top: 7px; }
 .concept .port-right { left: auto; right: -15px; top: 7px; }
-.concept .port-top { left: calc(50% - 15px); top: -15px; }
-.concept .port-bottom { left: calc(50% - 15px); top: auto; bottom: -15px; }
 .concept .port:not(.port-out)::after { width: 13px; height: 13px; }
 .concept-body { display: flex; align-items: flex-start; padding: 8px 0 8px 8px; }
 .concept-picture { position: relative; flex: none; margin-right: 8px; background: #3a3a3a; user-select: none; }

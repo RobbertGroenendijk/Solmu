@@ -68,7 +68,7 @@ export function tidied(all) {
 /**
  * Which end of a new wire comes first: [from, to]. Some only have one way to go: nothing comes before the start or a merge node, or
  * after done, list items and the pins of a merge or split node are where wires start, and the pins of a combine node are where they
- * end, like a split node as a whole. Otherwise it is the one you pull from, but what you pull from the left or top comes before it.
+ * end, like a split node as a whole. Otherwise it is the one you pull from, but what you pull from the left comes before it.
  */
 export function inOrder(known, a, b) {
   const kindOf = (end) => known.get(end.id)?.kind;
@@ -79,7 +79,7 @@ export function inOrder(known, a, b) {
   if (isLast(a) !== isLast(b)) return isLast(a) ? [b, a] : [a, b];
   if (isFirst(a) !== isFirst(b)) return isFirst(a) ? [a, b] : [b, a];
   if (isFirst(a)) return [a, b];
-  return ['left', 'top'].includes(a.side) && !['left', 'top'].includes(b.side) ? [b, a] : [a, b];
+  return a.side === 'left' && b.side !== 'left' ? [b, a] : [a, b];
 }
 
 /** Why a wire can't go from one to the other, or null. They are pins, or ids. Items are with the ends. */

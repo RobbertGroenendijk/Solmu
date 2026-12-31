@@ -32,7 +32,7 @@ import { tasksIn, useBoard } from './useRequests.js';
 
 const USES = ['snap', 'grid-size', 'grid', 'reach', 'wheel', 'panel', 'remind']; // The settings that this app has something to do with.
 const TEXT = 260; // The width of a new text node.
-const OPPOSITE = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
+const OPPOSITE = { left: 'right', right: 'left' };
 const isTyping = (el) => el?.closest?.('input, textarea, select');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -78,9 +78,9 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   // ---- New nodes ----
 
   /** The corner of a new node of this size. Pulled from a pin, the pin that faces it lands on the spot. */
-  const cornerAt = (spot, w, h, from) => {
-    const [dx, dy] = from?.dir || [0, 0];
-    const at = !from ? spot : { x: spot.x - (dx < 0 ? w : dx ? 0 : w / 2), y: spot.y - (dy < 0 ? h : dy ? 0 : 22) };
+  const cornerAt = (spot, w, from) => {
+    const [dx] = from?.dir || [0];
+    const at = !from ? spot : { x: spot.x - (dx < 0 ? w : 0), y: spot.y - 22 };
     return { x: land(at.x), y: land(at.y) };
   };
   /** The wire between a new node and the pin that it was pulled from, if any. */
@@ -101,7 +101,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     setBusy(false);
     if (made.length && into === 'new') {
       const collage = c.makeCollage(made.map(c.pictureOf));
-      const placed = { ...collage, ...insideOf('collage', cornerAt(spot || canvas.current.spot(), widthOf(collage), collage.h + 80, from)) };
+      const placed = { ...collage, ...insideOf('collage', cornerAt(spot || canvas.current.spot(), widthOf(collage), from)) };
       change((all) => [...all, placed, ...wireTo(all, from, placed.id)]);
       setSelected(new Set([placed.id]));
       frameFirst();
@@ -118,7 +118,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         const image = c.makeImage(src, name, { x: 0, y: 0, w: Math.round(w * f), h: Math.round(h * f) });
         const [nodeW, nodeH] = [widthOf(image), image.h + 60];
         // Without a spot of their own, all of them together go in the middle.
-        const first = spot ? cornerAt(at, nodeW, nodeH, from) : { x: at.x - ((columns - 1) * wide + nodeW) / 2, y: at.y - ((Math.ceil(made.length / columns) - 1) * high + nodeH) / 2 };
+        const first = spot ? cornerAt(at, nodeW, from) : { x: at.x - ((columns - 1) * wide + nodeW) / 2, y: at.y - ((Math.ceil(made.length / columns) - 1) * high + nodeH) / 2 };
         return { ...image, ...insideOf('image', { x: land(first.x + (k % columns) * wide), y: land(first.y + Math.floor(k / columns) * high) }) };
       });
       change((all) => [...all, ...placed, ...placed.flatMap((i) => wireTo(all, from, i.id))]);
@@ -130,14 +130,14 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (lost) say(isFull ? 'There is no room left in this browser for more pictures.' : `${lost === 1 ? 'One picture' : `${lost} pictures`} could not be read.`);
   };
   const addText = (spot, from = null, text = '') => {
-    const made = { ...c.makeText({ ...insideOf('text', cornerAt(spot, TEXT, 90, from)), w: TEXT, h: 40 }, { size: 16, color: c.COLORS[0][1], fill: null }), text };
+    const made = { ...c.makeText({ ...insideOf('text', cornerAt(spot, TEXT, from)), w: TEXT, h: 40 }, { size: 16, color: c.COLORS[0][1], fill: null }), text };
     change((all) => [...all, made, ...wireTo(all, from, made.id)]);
     setSelected(new Set([made.id]));
     frameFirst();
     if (!text) setTyping(made.id);
   };
   const addHub = (kind, spot, from, sources) => {
-    const made = c.makeHub(kind, insideOf(kind, cornerAt(spot, HUB, 100, from)), sources);
+    const made = c.makeHub(kind, insideOf(kind, cornerAt(spot, HUB, from)), sources);
     change((all) => [...all, made, ...wireTo([...all, made], from, made.id)]);
     setSelected(new Set([made.id]));
     frameFirst();
@@ -150,7 +150,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const canMerge = () => mergeSources(flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) });
   const addNode = (kind, spot, from) => {
     if (kind === 'request') {
-      const made = c.makeRequest(insideOf(kind, cornerAt(spot, 300, 120, from)), me().name);
+      const made = c.makeRequest(insideOf(kind, cornerAt(spot, 300, from)), me().name);
       change((all) => [...all, made, ...wireTo([...all, made], from, made.id)]);
       setSelected(new Set([made.id]));
       frameFirst();

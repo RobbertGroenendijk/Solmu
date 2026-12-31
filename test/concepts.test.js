@@ -86,7 +86,7 @@ test('Marked parts can be shapes, and change afterwards', () => {
   assert.deepEqual(find(c.resized([a, rect], 'p', 5000, 5000), 'p').points.slice(2, 6), [500, 200, 500, 400]);
 });
 
-test('A node has four pins, and a marked part has one behind its row', () => {
+test('A node has a pin on either side, and a marked part has one behind its row', () => {
   const [a, t] = [image('a', 0, 0), text('t', 1000, 44)];
   const p = part('p', a);
   const items = [a, p, t];
@@ -94,7 +94,7 @@ test('A node has four pins, and a marked part has one behind its row', () => {
   const sizes = { a: { w: 600, h: 400, head: 22, rows: { p: 90 } }, t: { w: 200, h: 80, head: 22, rows: {} } };
   const { x, y } = cornerOf(a);
   assert.deepEqual(insideOf('image', { x, y }), { x: 0, y: 0 });
-  assert.deepEqual(pinsOf(a, known, sizes).map((pin) => [pin.side, pin.x - x, pin.y - y]), [['top', 300, 0], ['right', 600, 22], ['bottom', 300, 400], ['left', 0, 22]]);
+  assert.deepEqual(pinsOf(a, known, sizes).map((pin) => [pin.side, pin.x - x, pin.y - y]), [['left', 0, 22], ['right', 600, 22]]);
   assert.deepEqual(pinsOf(p, known, sizes).map((pin) => [pin.side, pin.x - x, pin.y - y]), [[undefined, 600, 90]]);
   assert.deepEqual(pinsOf(a, known, {}), []); // Before it was drawn.
 
@@ -102,9 +102,9 @@ test('A node has four pins, and a marked part has one behind its row', () => {
   const line = (...more) => wiresOf([...items, wire('w', ...more)], sizes)[0];
   assert.deepEqual([line('a', 't').a.side, line('a', 't').b.side], ['right', 'left']);
   assert.deepEqual([line('p', 't').a.y - y, line('p', 't').b.side], [90, 'left']);
-  assert.deepEqual([line('a', 't', { fromSide: 'top', toSide: 'bottom' }).a.side, line('a', 't', { fromSide: 'top', toSide: 'bottom' }).b.side], ['top', 'bottom']);
+  assert.deepEqual([line('a', 't', { fromSide: 'left', toSide: 'right' }).a.side, line('a', 't', { fromSide: 'left', toSide: 'right' }).b.side], ['left', 'right']);
   const below = wiresOf([a, p, { ...t, x: 200, y: 900 }, wire('w', 'a', 't')], sizes)[0];
-  assert.deepEqual([below.a.side, below.b.side], ['bottom', 'top']);
+  assert.deepEqual([below.a.side, below.b.side], ['right', 'right']);
   assert.deepEqual([line('a', 't').color, line('p', 't').color, line('p', 't', { color: '#4fd16b' }).color], [GREY, RED, '#4fd16b']);
   assert.deepEqual([['a', 't'], ['t', 'a'], ['p', 't'], ['p', 'a'], ['a', 'a'], ['a', 'gone']].map(([from, to]) => Boolean(wireProblem(items, from, to))), [false, false, false, true, true, true]);
 });
@@ -136,8 +136,10 @@ test('Two tabs, and undo, only change what they changed', () => {
 test('Files are not trusted, and older ones can be read', () => {
   const a = { ...image('a', 0, 0), about: 'Early' };
   const p = { ...part('p', a), name: 'Tower', about: 'Taller', fill: 20 };
-  const good = [a, p, mark('m', 'p', a), { ...mark('n', 'p', a), shape: 'line', points: [1, 1, 5, 5] }, { ...part('q', a), name: 'Only text' }, text('t', 0, 900), wire('w', 'p', 't'), wire('v', 'a', 't', { fromSide: 'bottom', toSide: 'top', color: '#4fd16b', width: 3 })];
+  const good = [a, p, mark('m', 'p', a), { ...mark('n', 'p', a), shape: 'line', points: [1, 1, 5, 5] }, { ...part('q', a), name: 'Only text' }, text('t', 0, 900), wire('w', 'p', 't'), wire('v', 'a', 't', { fromSide: 'right', toSide: 'left', color: '#4fd16b', width: 3 })];
   assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(good))), good);
+  // There were pins at the top and bottom. Such a wire stays, and finds a side by itself.
+  assert.deepEqual(c.readItems([a, text('t', 0, 900), wire('v', 'a', 't', { fromSide: 'bottom', toSide: 'top' })]).at(-1), wire('v', 'a', 't'));
   // Lines and texts on a picture, and wires, from before there were nodes.
   const old = [a, { id: 's', kind: 'stroke', points: [1, 1, 2, 2], color: RED, width: 3, x: 0, y: 0, w: 3, h: 3, on: 'a' }, { ...text('u', 5, 5), on: 'a' }, { ...mark('p', 'x', a), kind: 'part', of: undefined, color: RED, fill: 20, name: 'Tower', pin: { side: 'left', at: 0.5 } }, wire('w', 'p', 'u')];
   assert.equal(order(c.readItems(old)), 'asupp-1w'); // An item had one stroke in it.
@@ -228,7 +230,7 @@ test('A wire goes from what comes first to what comes after', () => {
   const items = withEnds([a, b, part('p', a), part('q', b)]);
   const known = new Map(items.map((i) => [i.id, i]));
   const first = (from, fromSide, to, toSide) => inOrder(known, { id: from, side: fromSide }, { id: to, side: toSide })[0].id;
-  assert.deepEqual([first('a', 'right', 'b', 'left'), first('b', 'left', 'a', 'right'), first('b', 'left', 'a'), first('a', 'top', 'b', 'top'), first('b', 'right', 'p'), first('p', undefined, 'q'), first('a', 'left', 'start', 'right'), first('done', 'left', 'a', 'right'), first('a', 'left', 'done', 'left')],
+  assert.deepEqual([first('a', 'right', 'b', 'left'), first('b', 'left', 'a', 'right'), first('b', 'left', 'a'), first('a', 'left', 'b', 'left'), first('b', 'right', 'p'), first('p', undefined, 'q'), first('a', 'left', 'start', 'right'), first('done', 'left', 'a', 'right'), first('a', 'left', 'done', 'left')],
     ['a', 'a', 'a', 'a', 'p', 'p', 'start', 'a', 'a']);
   const wired = [...items, wire('1', 'p', 'b')];
   assert.match(wireProblem(wired, 'q', 'a'), /loop/);
@@ -237,7 +239,7 @@ test('A wire goes from what comes first to what comes after', () => {
   const flow = flowOf([...wired, wire('2', 'q', 'a')]);
   assert.deepEqual(flow.wires.map((w) => w.id), ['1']);
   assert.deepEqual([flagOf(flow, 'a'), flagOf(flow, 'b')], ['ready', 'todo']);
-  assert.deepEqual(turned(wire('1', 'a', 'b', { fromSide: 'top', color: RED })), { id: '1', kind: 'wire', from: 'b', to: 'a', toSide: 'top', color: RED });
+  assert.deepEqual(turned(wire('1', 'a', 'b', { fromSide: 'left', color: RED })), { id: '1', kind: 'wire', from: 'b', to: 'a', toSide: 'left', color: RED });
 });
 
 test('Concepts have departments and approval like tasks', () => {
@@ -304,7 +306,7 @@ test('A combine node turns many wires into one', () => {
   // Every wire has a pin of its own, and there is a free one.
   const all = new Map(led.map((i) => [i.id, i]));
   const sizes = { [id]: { w: 264, h: 200, head: 22, rows: { 'in 1': 70, 'in 2': 100, 'in ': 130 } } };
-  assert.deepEqual(pinsOf(all.get(id), all, sizes).slice(4).map((p) => [p.pin, p.isIn, p.y - all.get(id).y + 44]), [['1', true, 70], ['2', true, 100], ['', true, 130]]);
+  assert.deepEqual(pinsOf(all.get(id), all, sizes).slice(2).map((p) => [p.pin, p.isIn, p.y - all.get(id).y + 44]), [['1', true, 70], ['2', true, 100], ['', true, 130]]);
   assert.deepEqual(['c|in|1', 'c|in', 's/p|out', 't|left', 'p|'].map(readPin), [{ id: 'c', isIn: true, pin: '1' }, { id: 'c', isIn: true, pin: '' }, { id: 's', pin: 'p' }, { id: 't', side: 'left' }, { id: 'p', side: undefined }]);
   // Whatever you pull from, a wire ends there.
   const known = new Map(withEnds(led).map((i) => [i.id, i]));

@@ -89,7 +89,7 @@ A new text node is ready to type in. Click somewhere else when you are done, and
 
 ## Wires
 
-**Every node has four pins**: top, right, bottom and left. **Every item in a list has a pin of its own**, behind its row in the list.
+**Every node has two pins**: one at the left and one at the right. **Every item in a list has a pin of its own**, behind its row in the list.
 
 Pull a wire from any pin:
 
@@ -99,7 +99,7 @@ Pull a wire from any pin:
 
 You can also click a pin and then click where the wire should go. A pin can have as many wires as you like.
 
-**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are exceptions: a wire from the left or top of a node leads to what comes *before* it. Start, list items, and what a merge or split node lists always come first. Wires always go into a combine node's list. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
+**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are exceptions: a wire from the left of a node leads to what comes *before* it. Start, list items, and what a merge or split node lists always come first. Wires always go into a combine node's list. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
 
 Wires from an item have the colour of that item. The others are grey, green when they come from something done, and purple when it was cut. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or an item, its wires go too.
 
