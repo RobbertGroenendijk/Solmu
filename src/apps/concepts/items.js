@@ -3,34 +3,37 @@
 //
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
 //   kind 'image'   an image node: src (the id of the picture in store.js), name and about (its title and description)
-//   kind 'part'    a part that is marked on a picture: points [x, y, x, y, ...] in the same numbers as the picture, where the last one
-//                  is the first one again, color, width, name, about, and on (the id of its image). shape is 'ellipse' or 'rect', or
-//                  nothing when it was drawn by hand. fill is how much of the colour is in it, in %. x, y, w and h are around it
+//   kind 'part'    an item in the list of an image node: on (the id of its image), name, about, color, and fill (how much of the colour
+//                  is in its strokes, in %). It can be only text, so it has no place of its own
+//   kind 'mark'    a stroke on a picture: of (the id of the item that it belongs to), on (the id of its image), width, and points
+//                  [x, y, x, y, ...] in the same numbers as the picture. shape is 'ellipse' or 'rect', 'line' for one that is open, or
+//                  nothing when it was drawn around something. The last point of all but a line is the first one again. x, y, w and h
+//                  are around it
 //   kind 'text'    a text node: name, text, color, size, and fill (the colour of the node, or null)
 //   kind 'start' and 'done', with that as their id: the ends of the board, once you moved them. See flow.js
 //   kind 'wire'    from and to (the ids of nodes or parts, or of the ends; to comes after from), with fromSide and toSide when it is on a pin that was chosen. color and
 //                  width are only there when they differ from the usual ones. It has no place of its own, see wires.js
-// Nodes and parts have a status like tasks do. Nothing means to do. An image node with parts follows those, so by itself it can only
+// Nodes and the items in lists have a status like tasks do. Nothing means to do. An image node with a list follows that, so by itself it can only
 // be cut.
 // From before there were nodes, these can still be there: kind 'stroke', a line that was drawn on a picture or next to it, and texts
-// with on, that were written on a picture.
+// with on, that were written on a picture. Items had one stroke in them then, with its points and width. Reading takes those apart.
 import { FLAGS } from '../../config.js';
 import { newId } from '../../lib/graph.js';
 import { ENDS, ENDS_SIZE } from './cards.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
 const FRESH = ['Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Orange'].map((name) => COLORS.find(([n]) => n === name)[1]); // Those that stand out from each other come first.
-/** The colour for the next part of a picture: one that it doesn't have yet, or else the one it has the least. */
+/** The colour for the next item of a picture: one that it doesn't have yet, or else the one it has the least. */
 export function nextColor(items, image) {
   const used = items.filter((i) => i.kind === 'part' && i.on === image).map((i) => i.color);
   const times = FRESH.map((color) => used.filter((u) => u === color).length);
   return FRESH[times.indexOf(Math.min(...times))];
 }
 export const WIDTHS = [['Thin', 2], ['Medium', 4], ['Thick', 9]];
-export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle']];
+export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle'], ['line', 'Line']];
 /** Black or white letters, whichever can be read best on a colour. */
 export const lettersOn = (fill) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(fill.slice(k, k + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? COLORS[1][1] : COLORS[0][1]; };
-export const LEAST = 14; // The smallest size of a part.
+export const LEAST = 14; // The smallest size of a stroke.
 
 const round = (v) => Math.round(v * 10) / 10;
 /** Around points, with half the width of the line. */
@@ -42,16 +45,26 @@ export function boundsOf(points, width = 0) {
 }
 
 export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
+/** An item for the list of an image node. */
+export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
 /** Each end is { id, side }, without a side for a part or a node as a whole. */
 export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from: from.id, to: to.id, ...(from.side ? { fromSide: from.side } : {}), ...(to.side ? { toSide: to.side } : {}) });
 
+const onImage = (points, image) => points.map((v, i) => (i % 2 ? Math.min(image.y + image.h, Math.max(image.y, v)) : Math.min(image.x + image.w, Math.max(image.x, v))));
+const markWith = (points, part, image, width, shape) => ({ id: newId(), kind: 'mark', of: part.id, ...(shape ? { shape } : {}), points, width: round(width), ...boundsOf(points, width), on: image.id });
+/** The same without closing it, such as a line along something. */
+export function makeLine(points, part, image, width) {
+  const thin = thinned(onImage(points, image), width / 8).map(round);
+  const size = boundsOf(thin);
+  return Math.max(size.w, size.h) < width ? null : markWith(thin, part, image, width, 'line');
+}
 /**
- * A circled part, from a line that was drawn on an image. It closes by itself: where the ends cross, what sticks out is cut off.
- * Null when it is too small to be meant as one.
+ * A stroke around something, from a line that was drawn on an image. It closes by itself: where the ends cross, what sticks out is cut
+ * off. Null when it is too small to be meant as one.
  */
-export function makePart(points, image, color, width) {
-  const p = points.map((v, i) => (i % 2 ? Math.min(image.y + image.h, Math.max(image.y, v)) : Math.min(image.x + image.w, Math.max(image.x, v))));
+export function makeLoop(points, part, image, width) {
+  const p = onImage(points, image);
   const n = p.length / 2;
   const size = boundsOf(p);
   if (n < 3 || Math.max(size.w, size.h) < width * 2) return null;
@@ -68,8 +81,7 @@ export function makePart(points, image, color, width) {
   }
   const thin = thinned(p.slice(first * 2, last * 2 + 2), width / 8).map(round);
   if (thin.length < 6) return null;
-  const closed = [...thin, thin[0], thin[1]];
-  return { id: newId(), kind: 'part', points: closed, color, width: round(width), ...boundsOf(closed, width), on: image.id };
+  return markWith([...thin, thin[0], thin[1]], part, image, width);
 }
 
 /** The outline of a shape in a rectangle, closed. */
@@ -86,14 +98,13 @@ export function rectBetween(a, b, image, isEven = false) {
   const [t, u] = [a.y, a.y + dy].sort((p, q) => p - q).map((v) => Math.min(image.y + image.h, Math.max(image.y, v)));
   return { x: l, y: t, w: r - l, h: u - t };
 }
-/** A highlight with a shape, or null when it is too small. */
-export function makeShape(shape, rect, image, color, width) {
+/** A stroke with a shape, or null when it is too small. */
+export function makeShape(shape, rect, part, image, width) {
   if (Math.max(rect.w, rect.h) < width * 2 || Math.min(rect.w, rect.h) < width / 2) return null;
-  const points = outlineOf(shape, rect);
-  return { id: newId(), kind: 'part', shape, points, color, width: round(width), ...boundsOf(points, width), on: image.id };
+  return markWith(outlineOf(shape, rect), part, image, width, shape);
 }
-/** Gives a highlight another shape, in the same place. */
-export const shapedAs = (part, shape) => { const points = outlineOf(shape, boundsOf(part.points)); return { ...part, shape, points, ...boundsOf(points, part.width) }; };
+/** Gives a stroke another shape, in the same place. */
+export const shapedAs = (mark, shape) => { const points = outlineOf(shape, boundsOf(mark.points)); return { ...mark, shape, points, ...boundsOf(points, mark.width) }; };
 /** Makes the line of something thicker or thinner. What it covers follows. */
 export const withWidth = (item, width) => ({ ...item, width: round(width), ...boundsOf(item.points, width) });
 
@@ -133,7 +144,7 @@ export function lineOf(points, dx = 0, dy = 0) {
   return `${d}L${at(n - 1)}`;
 }
 
-/** The same for a circled part, which has no beginning or end. */
+/** The same for a stroke around something, which has no beginning or end. */
 export function loopOf(points, dx = 0, dy = 0) {
   const n = points.length / 2 - 1;
   const at = (i) => [points[(i % n) * 2] - dx, points[(i % n) * 2 + 1] - dy];
@@ -141,7 +152,7 @@ export function loopOf(points, dx = 0, dy = 0) {
   return `M${half(0)}${Array.from({ length: n }, (_, i) => `Q${at(i + 1).map(round)} ${half(i + 1)}`).join('')}Z`;
 }
 const cornersOf = (points, dx = 0, dy = 0) => `M${Array.from({ length: points.length / 2 - 1 }, (_, i) => `${round(points[i * 2] - dx)} ${round(points[i * 2 + 1] - dy)}`).join('L')}Z`;
-export const pathOf = (item, dx, dy) => (item.shape === 'rect' ? cornersOf : item.kind === 'part' ? loopOf : lineOf)(item.points, dx, dy);
+export const pathOf = (item, dx, dy) => (item.shape === 'rect' ? cornersOf : item.kind === 'mark' && item.shape !== 'line' ? loopOf : lineOf)(item.points, dx, dy);
 
 const isIn = (r, { x, y }) => x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
 /** The image at a spot, the one on top. */
@@ -150,21 +161,21 @@ const middle = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
 const putOn = (item, image) => { const { on, ...rest } = item; return image ? { ...rest, on: image.id } : rest; };
 
 /** These and everything on them. */
-export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.id) || ids.has(i.on)).map((i) => i.id));
-/** Without wires that lost what they were connected to. */
+export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.id) || ids.has(i.on) || ids.has(i.of)).map((i) => i.id));
+/** Without wires and strokes that lost what they belong to. */
 const withoutLoose = (items) => {
   const there = new Map(items.map((i) => [i.id, i.kind]));
   const canWire = (id) => ENDS.includes(id) || ['image', 'text', 'part'].includes(there.get(id));
-  const isLoose = (i) => i.kind === 'wire' && !(canWire(i.from) && canWire(i.to));
+  const isLoose = (i) => (i.kind === 'wire' && !(canWire(i.from) && canWire(i.to))) || (i.kind === 'mark' && there.get(i.of) !== 'part');
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
 
-const shifted = (i, dx, dy) => (i.kind === 'wire' ? i : { ...i, x: round(i.x + dx), y: round(i.y + dy), ...(i.points ? { points: i.points.map((v, k) => round(v + (k % 2 ? dy : dx))) } : {}) });
+const shifted = (i, dx, dy) => (i.kind === 'wire' || i.kind === 'part' ? i : { ...i, x: round(i.x + dx), y: round(i.y + dy), ...(i.points ? { points: i.points.map((v, k) => round(v + (k % 2 ? dy : dx))) } : {}) });
 /** How far something can go to stay on an image. */
 const within = (from, size, start, long, by) => Math.min(Math.max(by, Math.min(0, start - from)), Math.max(0, start + long - from - size));
-/** Moves one of `all`. A circled part that goes without its picture stays on it. */
+/** Moves one of `all`. A stroke that goes without its picture stays on it. */
 function moveOne(items, all, i, dx, dy) {
-  const image = i.kind === 'part' && !all.has(i.on) && items.find((o) => o.id === i.on);
+  const image = i.kind === 'mark' && !all.has(i.on) && items.find((o) => o.id === i.on);
   return image ? shifted(i, within(i.x, i.w, image.x, image.w, dx), within(i.y, i.h, image.y, image.h, dy)) : shifted(i, dx, dy);
 }
 /** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. A text with a card of its own stays one. */
@@ -173,12 +184,12 @@ export function moved(items, ids, dx, dy) {
   const next = items.map((i) => (all.has(i.id) ? moveOne(items, all, i, dx, dy) : i));
   return next.map((i) => ((i.kind === 'stroke' || (i.kind === 'text' && i.on)) && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
 }
-/** Makes an image larger or smaller with all that is on it, a text wider, or a highlight as large as w and h. */
+/** Makes an image larger or smaller with all that is on it, a text wider, or a stroke as large as w and h. */
 export function resized(items, id, w, h = null) {
   const item = items.find((i) => i.id === id);
   if (!item || !(w >= 1)) return items;
   if (item.kind === 'text') return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
-  if (item.kind === 'part') {
+  if (item.kind === 'mark') {
     const image = items.find((i) => i.id === item.on);
     const was = boundsOf(item.points);
     const [nw, nh] = [Math.min(Math.max(1, w - item.width), image.x + image.w - was.x), Math.min(Math.max(1, (h ?? item.h) - item.width), image.y + image.h - was.y)];
@@ -188,7 +199,7 @@ export function resized(items, id, w, h = null) {
   const f = w / item.w;
   const scale = (v, from) => round(from + (v - from) * f);
   return items.map((i) => {
-    if (i !== item && i.on !== id) return i;
+    if ((i !== item && i.on !== id) || i.kind === 'part') return i;
     const next = { ...i, x: scale(i.x, item.x), y: scale(i.y, item.y), w: round(i.w * f), h: round(i.h * f) };
     if (i.kind === 'text') next.size = round(i.size * f);
     if (i.points) { next.width = Math.max(0.1, round(i.width * f)); next.points = i.points.map((v, k) => scale(v, k % 2 ? item.y : item.x)); }
@@ -224,7 +235,7 @@ export function copied(items, ids, by = 24) {
   // A wire is copied when both of its ends are.
   items.forEach((i) => { if (i.kind === 'wire') { if (all.has(i.from) && all.has(i.to)) all.add(i.id); else all.delete(i.id); } });
   const names = new Map([...all].map((id) => [id, newId()]));
-  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to) } : {}) }));
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to) } : {}) }));
   return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id)).filter(Boolean)) };
 }
 
@@ -257,24 +268,34 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const ID = /^[\w-]{1,60}$/;
 const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
+const arePoints = (points, least) => Array.isArray(points) && points.length >= least && points.length % 2 === 0 && points.every(isNumber);
+const statusIn = ({ status }) => (status !== 'todo' && FLAGS.some((f) => f.id === status) ? { status } : {});
 /** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
 export function readItems(raw) {
   const ids = new Set();
-  const read = (Array.isArray(raw) ? raw : []).map((i) => {
+  const read = (Array.isArray(raw) ? raw : []).flatMap((i) => {
     if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id) || ENDS.includes(i.id) !== ENDS.includes(i.kind)) return null;
     if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (ENDS.includes(i.kind)) { if (i.id !== i.kind || !isNumber(i.x) || !isNumber(i.y)) return null; ids.add(i.id); return { id: i.id, kind: i.kind, x: i.x, y: i.y, ...ENDS_SIZE }; }
+    if (i.kind === 'part') {
+      if (typeof i.on !== 'string' || (i.points !== undefined && !arePoints(i.points, 8))) return null;
+      ids.add(i.id);
+      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...statusIn(i) };
+      if (!i.points || ids.has(`${i.id}-1`)) return part;
+      ids.add(`${i.id}-1`);
+      const width = isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1];
+      return [part, { id: `${i.id}-1`, kind: 'mark', of: i.id, on: i.on, ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), points: i.points, width, ...boundsOf(i.points, width) }];
+    }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}), ...(['image', 'text', 'part'].includes(i.kind) && i.status !== 'todo' && FLAGS.some((f) => f.id === i.status) ? { status: i.status } : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && !['stroke', 'mark'].includes(i.kind) ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && i.kind === 'image' ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) ? statusIn(i) : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
-    if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
-    if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1],
-      ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}) };
+    if (i.kind === 'stroke' && arePoints(i.points, 2)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
+    if (i.kind === 'mark' && typeof i.of === 'string' && arePoints(i.points, i.shape === 'line' ? 4 : 8)) return { ...base, of: i.of, points: i.points, width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1], ...(['ellipse', 'rect', 'line'].includes(i.shape) ? { shape: i.shape } : {}) };
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));
-  return settled(withoutLoose(read.filter((i) => i.kind !== 'part' || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
+  return settled(withoutLoose(read.filter((i) => !['part', 'mark'].includes(i.kind) || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
 }
 export const picturesIn = (items) => [...new Set(items.filter((i) => i.kind === 'image').map((i) => i.src))];

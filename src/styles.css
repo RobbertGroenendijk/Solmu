@@ -1067,6 +1067,12 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .concept .node-start .node-head { border-bottom-left-radius: 24px; }
 .concept .node-done .node-head, .concept .node-done .flag { border-bottom-right-radius: 24px; }
 .concept.is-marking .flag { pointer-events: none; }
+.row-pen { flex: none; display: grid; place-items: center; width: 30px; color: var(--muted); }
+.row-pen:hover { color: #fff; }
+.concept.is-marking .row-pen { pointer-events: none; }
+.list-foot { display: flex; }
+.concept-node .list-foot .add-task { width: auto; white-space: nowrap; }
+.field .concept-acts { margin-top: 8px; }
 .concept-node .add-task { padding: 0 9px; border-radius: 0; }
 .concept .is-dim { opacity: .16; }
 .concept.is-marking [data-picture] { cursor: crosshair; }

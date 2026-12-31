@@ -39,10 +39,11 @@ const isSameSize = (a, b) => a && a.w === b.w && a.h === b.h && a.head === b.hea
 /**
  * The canvas: moving and zooming, moving nodes, pulling wires, and marking parts of a picture while isMarking.
  * items are with the start and done nodes, and flow is the graph that says how they stand.
- * pen: { color, width, shape } for that. Without a color, every part gets a new one. focused: the part that is lit together with what it is connected to, or null.
+ * pen: { color, width, shape } for that. Without a color, every part gets a new one. markOn: the only image that can be drawn on, if
+ * it is for an item that is there already. focused: the item that is lit together with what it is connected to, or null.
  * typing: the id of the text node that is being typed in, or null.
  */
-export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onStartMark, onPart, onConnect, onAdd, onTyped, onType, onFlag, onFiles }) {
+export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onStartMark, onAddItem, onDrawFor, onDrawn, onConnect, onAdd, onTyped, onType, onFlag, onFiles }) {
   const { box, view, setView, pointers, local, toWorld, fit, pinch } = useCanvas({ limits: ZOOM, scrolling: settings.wheel });
   const press = useRef(null);
   const [live, setLive] = useState(null); // { on, points } or { on, shape } while marking, { dx, dy } while moving, { id, w, h } while resizing
@@ -99,6 +100,10 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     const from = box.current.getBoundingClientRect();
     setFlagMenu({ id, x: clamp(rect.right - from.left - 160, 8, Math.max(8, from.width - 168)), y: clamp(rect.bottom - from.top + 4, 8, Math.max(8, from.height - (window.innerWidth <= 760 ? 300 : 244))) });
   }, []);
+  const latest = useRef(null);
+  latest.current = onDrawFor;
+  const drawFor = useCallback((id) => latest.current(id), []);
+  const isDrawn = ['free', 'line'].includes(pen.shape); // By hand, point by point.
   const middle = () => ({ x: box.current.clientWidth / 2, y: box.current.clientHeight / 2 });
   useImperativeHandle(ref, () => ({
     frame,
@@ -157,7 +162,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     if (e.button === 1 || isSpace.current) return { type: 'pan', view, isForced: true };
     if (isMarking) {
       const image = items.find((i) => i.id === at('picture'));
-      if (!image) return { type: 'pan', view, isAway: true };
+      if (!image || (markOn && markOn !== image.id)) return { type: 'pan', view, isAway: true };
       const spot = onPicture(e, image);
       return { type: 'mark', image, from: spot, points: [spot.x, spot.y] };
     }
@@ -167,14 +172,15 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
       if (from) { setWire({ from, at: toWorld(p), target: null }); return { type: 'wire' }; }
     }
     if (at('handle')) return { type: 'resize', item: items.find((i) => i.id === at('handle')) };
-    const row = e.target.closest('.flag') && at('row');
+    const row = e.target.closest('.flag, .row-pen') && at('row');
     if (row) { if (!selected.has(row)) onSelect(new Set([row])); return { type: 'flag', id: row }; }
     const id = at('item');
     if (!id) return { type: 'pan', view };
     const number = at('number');
-    const isAdd = Boolean(at('add'));
+    const isList = Boolean(at('list'));
+    const isAdd = Boolean(at('add')) || isList;
     if (!selected.has(id) && !e.shiftKey && !number && !isAdd) onSelect(new Set([id]));
-    return { type: 'move', id, number, isAdd, isAdding: e.shiftKey, was: selected.has(id) };
+    return { type: 'move', id, number, isAdd, isList, isAdding: e.shiftKey, was: selected.has(id) };
   };
 
   const onPointerDown = (e) => {
@@ -206,13 +212,13 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     const [dx, dy] = [(p.x - pr.start.x) / view.z, (p.y - pr.start.y) / view.z];
     if (pr.type === 'pan') setView({ ...pr.view, x: pr.view.x + p.x - pr.start.x, y: pr.view.y + p.y - pr.start.y });
     if (pr.type === 'mark') {
-      if (pen.shape === 'free') {
+      if (isDrawn) {
         const steps = e.nativeEvent.getCoalescedEvents?.() || [];
         (steps.length ? steps : [e]).forEach((s) => { const at = onPicture(s, pr.image); pr.points.push(at.x, at.y); });
         setLive({ on: pr.image.id, points: pr.points.slice() });
       } else {
         pr.rect = rectBetween(pr.from, onPicture(e, pr.image), pr.image, e.shiftKey);
-        setLive({ on: pr.image.id, shape: { kind: 'part', shape: pen.shape, points: outlineOf(pen.shape, pr.rect) } });
+        setLive({ on: pr.image.id, shape: { kind: 'mark', shape: pen.shape, points: outlineOf(pen.shape, pr.rect) } });
       }
     }
     if (pr.type === 'move') {
@@ -227,7 +233,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     }
     if (pr.type === 'resize') {
       const { item } = pr;
-      if (item.kind === 'part') setLive({ id: item.id, w: Math.max(LEAST, item.w + dx), h: Math.max(LEAST, item.h + dy) });
+      if (item.kind === 'mark') setLive({ id: item.id, w: Math.max(LEAST, item.w + dx), h: Math.max(LEAST, item.h + dy) });
       else setLive({ id: item.id, w: Math.max(item.kind === 'image' ? 120 : 140, item.kind === 'image' ? item.w * Math.max((item.w + dx) / item.w, (item.h + dy) / item.h) : item.w + dx) });
     }
   };
@@ -242,18 +248,19 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     if (wire?.sticky) { if (!pr.isDrag) finishWire(e, wire); return; }
     // A click on a pin, rather than a drag, leaves the wire hanging until the next click.
     if (pr.type === 'wire') { if (pr.isDrag) finishWire(e, wire); else setWire({ ...wire, sticky: true }); }
-    if (pr.type === 'mark' && pr.isDrag) onPart(pen.shape === 'free' ? pr.points : null, pr.rect, pr.image);
+    if (pr.type === 'mark' && pr.isDrag) onDrawn(isDrawn ? pr.points : null, pr.rect, pr.image);
     if (pr.type === 'pan' && !pr.isDrag && !pr.isForced) { if (pr.isAway) onMark(false); else if (!e.shiftKey) onSelect(new Set()); }
     if (pr.type === 'move') {
       if (pr.by) onMove(...pr.by);
       else if (pr.number) show(pr.number);
+      else if (pr.isList) onAddItem(pr.id);
       else if (pr.isAdd) onStartMark(pr.id);
       else if (pr.isAdding) { const next = new Set(selected); if (pr.was) next.delete(pr.id); else next.add(pr.id); onSelect(next); } else onSelect(new Set([pr.id]));
     }
     if (pr.type === 'resize' && live?.id) onResize(live.id, live.w, live.h);
   };
 
-  /** Lights up a part with what it is connected to, and brings all of that in view when some of it is not. */
+  /** Lights up an item with what it is connected to, and brings all of that in view when some of it is not. */
   const show = (id) => {
     onFocus(id);
     if (id === focused) return;
@@ -263,13 +270,13 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
     if (items.some((i) => lights.has(i.id) && isNode(i) && isAway(rectOf(i)))) frame(new Set(items.filter((i) => isNode(i) && lights.has(i.id)).map((i) => i.id)));
   };
   const onDoubleClick = (e) => {
-    if (isMarking || e.target.closest('[data-port], [data-add], .flag, .menu, .scrim')) return;
+    if (isMarking || e.target.closest('[data-port], [data-add], [data-list], .flag, .row-pen, .menu, .scrim')) return;
     const at = (name) => e.target.closest(`[data-${name}]`)?.dataset[name];
     if (at('number')) { onRename(at('number')); return; }
     const there = items.find((i) => i.id === at('item'));
     if (!there) openMenu(local(e));
     else if (there.kind === 'text' && !there.on && !e.target.closest('[data-title]')) onType(there.id);
-    else if (!isEnd(there)) onRename(there.id);
+    else if (!isEnd(there)) onRename(there.of || there.id);
   };
 
   const landing = wire?.target && pinsOf(known.get(wire.target.id), known, sizes).find((pin) => pin.side === wire.target.side);
@@ -289,7 +296,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
             isTarget={wire?.target?.id === i.id} isRefused={wire?.target?.id === i.id && Boolean(refused)}
             chosen={marks.get(i.id)?.some((m) => m.id === chosen) ? chosen : null} focused={marks.get(i.id)?.some((m) => m.id === focused) ? focused : null}
             canResize={selected.size === 1 && !isMarking} live={live?.on === i.id ? live : null} pen={live?.on === i.id ? { ...pen, color: pen.color || nextColor(items, i.id) } : null} isTyping={typing === i.id}
-            flag={flags.get(i.id) || 'todo'} partFlags={(parts.get(i.id) || NONE).map((p) => flags.get(p.id) || 'todo')} reason={isEnd(i) || !flags.has(i.id) ? null : cutReason(flow, i.id)} waiting={isEnd(i) || !flags.has(i.id) ? '' : needs(flow, i.id).join(', ')} onFlag={openFlags} onTyped={onTyped} onMeasure={onMeasure} />
+            flag={flags.get(i.id) || 'todo'} partFlags={(parts.get(i.id) || NONE).map((p) => flags.get(p.id) || 'todo')} reason={isEnd(i) || !flags.has(i.id) ? null : cutReason(flow, i.id)} waiting={isEnd(i) || !flags.has(i.id) ? '' : needs(flow, i.id).join(', ')} onFlag={openFlags} onDraw={drawFor} onTyped={onTyped} onMeasure={onMeasure} />
         ))}
         {all.map((i) => selected.has(i.id) && i.kind === 'stroke' && !i.on && <div key={i.id} className="concept-chosen" style={{ left: i.x, top: i.y, width: i.w, height: i.h }} />)}
         {wire && (
@@ -301,7 +308,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, pen, settin
       </div>
       {flagMenu && flags.has(flagMenu.id) && (
         <PopMenu x={flagMenu.x} y={flagMenu.y} label="Mark concept as" className="flag-menu" onClose={() => setFlagMenu(null)}>
-          <FlagChoices role="menuitemradio" parts="parts" {...locate(flow, keyOf(known.get(flagMenu.id)))} onPick={(flag) => { onFlag(flagMenu.id, flag); setFlagMenu(null); }} />
+          <FlagChoices role="menuitemradio" parts="items" {...locate(flow, keyOf(known.get(flagMenu.id)))} onPick={(flag) => { onFlag(flagMenu.id, flag); setFlagMenu(null); }} />
         </PopMenu>
       )}
       {menu && (

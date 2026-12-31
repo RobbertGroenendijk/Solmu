@@ -72,8 +72,10 @@ export async function asPicture({ box, view, wires }, items) {
 
   const line = (d, color, width) => { Object.assign(c, { strokeStyle: color, lineWidth: width, lineCap: 'round', lineJoin: 'round' }); c.stroke(new Path2D(d)); };
   const mark = (i) => {
-    if (i.fill) { Object.assign(c, { fillStyle: i.color, globalAlpha: i.fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
-    line(pathOf(i), i.color, i.width);
+    const { color, fill } = i.of ? items.find((o) => o.id === i.of) || {} : i;
+    if (!color) return;
+    if (fill && i.shape !== 'line') { Object.assign(c, { fillStyle: color, globalAlpha: fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
+    line(pathOf(i), color, i.width);
   };
   const block = (r, style) => {
     c.beginPath();

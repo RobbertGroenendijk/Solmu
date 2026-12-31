@@ -4,13 +4,13 @@ Image and text nodes between a start and a done node, and wires that show how th
 
 This is a first version. Video, sharing with a team, and links to tasks are not there yet.
 
-![An image node with two marked parts, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
+![An image node with a list of three items, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
 
 ## Adding nodes
 
 Press **Add node**, double-click an empty spot, or press `Tab` with the mouse over the canvas. Then choose what you want:
 
-- **Image node**: a picture with a title, a description and a list of the parts that you mark on it.
+- **Image node**: a picture with a title, a description and a list of items that you can draw on the picture for.
 - **Text node**: a title and text.
 
 You can also drop pictures on the canvas, or paste a picture or text. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
@@ -23,17 +23,24 @@ Drag a node by any part of it. It snaps to the grid, as in the task graph. Hold 
 
 Click a node to give it a title and description in Parameters. They are shown at the top of the node.
 
-**Mark a part** to say something about one piece of the picture:
+The list at the right of the picture has numbered items. Each has a title, a description, a colour, a status and a pin for wires. There are two ways to add one:
 
-1. Press **Mark a part** at the right of the picture, or press `C`.
-2. Choose **freehand**, **ellipse** or **rectangle**, and a line width. Every new part gets a colour that the picture doesn't have yet. Pick one yourself if you want another.
-3. Draw around something. A freehand line closes by itself when you let go. For a shape, drag from one corner to the other. Hold `Shift` for a circle or square.
+- **Add item** adds one with only text, for something that you can't point at. Type its title in Parameters.
+- **Mark a part** (or `C`) lets you draw on the picture first. That stroke gets the next number, in the list as well.
 
-The part gets the next number, on the picture and in the list at the right. Give it a title and description in Parameters.
+**Draw for an item that is there already** with the pen in its row, or with **Draw on the picture** in Parameters. You can add as many strokes as you like, all with the number and colour of the item. Press **Done** or `Escape` to stop. An item without strokes always shows its pen, others do when you click them.
 
-**Click a part in the list** to light it up on the picture. The nodes it is wired to stay as they are, and everything else fades. If one of them is out of view, the canvas moves to show them all. Click it again, or an empty spot, to see everything.
+There are four ways to draw:
 
-Click the part again later to change its shape, colour, line width and fill, or drag it and its handle to put it somewhere else. Freehand can become an ellipse or rectangle, but not the other way around.
+- **Freehand** goes around something, and closes by itself when you let go.
+- **Ellipse** and **rectangle** go from one corner to the other. Hold `Shift` for a circle or square.
+- **Line** stays open, for example to show a direction or an edge.
+
+Every new item gets a colour that the picture doesn't have yet. You can change it in Parameters, with the line width and fill of all its strokes.
+
+**Click an item in the list** to light up its strokes. The nodes it is wired to stay as they are, and everything else fades. If one of them is out of view, the canvas moves to show them all. Click it again, or an empty spot, to see everything.
+
+**Click a stroke on the picture** to change only that one: drag it or its handle, choose another shape or line width, or press `Delete`. Its item stays, also when it was the last one. Deleting an item takes its strokes with it.
 
 ## Text nodes
 
@@ -41,7 +48,7 @@ A new text node is ready to type in. Click somewhere else when you are done, and
 
 ## Wires
 
-**Every node has four pins**: top, right, bottom and left. **Every marked part has a pin of its own**, behind its row in the list.
+**Every node has four pins**: top, right, bottom and left. **Every item in a list has a pin of its own**, behind its row in the list.
 
 Pull a wire from any pin:
 
@@ -51,24 +58,24 @@ Pull a wire from any pin:
 
 You can also click a pin and then click where the wire should go. A pin can have as many wires as you like.
 
-**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are three exceptions: a wire from the left or top of a node leads to what comes *before* it, a marked part always comes first, and so does the start node. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
+**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are three exceptions: a wire from the left or top of a node leads to what comes *before* it, an item in a list always comes first, and so does the start node. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
 
-Wires from a part have the colour of that part. The others are grey, green when they come from something done, and purple when it was cut. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or a part, its wires go too.
+Wires from an item have the colour of that item. The others are grey, green when they come from something done, and purple when it was cut. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or an item, its wires go too.
 
 ## Statuses
 
-Nodes, and the marked parts in the list of an image node, have the same [statuses](user-guide.md#statuses) as tasks: to do, awaiting, in progress, in review, blocked, done and cut. Click the coloured square on a node or in the list to change it, or use Parameters.
+Nodes, and the items in the list of an image node, have the same [statuses](user-guide.md#statuses) as tasks: to do, awaiting, in progress, in review, blocked, done and cut. Click the coloured square on a node or in the list to change it, or use Parameters.
 
 They follow the wires in the same way:
 
 - **Awaiting** comes by itself, when everything before a node is done. Until then the node says what it needs.
 - **Cutting** a node blocks everything after it that is not done.
 
-**An image node with marked parts follows them**, like a task follows its sub-tasks. It is done when all of its parts are, and in progress once one has started. You can still cut the node as a whole. The first part you mark takes over the status that the node had.
+**An image node with a list follows its items**, like a task follows its sub-tasks. It is done when all of its items are, and in progress once one has started. You can still cut the node as a whole. The first item you add takes over the status that the node had.
 
-What you wire to a part only waits for that part.
+What you wire to an item only waits for that item.
 
-The bar at the bottom shows how many concepts have each status. An image node with parts is counted as those parts. On a phone, tap it to see the numbers.
+The bar at the bottom shows how many concepts have each status. An image node with a list is counted as its items. On a phone, tap it to see the numbers.
 
 ## Start and done
 
@@ -78,7 +85,7 @@ They move aside by themselves when you add or move nodes. Drag one, and it stays
 
 ## Parameters
 
-The panel at the right shows what you clicked and everything you can change about it, as in the task graph. For nodes and parts it also lists what they come after and what they lead to, with the status of each. Click a name to go there.
+The panel at the right shows what you clicked and everything you can change about it, as in the task graph. For nodes and items it also lists what they come after and what they lead to, with the status of each. Click a name to go there.
 
 Press `P` or the button at the top right to open or close it.
 
@@ -91,7 +98,7 @@ The first version had a pen, an eraser and texts that you could write on a pictu
 | Action | Keys |
 | --- | --- |
 | Add a node | `Tab`, or double-click |
-| Mark a part of a picture | `C` |
+| Mark a part of a picture, or draw for the item you selected | `C` |
 | Stop marking, select nothing | `Escape` |
 | Move the canvas | Drag an empty spot, or hold the space bar |
 | Zoom | Scroll, or pinch |

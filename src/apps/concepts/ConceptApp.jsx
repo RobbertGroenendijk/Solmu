@@ -36,11 +36,11 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const [settings, setSetting] = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selected, choose] = useState(() => new Set());
-  const [lit, setLit] = useState(null); // The part that is lit with what it is connected to.
+  const [lit, setLit] = useState(null); // The item that is lit with what it is connected to.
   const setSelected = useCallback((next) => { choose(next); setLit(null); }, []);
   const focused = items?.some((i) => i.id === lit) ? lit : null;
   const focus = (id) => { choose(new Set([id])); setLit(focused === id ? null : id); };
-  const [isMarking, setMarking] = useState(false);
+  const [marking, setMarking] = useState(null); // { of } while drawing on a picture: the id of the item it is for, or null for a new one.
   const [pen, setPen] = useState({ color: null, width: c.WIDTHS[1][1], shape: 'free' });
   const [typing, setTyping] = useState(null); // The id of the text node that is being typed in.
   const [message, setMessage] = useMessage();
@@ -53,6 +53,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   const chosen = (items || []).filter((i) => selected.has(i.id));
   const ids = new Set(chosen.map((i) => i.id));
+  const forItem = marking?.of ? items.find((i) => i.id === marking.of) : null;
+  const isMarking = Boolean(marking && (!marking.of || forItem));
   const own = new Set(chosen.filter((i) => !isEnd(i)).map((i) => i.id)); // The ends always stay, and there is one of each.
   const focusSoon = (id) => setTimeout(() => { const el = document.getElementById(id); el?.focus(); el?.select(); }, 30);
   const nameSoon = () => { if (pane && window.innerWidth > 760) focusSoon('concept-name'); };
@@ -117,20 +119,31 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     change((all) => (all.find((i) => i.id === id)?.text === text ? all : c.patched(all, new Set([id]), { text })));
   }, [change]);
 
-  // ---- Parts and wires ----
+  // ---- Lists, strokes and wires ----
 
-  const startMark = (id) => {
-    setSelected(new Set());
-    setMarking(true);
-    if (id && window.innerWidth <= 760) canvas.current.frame(new Set([id])); // A finger needs the picture as large as it can be.
+  /** On a phone the panel covers the picture, and a finger needs it as large as it can be. */
+  const frameFor = (id) => {
+    if (window.innerWidth > 760) return;
+    setPane(false);
+    if (id) setTimeout(() => canvas.current?.frame(new Set([id])), 30);
   };
-  /** A marked part, from a line that was drawn or the rectangle of a shape. */
-  const addPart = (points, rect, image) => {
-    const color = pen.color || c.nextColor(items, image.id);
-    const part = points ? c.makePart(points, image, color, pen.width) : rect && c.makeShape(pen.shape, rect, image, color, pen.width);
-    if (!part) return;
+  /** Marking a part of a picture adds an item to its list. */
+  const startMark = (id) => { setSelected(new Set()); setMarking({ of: null }); frameFor(id); };
+  /** Drawing for an item that is there already goes on until you stop. */
+  const drawForItem = (id) => { setSelected(new Set([id])); setMarking({ of: id }); frameFor(items.find((i) => i.id === id)?.on); };
+  const addItem = (id) => {
+    const part = c.makePart({ id }, c.nextColor(items, id));
     change((all) => c.settled([...all, part]));
-    setMarking(false);
+    rename(part.id);
+  };
+  /** A stroke that was drawn, as a line or as the rectangle of a shape. */
+  const addMark = (points, rect, image) => {
+    const part = forItem || c.makePart(image, pen.color || c.nextColor(items, image.id));
+    const made = pen.shape === 'line' ? c.makeLine(points, part, image, pen.width) : points ? c.makeLoop(points, part, image, pen.width) : rect && c.makeShape(pen.shape, rect, part, image, pen.width);
+    if (!made) return;
+    if (forItem) { change((all) => [...all, made]); return; }
+    change((all) => c.settled([...all, part, made]));
+    setMarking(null);
     setPen({ ...pen, color: null }); // The next one gets a colour of its own again.
     setSelected(new Set([part.id]));
     nameSoon();
@@ -146,7 +159,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   /** Changes fields of what is selected. With a group, changes that follow each other are one step to undo. */
   const set = (patch, group) => change((all) => all.map((i) => {
-    if (!ids.has(i.id) || ('color' in patch && !('fill' in patch) && !i.points && i.kind !== 'wire')) return i;
+    if ('width' in patch && ids.has(i.of)) return c.withWidth(i, patch.width); // The width of an item is that of its strokes.
+    if (!ids.has(i.id) || i.kind === 'part' && 'width' in patch || ('color' in patch && !('fill' in patch) && !['stroke', 'part', 'wire'].includes(i.kind))) return i;
     if ('width' in patch && i.points) return c.withWidth({ ...i, ...patch }, patch.width);
     // A field that goes away is not kept as nothing.
     return Object.fromEntries(Object.entries({ ...i, ...patch }).filter(([, v]) => v !== undefined));
@@ -154,10 +168,10 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const remove = () => {
     if (!own.size) { say('The start and done nodes always stay.'); return; }
     const gone = chosen.filter((i) => own.has(i.id));
-    const marks = items.filter((i) => own.has(i.on) && !own.has(i.id)).length;
+    const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
     change((all) => c.removed(all, own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', part: 'the part', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -194,9 +208,9 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       return;
     }
     if (e.altKey) return;
-    if (key === 'escape') { canvas.current?.cancel(); if (isMarking) setMarking(false); else setSelected(new Set()); }
+    if (key === 'escape') { canvas.current?.cancel(); if (isMarking) setMarking(null); else setSelected(new Set()); }
     if (key === 'tab' && !e.shiftKey && canvas.current?.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
-    if (key === 'c') { if (items?.some((i) => i.kind === 'image')) startMark(); else say('Add an image node first. Then you can mark parts of it.'); }
+    if (key === 'c') { if (items?.some((i) => i.kind === 'image')) { const one = chosen.length === 1 && (chosen[0].of || (chosen[0].kind === 'part' && chosen[0].id)); if (one) drawForItem(one); else startMark(); } else say('Add an image node first. Then you can mark parts of it.'); }
     if (key === 'p') setPane((v) => !v);
     if (key === 'h') canvas.current?.frame();
     if (key === 'f') canvas.current?.frame(ids);
@@ -253,12 +267,12 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} pen={pen} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
+          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={forItem ? { ...pen, color: forItem.color } : pen} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
             onSelect={setSelected} onFocus={focus} onRename={rename} onMove={move} onFlag={mark} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
-            onMark={setMarking} onStartMark={startMark} onPart={addPart} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
+            onMark={() => setMarking(null)} onStartMark={startMark} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
         {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
-        {isMarking && !pane && <ConceptOptions pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} onStop={() => setMarking(false)} />}
+        {isMarking && !pane && <ConceptOptions pen={pen} forItem={forItem} onPen={(patch) => setPen({ ...pen, ...patch })} onStop={() => setMarking(null)} />}
         <BackupReminder every={settings.remind} work={kept} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
       </main>
@@ -269,8 +283,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel items={items} flow={flow} onFlag={mark} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} onStartMark={startMark} set={set} onAct={act} onClose={() => setPane(false)}
-          onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'part' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
+        <ConceptPanel items={items} flow={flow} onFlag={mark} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} onStartMark={startMark} set={set} onAct={act} onClose={() => setPane(false)}
+          onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={(id) => { setSelected(new Set([id])); canvas.current.frame(new Set([id])); }} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}
       {settingsOpen && <SettingsDialog settings={settings} only={USES} onChange={setSetting} onReset={() => resetSettings(setSetting, USES)} onClose={() => setSettingsOpen(false)} />}

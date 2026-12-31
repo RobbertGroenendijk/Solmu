@@ -1,8 +1,8 @@
-// The nodes of the concept graph. An image node has a title, a description, its picture, and a list of the parts that are marked on
-// it. A text node has a title and a text.
+// The nodes of the concept graph. An image node has a title, a description, its picture, and a list of items: text that
+// can have strokes on the picture. A text node has a title and a text.
 //
 // Where a picture or text is kept, is where it would be in a node without a description. That way the node stays in its place when
-// its description gets longer, and nothing that is marked on a picture has to move.
+// its description gets longer, and no stroke on a picture has to move.
 export const EDGE = 8; // Around a picture.
 export const LIST = 236; // The width of the list next to it.
 const HEAD = 44;
@@ -11,7 +11,7 @@ export const ENDS_SIZE = { w: 140, h: HEAD };
 const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp)$/i;
 
 /** The title of a node, or what something is called in a list. */
-export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled part', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
+export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled item', mark: 'Stroke', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
 export const isEnd = (item) => ENDS.includes(item.kind);
 export const isNode = (item) => item.kind === 'image' || isEnd(item) || (item.kind === 'text' && !item.on);
 /** The corner of a node, and the other way around: where its picture or text is kept when the node is at a spot. */
@@ -19,7 +19,7 @@ export const cornerOf = (item) => ({ x: item.x - (item.kind === 'image' ? EDGE :
 export const insideOf = (kind, { x, y }) => ({ x: x + (kind === 'image' ? EDGE : 0), y: y + HEAD });
 export const widthOf = (item) => (item.kind === 'image' ? item.w + 2 * EDGE + LIST : item.w);
 
-/** The parts of each picture, in the order of their numbers, and the number of each part. */
+/** The items in the list of each picture (which are called parts in here), in the order of their numbers, and the number of each part. */
 export function partsOf(items) {
   const parts = new Map();
   const numbers = new Map();

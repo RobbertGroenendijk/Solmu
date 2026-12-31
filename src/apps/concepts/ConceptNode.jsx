@@ -1,8 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FlagMark } from '../../components/Icons.jsx';
+import { FlagMark, Icon } from '../../components/Icons.jsx';
 import { flagName } from '../../config.js';
 import { cornerOf, isEnd, titleOf, widthOf } from './cards.js';
-import { lettersOn, lineOf, loopOf, pathOf } from './items.js';
+import { lettersOn, lineOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
 import { SIDES } from './wires.js';
 
@@ -15,18 +15,18 @@ function Picture({ item }) {
   return <img src={address} alt={titleOf(item)} draggable={false} />;
 }
 
-/** A line or marked part. In another colour behind it is what you can press. */
-export const Mark = ({ item, isDim }) => (
+/** A stroke, with the colour and fill of the item it belongs to. In another colour behind it is what you can press. */
+export const Mark = ({ item, part = item, isDim }) => (
   <g className={isDim ? 'is-dim' : ''}>
     <path className="stroke-hit" data-item={item.id} d={pathOf(item)} strokeWidth={item.width + 12} />
-    <path d={pathOf(item)} stroke={item.color} strokeWidth={item.width} style={item.fill ? { fill: item.color, fillOpacity: item.fill / 100 } : undefined} />
+    <path d={pathOf(item)} stroke={part.color} strokeWidth={item.width} style={part.fill && item.shape !== 'line' ? { fill: part.color, fillOpacity: part.fill / 100 } : undefined} />
   </g>
 );
 /** What is being drawn now: { points, isLoop } or { shape }. */
 const Live = ({ live, pen }) => (
   <>
     <path d={live.shape ? pathOf(live.shape) : lineOf(live.points)} stroke={pen.color} strokeWidth={pen.width} />
-    {live.points?.length > 4 && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / 2} strokeDasharray={`${pen.width * 1.5} ${pen.width * 2}`} />}
+    {live.points?.length > 4 && pen.shape !== 'line' && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / 2} strokeDasharray={`${pen.width * 1.5} ${pen.width * 2}`} />}
   </>
 );
 
@@ -48,14 +48,15 @@ const FlagButton = ({ item, flag, onFlag }) => (
     onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>
 );
 
-/** A row of the list in an image node: a marked part, with an output of its own. */
-const Row = ({ part, n, flag, isFocused, isSelected, isDim, onFlag }) => (
+/** A row of the list in an image node: an item, with an output of its own. The pen draws on the picture for it. */
+const Row = ({ part, n, flag, hasMarks, isFocused, isSelected, isDim, onFlag, onDraw }) => (
   <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
     <div className="task-row">
-      <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this part and what it is connected to">
+      <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
         <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}</span>
       </button>
+      {(isSelected || !hasMarks) && <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>}
       <FlagButton item={part} flag={flag} onFlag={onFlag} />
       <Port id={part.id} />
     </div>
@@ -67,11 +68,11 @@ const darker = (color) => `#${[1, 3, 5].map((k) => Math.round(parseInt(color.sli
 const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isArray(b[k]) && a[k]?.length === b[k].length && b[k].every((v, i) => v === a[k][i])));
 
 /**
- * An image node or text node. marks is everything on the picture, and parts those of it that are in the list. chosen is the part or
- * line that is selected, and focused the part that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
+ * An image node or text node. marks is everything that belongs to the picture, and parts the items in its list. chosen is the item or
+ * stroke that is selected, and focused the item that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
  * is blocked, and waiting the names of what it needs first.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, reason, waiting, onFlag, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, reason, waiting, onFlag, onDraw, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -88,7 +89,11 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const isImage = item.kind === 'image';
   const isText = item.kind === 'text';
   const { x, y } = cornerOf(item);
-  const lit = focused && marks.find((m) => m.id === focused);
+  const lit = focused && parts.find((m) => m.id === focused);
+  const strokes = marks.filter((m) => m.kind === 'mark' || m.kind === 'stroke');
+  const partOf = (m) => parts.find((o) => o.id === m.of);
+  const own = lit ? strokes.filter((m) => m.of === lit.id) : []; // Those of the item that is lit.
+  const chosenPart = marks.find((m) => m.id === chosen)?.of || chosen;
   const filled = isText && item.fill;
   const onColor = filled ? { color: lettersOn(filled) } : undefined;
   return (
@@ -108,21 +113,32 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
           <div className="concept-picture" data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
             <Picture item={item} />
             <svg className="concept-marks" viewBox={`${item.x} ${item.y} ${item.w} ${item.h}`} aria-hidden="true">
-              {marks.map((m) => m.points && m !== lit && <Mark key={m.id} item={m} isDim={Boolean(lit)} />)}
-              {lit && <path className="shade" fillRule="evenodd" d={`M${item.x} ${item.y}h${item.w}v${item.h}h${-item.w}Z${lit.shape === 'rect' ? pathOf(lit) : loopOf(lit.points)}`} />}
-              {lit && <Mark item={lit} />}
+              {strokes.map((m) => !own.includes(m) && <Mark key={m.id} item={m} part={partOf(m)} isDim={Boolean(lit)} />)}
+              {own.length > 0 && (
+                <>
+                  <mask id={`shade-${item.id}`} maskUnits="userSpaceOnUse" x={item.x} y={item.y} width={item.w} height={item.h}>
+                    <rect x={item.x} y={item.y} width={item.w} height={item.h} fill="#fff" />
+                    {own.map((m) => m.shape !== 'line' && <path key={m.id} d={pathOf(m)} style={{ fill: '#000' }} />)}
+                  </mask>
+                  <rect className="shade" x={item.x} y={item.y} width={item.w} height={item.h} mask={`url(#shade-${item.id})`} />
+                </>
+              )}
+              {own.map((m) => <Mark key={m.id} item={m} part={lit} />)}
               {live && <Live live={live} pen={pen} />}
             </svg>
             {marks.map((m) => m.kind === 'text' && <div key={m.id} className={`concept-text on-picture${chosen === m.id ? ' is-chosen' : ''}`} data-item={m.id} style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, fontSize: m.size, color: m.color, background: m.fill || undefined }}>{m.text}</div>)}
-            {parts.map((p, i) => <b key={p.id} className={`part-number${lit && p !== lit ? ' is-dim' : ''}`} data-draw="badge" style={{ left: p.x - item.x, top: p.y - item.y, background: p.color, color: lettersOn(p.color) }}>{i + 1}</b>)}
+            {strokes.map((m) => { const o = partOf(m); return o && <b key={m.id} className={`part-number${lit && o !== lit ? ' is-dim' : ''}`} data-draw="badge" style={{ left: m.x - item.x, top: m.y - item.y, background: o.color, color: lettersOn(o.color) }}>{parts.indexOf(o) + 1}</b>; })}
             {marks.map((m) => m.points && m.id === chosen && (
-              <div key={m.id} className="concept-chosen" style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, height: m.h }}>{m.kind === 'part' && canResize && <i data-handle={m.id} />}</div>
+              <div key={m.id} className="concept-chosen" style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, height: m.h }}>{m.kind === 'mark' && canResize && <i data-handle={m.id} />}</div>
             ))}
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
           </div>
           <div className="concept-side">
-            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} isSelected={chosen === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
-            <button type="button" className="add-task" data-add={item.id}>Mark a part</button>
+            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} hasMarks={strokes.some((m) => m.of === p.id)} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
+            <div className="list-foot">
+              <button type="button" className="add-task" data-list={item.id} title="Add an item with only text">Add item</button>
+              <button type="button" className="add-task" data-add={item.id} title="Draw on the picture to add an item (C)">Mark a part</button>
+            </div>
           </div>
         </div>
       )}

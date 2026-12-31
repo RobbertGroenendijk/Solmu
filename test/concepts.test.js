@@ -12,7 +12,8 @@ const RED = '#ff5247';
 const image = (id, x, y, w = 400, h = 300) => ({ ...c.makeImage('src', id, { x, y, w, h }), id });
 const text = (id, x, y, more) => ({ ...c.makeText({ x, y, w: 200, h: 40 }, { size: 16, color: '#ffffff', fill: null }), id, text: 'Hi', ...more });
 const circle = (x, y, r, to = 2 * Math.PI) => Array.from({ length: 41 }, (_, i) => { const a = (to * i) / 40; return [x + r * Math.cos(a), y + r * Math.sin(a)]; }).flat();
-const part = (id, on, points = circle(on.x + 100, on.y + 100, 30)) => ({ ...c.makePart(points, on, RED, 2), id });
+const part = (id, on) => ({ ...c.makePart(on, RED), id });
+const mark = (id, of, on, points = circle(on.x + 100, on.y + 100, 30)) => ({ ...c.makeLoop(points, { id: of }, on, 2), id });
 const wire = (id, from, to, more) => ({ ...c.makeWire({ id: from }, { id: to }), id, ...more });
 const ids = (...list) => new Set(list);
 const order = (items) => items.map((i) => i.id).join('');
@@ -25,34 +26,40 @@ test('Every app has a place in the menu', () => {
 
 test('What is marked on a picture goes along with it', () => {
   const [a, b] = [image('a', 0, 0), image('b', 600, 0)];
-  let items = [a, b, part('p', a), wire('w', 'p', 'b')];
-  const before = find(items, 'p');
+  let items = [a, b, part('p', a), mark('m', 'p', a), wire('w', 'p', 'b')];
+  const before = find(items, 'm');
   items = c.moved(items, ids('a'), 5, 7);
-  assert.deepEqual([find(items, 'p').x, find(items, 'p').y], [before.x + 5, before.y + 7]);
+  assert.deepEqual([find(items, 'm').x, find(items, 'm').y], [before.x + 5, before.y + 7]);
   const large = c.resized(items, 'a', 800);
-  assert.deepEqual([find(large, 'a').h, find(large, 'p').width], [600, 4]);
-  assert.ok(Math.abs(find(large, 'p').w - before.w * 2) < 0.2);
+  assert.deepEqual([find(large, 'a').h, find(large, 'm').width], [600, 4]);
+  assert.ok(Math.abs(find(large, 'm').w - before.w * 2) < 0.2);
   // By itself it stays on its picture.
-  const moved = find(c.moved(items, ids('p'), 5000, 0), 'p');
+  const moved = find(c.moved(items, ids('m'), 5000, 0), 'm');
   assert.ok(Math.abs(moved.x + moved.w - 405) < 0.2 && moved.on === 'a');
+  // An item takes its strokes along, but stays without them.
+  assert.equal(order(c.removed(items, ids('p'))), 'ab');
+  assert.equal(order(c.removed(items, ids('m'))), 'abpw');
   // Wires go with what they were connected to, and are copied when both ends are.
   assert.equal(order(c.removed(items, ids('a'))), 'b');
-  assert.equal(order(c.removed(items, ids('b'))), 'ap');
-  const twice = c.copied(items, ids('a', 'b')).items.slice(4);
+  assert.equal(order(c.removed(items, ids('b'))), 'apm');
+  const twice = c.copied(items, ids('a', 'b')).items.slice(5);
   const copy = twice.find((i) => i.kind === 'wire');
-  assert.ok(twice.length === 4 && twice.some((i) => i.id === copy.from) && twice.some((i) => i.id === copy.to));
-  assert.equal(c.copied(items, ids('a')).items.length, 6);
+  assert.ok(twice.length === 5 && twice.find((i) => i.kind === 'mark').of === twice.find((i) => i.kind === 'part').id && twice.some((i) => i.id === copy.from) && twice.some((i) => i.id === copy.to));
+  assert.equal(c.copied(items, ids('a')).items.length, 8);
 });
 
 test('A line that is drawn by hand closes by itself', () => {
   const a = image('a', 0, 0);
-  const open = part('p', a, circle(200, 100, 40, 5)); // Not finished.
+  const open = mark('p', 'i', a, circle(200, 100, 40, 5)); // Not finished.
   assert.deepEqual(open.points.slice(0, 2), open.points.slice(-2));
   assert.match(c.pathOf(open), /^M.*Z$/);
-  const over = part('q', a, [...circle(200, 100, 40), 260, 160, 300, 200]); // Going past the beginning leaves no tail.
+  const over = mark('q', 'i', a, [...circle(200, 100, 40), 260, 160, 300, 200]); // Going past the beginning leaves no tail.
   assert.ok(over.x + over.w < 250 && over.y + over.h < 150);
-  assert.equal(c.makePart([5, 5, 6, 5, 6, 6], a, RED, 4), null);
-  const edge = part('e', a, circle(390, 290, 40));
+  assert.equal(c.makeLoop([5, 5, 6, 5, 6, 6], { id: 'i' }, a, 4), null);
+  const line = c.makeLine([10, 10, 60, 10, 900, 10], { id: 'i' }, a, 4); // Stays open, and on the picture.
+  assert.deepEqual([line.points, c.pathOf(line)], [[10, 10, 400, 10], 'M10,10L400,10']);
+  assert.equal(c.makeLine([10, 10, 11, 10], { id: 'i' }, a, 4), null);
+  const edge = mark('e', 'i', a, circle(390, 290, 40));
   assert.ok(edge.x + edge.w <= 402 && edge.y + edge.h <= 302);
   const wave = Array.from({ length: 400 }, (_, i) => [i, Math.sin(i / 30) * 40]).flat();
   assert.ok(c.thinned(wave, 0.5).length < 200);
@@ -62,9 +69,9 @@ test('Marked parts can be shapes, and change afterwards', () => {
   const a = image('a', 100, 100);
   assert.deepEqual(c.rectBetween({ x: 300, y: 300 }, { x: 900, y: 200 }, a), { x: 300, y: 200, w: 200, h: 100 }); // Any corner first, and not off the picture.
   assert.deepEqual(c.rectBetween({ x: 200, y: 200 }, { x: 260, y: 210 }, a, true), { x: 200, y: 200, w: 60, h: 60 });
-  const rect = { ...c.makeShape('rect', { x: 200, y: 200, w: 100, h: 50 }, a, RED, 4), id: 'p' };
+  const rect = { ...c.makeShape('rect', { x: 200, y: 200, w: 100, h: 50 }, { id: 'i' }, a, 4), id: 'p' };
   assert.equal(c.pathOf(rect), 'M200 200L300 200L300 250L200 250Z');
-  assert.equal(c.makeShape('rect', { x: 200, y: 200, w: 3, h: 2 }, a, RED, 4), null);
+  assert.equal(c.makeShape('rect', { x: 200, y: 200, w: 3, h: 2 }, { id: 'i' }, a, 4), null);
   const round = c.shapedAs(rect, 'ellipse');
   assert.deepEqual([round.x, round.y, round.w, round.h, round.shape], [rect.x, rect.y, rect.w, rect.h, 'ellipse']);
   const thick = c.withWidth(rect, 10);
@@ -103,7 +110,7 @@ test('A part lights up with what it is connected to', () => {
   assert.deepEqual([...connectedTo(items, 'p')].sort(), ['1', 'a', 'b', 'p']);
   assert.deepEqual([...connectedTo(items, 'q')].sort(), ['2', '3', 'a', 'b', 'q', 'r', 't']);
   assert.equal(connectedTo(items, 'gone').size, 0);
-  assert.deepEqual([titleOf(image('fog.final.PNG', 0, 0)), titleOf(items[2]), titleOf({ ...items[2], name: 'Tower' })], ['fog.final', 'Untitled part', 'Tower']);
+  assert.deepEqual([titleOf(image('fog.final.PNG', 0, 0)), titleOf(items[2]), titleOf({ ...items[2], name: 'Tower' })], ['fog.final', 'Untitled item', 'Tower']);
 });
 
 test('Two tabs, and undo, only change what they changed', () => {
@@ -123,16 +130,19 @@ test('Two tabs, and undo, only change what they changed', () => {
 test('Files are not trusted, and older ones can be read', () => {
   const a = { ...image('a', 0, 0), about: 'Early' };
   const p = { ...part('p', a), name: 'Tower', about: 'Taller', fill: 20 };
-  const good = [a, p, text('t', 0, 900), wire('w', 'p', 't'), wire('v', 'a', 't', { fromSide: 'bottom', toSide: 'top', color: '#4fd16b', width: 3 })];
+  const good = [a, p, mark('m', 'p', a), { ...mark('n', 'p', a), shape: 'line', points: [1, 1, 5, 5] }, { ...part('q', a), name: 'Only text' }, text('t', 0, 900), wire('w', 'p', 't'), wire('v', 'a', 't', { fromSide: 'bottom', toSide: 'top', color: '#4fd16b', width: 3 })];
   assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(good))), good);
   // Lines and texts on a picture, and wires, from before there were nodes.
-  const old = [a, { id: 's', kind: 'stroke', points: [1, 1, 2, 2], color: RED, width: 3, x: 0, y: 0, w: 3, h: 3, on: 'a' }, { ...text('u', 5, 5), on: 'a' }, { ...p, name: undefined, about: undefined, pin: { side: 'left', at: 0.5 } }, wire('w', 'p', 'u')];
-  assert.equal(order(c.readItems(old)), 'asupw');
+  const old = [a, { id: 's', kind: 'stroke', points: [1, 1, 2, 2], color: RED, width: 3, x: 0, y: 0, w: 3, h: 3, on: 'a' }, { ...text('u', 5, 5), on: 'a' }, { ...mark('p', 'x', a), kind: 'part', of: undefined, color: RED, fill: 20, name: 'Tower', pin: { side: 'left', at: 0.5 } }, wire('w', 'p', 'u')];
+  assert.equal(order(c.readItems(old)), 'asupp-1w'); // An item had one stroke in it.
+  assert.deepEqual(find(c.readItems(old), 'p'), { id: 'p', kind: 'part', on: 'a', color: RED, fill: 20, name: 'Tower' });
+  assert.deepEqual(find(c.readItems(old), 'p-1'), { ...mark('p-1', 'p', a) });
+  assert.deepEqual(c.readItems(c.readItems(old)), c.readItems(old));
   assert.ok(!('pin' in find(c.readItems(old), 'p')));
-  const bad = [null, 'x', { ...a, id: '<b>' }, { ...a, id: 'z', src: '../x' }, { ...a, id: 'y', w: '1' }, { ...p, id: 'q', points: [1, 2, 3] }, { ...a, id: 'k', kind: 'script' }, a, a, { ...p, id: 'o', on: 'gone' }, wire('w', 'a', 'gone'), wire('x', 'a', 'x')];
+  const bad = [null, 'x', { ...a, id: '<b>' }, { ...a, id: 'z', src: '../x' }, { ...a, id: 'y', w: '1' }, { ...p, id: 'q', points: [1, 2, 3] }, { ...a, id: 'k', kind: 'script' }, a, a, { ...p, id: 'o', on: 'gone' }, mark('m', 'gone', a), wire('w', 'a', 'gone'), wire('x', 'a', 'x')];
   assert.equal(order(c.readItems(bad)), 'a');
-  const odd = c.readItems([a, { ...p, shape: 'star', fill: 'x', color: 'red;x', width: -1, about: 5 }, text('t', 0, 0), wire('w', 'a', 't', { fromSide: 'up' })]);
-  assert.deepEqual([odd[1].shape, odd[1].fill, odd[1].color, odd[1].width, odd[1].about, odd[3].fromSide], [undefined, undefined, RED, 2, undefined, undefined]);
+  const odd = c.readItems([a, { ...p, fill: 'x', color: 'red;x', about: 5 }, text('t', 0, 0), wire('w', 'a', 't', { fromSide: 'up' })]);
+  assert.deepEqual([odd[1].fill, odd[1].color, odd[1].about, odd[3].fromSide], [undefined, RED, undefined, undefined]);
   for (const v of [undefined, null, {}, 'x']) assert.deepEqual(c.readItems(v), []);
 });
 
@@ -182,7 +192,7 @@ test('Concepts have the same statuses as tasks', () => {
   assert.deepEqual(flags(board('cut')), ['cut', 'blocked', 'blocked', 'blocked']);
   assert.deepEqual(flags(board('done', 'done', 'done')), ['done', 'done', 'done', 'done']);
   assert.equal(cutReason(flowOf(withEnds(board('cut'))), 't'), '“a” was cut');
-  assert.deepEqual(needs(flowOf(withEnds(board())), 'b'), ['Untitled part']);
+  assert.deepEqual(needs(flowOf(withEnds(board())), 'b'), ['Untitled item']);
   assert.deepEqual(c.readItems(board('review', 'cut')), c.settled(board('review', 'cut')));
   assert.equal(c.readItems([{ ...a, status: 'gone' }])[0].status, undefined);
   // A wire has the colour of done work, unless it has one from its part.
