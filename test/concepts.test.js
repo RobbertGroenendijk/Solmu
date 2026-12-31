@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
+import { curveOf, endOn, pinsOf, wireProblem, wiresOf } from '../src/apps/concepts/wires.js';
 import { APPS } from '../src/apps/list.js';
 
 const image = (id, x, y, w = 100, h = 50) => ({ ...c.makeImage('src', id, { x, y, w, h }), id });
@@ -74,4 +75,62 @@ test('Text breaks into lines as it does on screen', () => {
   const measure = (s) => s.length;
   assert.deepEqual(linesOf('one two three\n\nfour', 8, measure).map((l) => l.trimEnd()), ['one two', 'three', '', 'four']);
   assert.deepEqual(linesOf('abcdefghij kl', 4, measure).map((l) => l.trimEnd()), ['abcd', 'efgh', 'ij', 'kl']);
+});
+
+const circle = (x, y, r, from = 0, to = 2 * Math.PI) => Array.from({ length: 41 }, (_, i) => { const a = from + ((to - from) * i) / 40; return [x + r * Math.cos(a), y + r * Math.sin(a)]; }).flat();
+const part = (id, on, points) => ({ ...c.makePart(points, on, '#ff5247', 2), id });
+
+test('A circle closes by itself, and stays on its picture', () => {
+  const a = image('a', 0, 0, 400, 300);
+  const open = part('p', a, circle(200, 100, 40, 0, 5)); // Not finished.
+  assert.deepEqual(open.points.slice(0, 2), open.points.slice(-2));
+  assert.match(c.loopOf(open.points), /^M.*Z$/);
+  // Going past the beginning leaves no tail.
+  const over = part('q', a, [...circle(200, 100, 40), 260, 160, 300, 200]);
+  assert.ok(over.x + over.w < 250 && over.y + over.h < 150);
+  assert.equal(c.makePart([5, 5, 6, 5, 6, 6], a, '#ff5247', 4), null);
+  const edge = part('e', a, circle(390, 290, 40));
+  assert.ok(edge.x + edge.w <= 402 && edge.y + edge.h <= 302);
+  // By itself it only goes as far as the edge. With its picture it goes anywhere.
+  const moved = find(c.moved([a, open], ids('p'), 1000, 0), 'p');
+  assert.ok(Math.abs(moved.x + moved.w - 400) < 0.2);
+  assert.equal(moved.on, 'a');
+  assert.equal(find(c.moved([a, open], ids('a', 'p'), 1000, 0), 'p').x, open.x + 1000);
+});
+
+test('Circled parts have a pin at the nearest edge, and wires follow what they connect', () => {
+  const [a, b] = [image('a', 0, 0, 400, 300), image('b', 700, 100, 200, 100)];
+  const [p, q, r] = [part('p', a, circle(340, 100, 30)), part('q', a, circle(345, 104, 30)), part('r', a, circle(200, 40, 20))];
+  const text = { ...c.makeText({ x: 100, y: -300, w: 100, h: 40 }, { size: 20, color: '#ffffff', fill: null }), id: 't', text: 'Hi' };
+  const wire = (id, from, to) => ({ ...c.makeWire(from, to), id });
+  const items = [a, b, p, q, r, text, wire('1', 'p', 'b'), wire('2', 'r', 't')];
+  const pins = pinsOf(items);
+  assert.deepEqual([pins.get('p').x, pins.get('q').x, pins.get('r').y], [400, 400, 0]);
+  assert.deepEqual([pins.get('p').dir, pins.get('r').dir], [[1, 0], [0, -1]]);
+  assert.ok(pins.get('q').y - pins.get('p').y >= 17); // Not on top of each other.
+  const lines = wiresOf(items);
+  assert.deepEqual([lines[0].end.x, lines[0].end.y, lines[1].end.y], [700, 150, -260]);
+  assert.equal(wiresOf(c.moved(items, ids('b'), 0, 50))[0].end.y, 200);
+  assert.deepEqual(endOn(b, { x: 800, y: 900 }), { x: 800, y: 200, dir: [0, 1] });
+  assert.match(curveOf(pins.get('p'), { x: 500, y: 0 }), /^M400 /);
+  assert.deepEqual(['a', 'q', 'b', 't', 'gone'].map((to) => Boolean(wireProblem(items, 'p', to))), [true, true, true, false, true]);
+
+  // Wires go with what they were connected to, are copied with it, and don't get lost in a file.
+  assert.equal(order(c.removed(items, ids('b'))), 'apqrt2');
+  assert.equal(order(c.removed(items, ids('a'))), 'bt');
+  assert.equal(order(c.removed(items, ids('1'))), 'abpqrt2');
+  const twice = c.copied(items, ids('a', 'b')).items.slice(items.length);
+  const copy = twice.find((i) => i.kind === 'wire');
+  assert.equal(twice.length, 6);
+  assert.ok(twice.some((i) => i.id === copy.from) && twice.some((i) => i.id === copy.to));
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
+  assert.equal(order(c.readItems([a, wire('1', 'p', 'a'), { ...p, on: 'gone' }, wire('2', 'a', 'a')])), 'a');
+  const large = c.resized(items, 'a', 800);
+  assert.deepEqual([pinsOf(large).get('p').x, find(large, 'p').w], [800, p.w * 2]);
+});
+
+test('Many pins on one side all stay on it', () => {
+  const a = image('a', 0, 0, 400, 300);
+  const pins = [...pinsOf([a, ...Array.from({ length: 40 }, (_, i) => part(`p${i}`, a, circle(380, 250, 10)))]).values()].map((p) => p.y);
+  assert.ok(Math.min(...pins) >= 0 && Math.max(...pins) <= 300 && new Set(pins).size === 40);
 });

@@ -3,8 +3,10 @@
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
 //   kind 'image'   src (the id of the picture in store.js), name
 //   kind 'stroke'  points [x, y, x, y, ...] on the canvas, color, width. x, y, w and h are the space it takes
+//   kind 'part'    a circled part of a picture. The same as a stroke, but closed: its last point is its first one
 //   kind 'text'    text, color, fill (the colour behind it, or null), size. Its height follows from the text, and is kept in h
-//   on             the id of the image that a stroke or text is on. It moves and grows along with it
+//   kind 'wire'    from (a circled part) and to (an image, text or circled part). It has no place of its own, see wires.js
+//   on             the id of the image that a stroke, part or text is on. It moves and grows along with it. A part always has one
 import { newId } from '../../lib/graph.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
@@ -26,6 +28,34 @@ export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', 
 export function makeStroke(points, color, width) {
   const thin = thinned(points, width / 8).map(round);
   return { id: newId(), kind: 'stroke', points: thin, color, width: round(width), ...boundsOf(thin, width) };
+}
+
+export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from, to });
+
+/**
+ * A circled part, from a line that was drawn on an image. It closes by itself: where the ends cross, what sticks out is cut off.
+ * Null when it is too small to be meant as one.
+ */
+export function makePart(points, image, color, width) {
+  const p = points.map((v, i) => (i % 2 ? Math.min(image.y + image.h, Math.max(image.y, v)) : Math.min(image.x + image.w, Math.max(image.x, v))));
+  const n = p.length / 2;
+  const size = boundsOf(p);
+  if (n < 3 || Math.max(size.w, size.h) < width * 2) return null;
+  const far = [0]; // How far along the line each point is.
+  for (let i = 1; i < n; i += 1) far.push(far[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]));
+  const long = far[n - 1];
+  let [first, last, least] = [0, n - 1, Infinity];
+  const step = Math.max(1, Math.floor(n / 200));
+  for (let i = 0; i < n && far[i] <= long * 0.35; i += step) {
+    for (let j = n - 1; j > i && far[j] >= long * 0.65; j -= step) {
+      const cost = Math.hypot(p[i * 2] - p[j * 2], p[i * 2 + 1] - p[j * 2 + 1]) + (far[i] + long - far[j]) * 0.15;
+      if (cost < least) [first, last, least] = [i, j, cost];
+    }
+  }
+  const thin = thinned(p.slice(first * 2, last * 2 + 2), width / 8).map(round);
+  if (thin.length < 6) return null;
+  const closed = [...thin, thin[0], thin[1]];
+  return { id: newId(), kind: 'part', points: closed, color, width: round(width), ...boundsOf(closed, width), on: image.id };
 }
 
 /** Leaves out points that a line hardly bends for. */
@@ -65,6 +95,15 @@ export function lineOf(points, dx = 0, dy = 0) {
   return `${d}L${at(n - 1)}`;
 }
 
+/** The same for a circled part, which has no beginning or end. */
+export function loopOf(points, dx = 0, dy = 0) {
+  const n = points.length / 2 - 1;
+  const at = (i) => [points[(i % n) * 2] - dx, points[(i % n) * 2 + 1] - dy];
+  const half = (i) => { const [a, b] = [at(i), at(i + 1)]; return `${round((a[0] + b[0]) / 2)},${round((a[1] + b[1]) / 2)}`; };
+  return `M${half(0)}${Array.from({ length: n }, (_, i) => `Q${at(i + 1).map(round)} ${half(i + 1)}`).join('')}Z`;
+}
+export const pathOf = (item, dx, dy) => (item.kind === 'part' ? loopOf : lineOf)(item.points, dx, dy);
+
 /** Whether an eraser of this size touches a stroke, on its way from one spot to the next. */
 export function isTouched(stroke, from, to, reach) {
   const near = reach + stroke.width / 2;
@@ -83,8 +122,9 @@ export function isTouched(stroke, from, to, reach) {
   return false;
 }
 
-/** The items in the order to draw them: what is on an image comes right after it. */
-export function inOrder(items) {
+/** The items in the order to draw them: what is on an image comes right after it. Wires are drawn apart. */
+export function inOrder(all) {
+  const items = all.filter((i) => i.kind !== 'wire');
   const images = new Set(items.filter((i) => i.kind === 'image').map((i) => i.id));
   const on = new Map();
   items.forEach((i) => { if (images.has(i.on) && i.kind !== 'image') on.set(i.on, [...(on.get(i.on) || []), i]); });
@@ -100,13 +140,26 @@ const putOn = (item, image) => { const { on, ...rest } = item; return image ? { 
 export const addOn = (items, item, spot) => [...items, putOn(item, imageAt(items, spot))];
 /** These and everything on them. */
 export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.id) || ids.has(i.on)).map((i) => i.id));
+/** Without wires that lost what they were connected to. */
+const withoutLoose = (items) => {
+  const there = new Map(items.map((i) => [i.id, i.kind]));
+  const isLoose = (i) => i.kind === 'wire' && (there.get(i.from) !== 'part' || !there.has(i.to) || ['wire', 'stroke'].includes(there.get(i.to)));
+  return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
+};
 
-const shifted = (i, dx, dy) => ({ ...i, x: round(i.x + dx), y: round(i.y + dy), ...(i.points ? { points: i.points.map((v, k) => round(v + (k % 2 ? dy : dx))) } : {}) });
+const shifted = (i, dx, dy) => (i.kind === 'wire' ? i : { ...i, x: round(i.x + dx), y: round(i.y + dy), ...(i.points ? { points: i.points.map((v, k) => round(v + (k % 2 ? dy : dx))) } : {}) });
+/** How far something can go to stay on an image. */
+const within = (from, size, start, long, by) => Math.min(Math.max(by, Math.min(0, start - from)), Math.max(0, start + long - from - size));
+/** Moves one of `all`. A circled part that goes without its picture stays on it. */
+function moveOne(items, all, i, dx, dy) {
+  const image = i.kind === 'part' && !all.has(i.on) && items.find((o) => o.id === i.on);
+  return image ? shifted(i, within(i.x, i.w, image.x, image.w, dx), within(i.y, i.h, image.y, image.h, dy)) : shifted(i, dx, dy);
+}
 /** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. */
 export function moved(items, ids, dx, dy) {
   const all = withMarks(items, ids);
-  const next = items.map((i) => (all.has(i.id) ? shifted(i, dx, dy) : i));
-  return next.map((i) => (i.kind !== 'image' && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
+  const next = items.map((i) => (all.has(i.id) ? moveOne(items, all, i, dx, dy) : i));
+  return next.map((i) => (['stroke', 'text'].includes(i.kind) && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
 }
 /** Makes an image larger or smaller with all that is on it, or a text wider. */
 export function resized(items, id, w) {
@@ -123,7 +176,7 @@ export function resized(items, id, w) {
     return next;
   });
 }
-export const removed = (items, ids) => { const all = withMarks(items, ids); return items.filter((i) => !all.has(i.id)); };
+export const removed = (items, ids) => { const all = withMarks(items, ids); return withoutLoose(items.filter((i) => !all.has(i.id))); };
 export const patched = (items, ids, patch) => items.map((i) => (ids.has(i.id) ? { ...i, ...patch } : i));
 export const toFront = (items, ids) => [...items.filter((i) => !ids.has(i.id)), ...items.filter((i) => ids.has(i.id))];
 export const toBack = (items, ids) => [...items.filter((i) => ids.has(i.id)), ...items.filter((i) => !ids.has(i.id))];
@@ -131,9 +184,11 @@ export const toBack = (items, ids) => [...items.filter((i) => ids.has(i.id)), ..
 /** Copies of items with what is on them, a bit lower: { items, ids } with those of the copies. */
 export function copied(items, ids, by = 24) {
   const all = withMarks(items, ids);
+  // A wire is copied when both of its ends are.
+  items.forEach((i) => { if (i.kind === 'wire') { if (all.has(i.from) && all.has(i.to)) all.add(i.id); else all.delete(i.id); } });
   const names = new Map([...all].map((id) => [id, newId()]));
-  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...shifted(i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}) }));
-  return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id))) };
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to) } : {}) }));
+  return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id)).filter(Boolean)) };
 }
 
 /**
@@ -162,20 +217,24 @@ export function merged(base, mine, theirs) {
 }
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+const ID = /^[\w-]{1,60}$/;
 const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 /** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
 export function readItems(raw) {
   const ids = new Set();
   const read = (Array.isArray(raw) ? raw : []).map((i) => {
-    if (!i || typeof i.id !== 'string' || !/^[\w-]{1,60}$/.test(i.id) || ids.has(i.id) || ![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
+    if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id)) return null;
+    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to) }; }
+    if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
     const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: typeof i.name === 'string' ? i.name : '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : SIZES[1][1] };
     if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
+    if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1] };
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));
-  return read.map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i));
+  return withoutLoose(read.filter((i) => i.kind !== 'part' || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i)));
 }
 export const picturesIn = (items) => [...new Set(items.filter((i) => i.kind === 'image').map((i) => i.src))];

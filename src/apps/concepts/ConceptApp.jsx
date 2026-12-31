@@ -13,8 +13,9 @@ import ConceptOptions, { lettersOn } from './ConceptOptions.jsx';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
 import { useConcept } from './useConcept.js';
+import { wireProblem } from './wires.js';
 
-const TOOLS = [['select', 'pointer', 'Select and move', 'V'], ['draw', 'pen', 'Draw', 'D'], ['erase', 'eraser', 'Erase lines', 'E'], ['text', 'text', 'Text', 'T']];
+const TOOLS = [['select', 'pointer', 'Select and move', 'V'], ['circle', 'circle', 'Circle a part of a picture', 'C'], ['draw', 'pen', 'Draw', 'D'], ['erase', 'eraser', 'Erase lines', 'E'], ['text', 'text', 'Text', 'T']];
 const USES = ['grid', 'wheel', 'remind']; // The settings that this app has something to do with.
 const isTyping = (el) => el?.closest?.('input, textarea, select');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -41,7 +42,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   // ---- Pictures ----
 
-  const addFiles = async (files, spot = canvas.current.spot()) => {
+  /** `from` is the circled part to connect them to, if any. Then they go next to the spot, away from it, instead of around it. */
+  const addFiles = async (files, spot = canvas.current.spot(), from = null, dir = [0, 0]) => {
     const pictures = files.filter((f) => f.type.startsWith('image/'));
     if (!files.length) { say('That can’t be copied from another page. Save the picture first, or copy it and paste it here.'); return; }
     if (!pictures.length) { say('Only pictures can go on the canvas for now.'); return; }
@@ -59,10 +61,10 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       const placed = made.map(({ src, w, h, name }, k) => {
         const f = Math.min(1, 480 / Math.max(w, h)) / z;
         const [col, row] = [k % columns, Math.floor(k / columns)];
-        const [x, y] = [spot.x + (col - (columns - 1) / 2) * (cell + gap), spot.y + (row - (rows - 1) / 2) * (cell + gap)];
+        const [x, y] = [spot.x + (col - (columns - 1) / 2) * (cell + gap) + (dir[0] * (columns * (cell + gap) - gap - cell + w * f)) / 2, spot.y + (row - (rows - 1) / 2) * (cell + gap) + (dir[1] * (rows * (cell + gap) - gap - cell + h * f)) / 2];
         return c.makeImage(src, name, { x: x - (w * f) / 2, y: y - (h * f) / 2, w: w * f, h: h * f });
       });
-      change((all) => [...all, ...placed]);
+      change((all) => [...all, ...placed, ...(all.some((i) => i.id === from) ? placed.map((i) => c.makeWire(from, i.id)) : [])]);
       setSelected(new Set(placed.map((i) => i.id)));
       setTool('select');
     }
@@ -73,18 +75,40 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   // ---- Drawing and text ----
 
   const addStroke = (points, z) => change((all) => c.addOn(all, c.makeStroke(points, pen.color, c.WIDTHS[pen.step][1] / z), { x: points[0], y: points[1] }));
+  const addPart = (points, image, z) => {
+    const part = c.makePart(points, image, pen.color, c.WIDTHS[pen.step][1] / z);
+    if (!part) return;
+    change((all) => [...all, part]);
+    // Its pin is what you need next.
+    setTool('select');
+    setSelected(new Set([part.id]));
+  };
+  const connect = (from, to) => {
+    const problem = wireProblem(items, from, to);
+    if (problem) { say(problem); return; }
+    change((all) => [...all, c.makeWire(from, to)]);
+  };
+  const waiting = useRef(null); // Where the pictures go that you are choosing now, when they come from a circled part.
+  const sprout = (what, from, spot, dir, z) => {
+    if (what === 'text') { startText(spot, z, from, dir); return; }
+    waiting.current = [spot, from, dir];
+    file.current.click();
+  };
   const lettersLook = (look) => (look.hasFill ? { fill: look.color, color: lettersOn(look.color) } : { fill: null, color: look.color });
-  const startText = (spot, z) => {
+  const startText = (spot, z, from = null, dir = null) => {
     const size = c.SIZES[letters.step][1] / z;
+    const w = Math.max(260 / z, size * 9);
+    // On the side of the spot that is away from the circled part.
+    const at = dir ? { x: spot.x + ((dir[0] - 1) * w) / 2, y: spot.y + (dir[1] - 1) * size } : { x: spot.x - size * 0.45, y: spot.y - size };
     setSelected(new Set());
-    setTyping({ ...c.makeText({ x: spot.x - size * 0.45, y: spot.y - size, w: Math.max(260 / z, size * 9), h: size * 2 }, { size, ...lettersLook(letters) }), isNew: true, spot });
+    setTyping({ ...c.makeText({ ...at, w, h: size * 2 }, { size, ...lettersLook(letters) }), isNew: true, spot, from });
   };
   const endText = (text, h) => {
-    const { isNew, spot, ...item } = typing;
+    const { isNew, spot, from, ...item } = typing;
     setTyping(null);
     setTool('select');
     if (!text.trim()) { if (!isNew) change((all) => c.removed(all, new Set([item.id]))); return; }
-    if (isNew) change((all) => c.addOn(all, { ...item, text, h }, spot));
+    if (isNew) change((all) => [...c.addOn(all, { ...item, text, h }, spot), ...(all.some((i) => i.id === from) ? [c.makeWire(from, item.id)] : [])]);
     else if (text !== item.text) change((all) => c.patched(all, new Set([item.id]), { text, h }));
     setSelected(new Set([item.id]));
   };
@@ -93,20 +117,20 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   // ---- What is selected ----
 
   const kinds = new Set(tool === 'select' ? chosen.map((i) => i.kind) : []);
-  const first = chosen.find((i) => i.kind !== 'image');
+  const first = chosen.find((i) => i.color);
   const nearest = (steps, size) => steps.reduce((best, [, v], i) => (Math.abs(Math.log(v / size)) < Math.abs(Math.log(steps[best][1] / size)) ? i : best), 0);
   const zoom = canvas.current?.zoom() || 1;
-  const look = tool === 'draw' ? pen : tool === 'text' || !first ? letters
+  const look = tool === 'draw' || tool === 'circle' ? pen : tool === 'text' || !first ? letters
     : first.kind === 'text' ? { color: first.fill || first.color, step: nearest(c.SIZES, first.size * zoom), hasFill: Boolean(first.fill) } : { color: first.color, step: nearest(c.WIDTHS, first.width * zoom) };
   /** Changes how the tool works, or what is selected. What you choose is also for the next one. */
   const setLook = (patch) => {
-    if (tool === 'draw') { setPen({ ...pen, ...patch }); return; }
+    if (tool === 'draw' || tool === 'circle') { setPen({ ...pen, ...patch }); return; }
     if (tool === 'text') { setLetters({ ...letters, ...patch }); return; }
-    if (kinds.has('stroke') && !('hasFill' in patch)) setPen({ ...pen, ...patch });
+    if ((kinds.has('stroke') || kinds.has('part')) && !('hasFill' in patch)) setPen({ ...pen, ...patch });
     if (kinds.has('text')) setLetters({ ...letters, ...patch });
     const z = canvas.current.zoom();
     change((all) => all.map((i) => {
-      if (!ids.has(i.id) || i.kind === 'image') return i;
+      if (!ids.has(i.id) || !i.color) return i;
       if (i.kind === 'text') {
         const now = { color: i.fill || i.color, hasFill: Boolean(i.fill), ...patch };
         return { ...i, ...('step' in patch ? { size: c.SIZES[patch.step][1] / z } : lettersLook(now)) };
@@ -121,7 +145,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const marks = (items || []).filter((i) => ids.has(i.on) && !ids.has(i.id)).length;
     change((all) => c.removed(all, ids));
     setSelected(new Set());
-    say(`Deleted ${chosen.length === 1 ? { image: 'the picture', stroke: 'the line', text: 'the text' }[chosen[0].kind] : count(chosen.length, 'thing')}${marks ? ' and what was on it' : ''}.`, true);
+    say(`Deleted ${chosen.length === 1 ? { image: 'the picture', stroke: 'the line', text: 'the text', part: 'the circled part', wire: 'the wire' }[chosen[0].kind] : count(chosen.length, 'thing')}${marks ? ' and what was on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -152,7 +176,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (key === 'escape') { canvas.current?.cancel(); if (tool !== 'select') setTool('select'); else setSelected(new Set()); }
     const chosenTool = TOOLS.find(([, , , k]) => k.toLowerCase() === key);
     if (chosenTool) pick(chosenTool[0]);
-    if (key === 'i') file.current.click();
+    if (key === 'i') { waiting.current = null; file.current.click(); }
     if (key === 'h') canvas.current?.frame();
     if (key === 'f') canvas.current?.frame(ids);
     if (!ids.size) return;
@@ -206,21 +230,21 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         <div className="tool-set" role="group" aria-label="Tools">
           {TOOLS.map(([id, icon, name, key]) => <button key={id} className="icon-button" title={`${name} (${key})`} aria-label={name} aria-pressed={tool === id} onClick={() => pick(id)}><Icon name={icon} /></button>)}
         </div>
-        <button className="button is-main" title="Add pictures (I)" aria-label="Add pictures" disabled={!items || isBusy} onClick={() => file.current.click()}><Icon name="picture" /><span className="wide-only">{isBusy ? 'Adding…' : 'Add pictures'}</span></button>
+        <button className="button is-main" title="Add pictures (I)" aria-label="Add pictures" disabled={!items || isBusy} onClick={() => { waiting.current = null; file.current.click(); }}><Icon name="picture" /><span className="wide-only">{isBusy ? 'Adding…' : 'Add pictures'}</span></button>
         <button className="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>
         <button className="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
         <button className="icon-button" title="Show everything (H)" aria-label="Show everything" onClick={() => canvas.current?.frame()}><Icon name="frame" /></button>
-        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addFiles(files); }} />
+        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; const [spot, from, dir] = waiting.current || []; waiting.current = null; if (files.length) addFiles(files, spot, from, dir); }} />
       </div>
 
       <main>
         {items && (
           <ConceptCanvas ref={canvas} items={items} tool={tool} pen={{ color: pen.color, width: c.WIDTHS[pen.step][1] }} settings={settings} selected={ids} typing={typing}
-            onSelect={setSelected} onMove={(dx, dy) => change((all) => c.moved(all, ids, dx, dy))} onResize={(id, w) => change((all) => c.resized(all, id, w))} onStroke={addStroke}
+            onSelect={setSelected} onMove={(dx, dy) => change((all) => c.moved(all, ids, dx, dy))} onResize={(id, w) => change((all) => c.resized(all, id, w))} onStroke={addStroke} onCircle={addPart} onConnect={connect} onSprout={sprout} onMessage={say}
             onErase={(gone) => change((all) => c.removed(all, gone))} onText={startText} onTyped={endText} onEdit={(item) => { setSelected(new Set()); setTyping(item); }} onHeight={setHeight} onFiles={addFiles} />
         )}
-        {items?.length === 0 && !typing && tool === 'select' && <p className="empty-board"><span>Drop pictures here, paste them, or press <strong>Add pictures</strong>.<br />Then draw on them, or add text.</span></p>}
-        {items && <ConceptOptions tool={tool} kinds={kinds} look={look} onLook={setLook} onAct={act} />}
+        {items?.length === 0 && !typing && tool === 'select' && <p className="empty-board"><span>Drop pictures here, paste them, or press <strong>Add pictures</strong>.<br />Then draw on them, circle parts, or add text.</span></p>}
+        {items && <ConceptOptions hasImage={items.some((i) => i.kind === 'image')} tool={tool} kinds={kinds} look={look} onLook={setLook} onAct={act} />}
         <BackupReminder every={settings.remind} work={items} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
       </main>

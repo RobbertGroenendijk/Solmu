@@ -9,11 +9,13 @@ function Steps({ label, options, value, onPick }) {
 }
 
 /** What you can choose for the tool you have, or for what is selected. `look` is { color, step, hasFill }. */
-export default function ConceptOptions({ tool, kinds, look, onLook, onAct }) {
-  const isLine = tool === 'draw' || kinds.has('stroke');
+export default function ConceptOptions({ tool, kinds, look, hasImage, onLook, onAct }) {
+  const isLine = tool === 'draw' || tool === 'circle' || kinds.has('stroke') || kinds.has('part');
+  const isWire = kinds.size === 1 && kinds.has('wire');
   const isText = tool === 'text' || kinds.has('text');
   const canAct = tool === 'select' && kinds.size > 0;
   if (tool === 'erase') return <div className="concept-options"><p>Drag over lines to remove them.</p></div>;
+  if (tool === 'circle' && !hasImage) return <div className="concept-options"><p>Add a picture first. Then you can circle a part of it.</p></div>;
   if (!isLine && !isText && !canAct) return null;
   return (
     <div className="concept-options" role="toolbar" aria-label="Options">
@@ -26,7 +28,7 @@ export default function ConceptOptions({ tool, kinds, look, onLook, onAct }) {
       {isText && <button className="option-word" aria-pressed={look.hasFill} title="A colour behind the text" onClick={() => onLook({ hasFill: !look.hasFill })}>Fill</button>}
       {canAct && (
         <div className="option-acts">
-          {[['front', 'Bring to front', ']'], ['back', 'Send to back', '['], ['copy', 'Duplicate', 'Ctrl+D'], ['trash', 'Delete', 'Delete']].map(([icon, name, key]) => (
+          {[['front', 'Bring to front', ']'], ['back', 'Send to back', '['], ['copy', 'Duplicate', 'Ctrl+D'], ['trash', 'Delete', 'Delete']].filter(([icon]) => !isWire || icon === 'trash').map(([icon, name, key]) => (
             <button key={icon} className="icon-button" title={`${name} (${key})`} aria-label={name} onClick={() => onAct(icon)}><Icon name={icon} /></button>
           ))}
         </div>

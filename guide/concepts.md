@@ -4,7 +4,7 @@ A canvas to collect images, draw on them and write next to them. Open it with th
 
 This is a first version. Video, sharing with a team, and links to tasks are not there yet.
 
-![Pictures with notes and lines drawn on them](images/concepts.png)
+![A picture with circled parts, that are wired to another picture and to notes](images/concepts.png)
 
 ## Pictures
 
@@ -13,13 +13,30 @@ This is a first version. Video, sharing with a team, and links to tasks are not 
 - Pictures larger than 2560 pixels are made smaller, to keep the canvas quick. Animated GIFs stay as they are.
 - A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
 
+## Circling a part and branching off
+
+Use this to let new ideas grow out of a part of a picture.
+
+1. Choose the **circle** tool and draw around something on a picture. The line closes by itself when you let go.
+2. A line runs from the circle to the nearest edge of the picture, and ends in a **pin**.
+3. **Pull a wire** from the pin:
+   - onto a picture, a text or the pin of another circled part, to connect them;
+   - onto an empty spot, to add pictures or a text there that are connected right away.
+
+You can also press the pin, without pulling, to add something next to it. A pin can have as many wires as you like.
+
+- Wires have the colour of their circle. Change it by selecting the circle.
+- Wires follow when you move or resize something.
+- A circle moves and grows with its picture. By itself you can move it anywhere on that picture, but not off it.
+- Select a wire and press `Delete` to remove it. When you delete a circle or a picture, its wires go too.
+
 ## Drawing
 
 Choose the pen, a colour and a thickness, and draw. With a finger it works the same, and two fingers move and zoom. When you use a stylus, your fingers only move the canvas.
 
 **What you start on a picture belongs to that picture.** It moves, grows and is deleted with it. Drag a line or text off the picture to let go of it, or onto another one.
 
-The eraser removes whole lines that you drag over.
+The eraser removes whole lines and circles that you drag over.
 
 ## Text
 
@@ -31,7 +48,7 @@ Lines and letters get the thickness and size that you see at the time. So zoom i
 
 | Action | Keys |
 | --- | --- |
-| Select, draw, erase, text | `V`, `D`, `E`, `T` |
+| Select, circle, draw, erase, text | `V`, `C`, `D`, `E`, `T` |
 | Add pictures | `I` |
 | Move the canvas | Drag an empty spot, or hold the space bar with any tool |
 | Zoom | Scroll, or pinch |

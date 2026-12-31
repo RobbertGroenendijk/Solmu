@@ -4,7 +4,7 @@ const LAST = 'solmu:app'; // Which one you used last.
 
 export const APPS = [
   { id: 'tasks', name: 'Task graph', icon: 'arrange', hint: 'What has to be done, and what waits for what' },
-  { id: 'concepts', name: 'Concept graph', icon: 'picture', hint: 'A canvas for images, drawings and text' },
+  { id: 'concepts', name: 'Concept graph', icon: 'picture', hint: 'Images to draw on, and ideas that branch off' },
 ];
 
 export function lastApp() {

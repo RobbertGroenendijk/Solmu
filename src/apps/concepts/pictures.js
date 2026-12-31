@@ -1,5 +1,6 @@
 // Pictures going in, from files, and the whole canvas going out as one.
-import { inOrder, lineOf } from './items.js';
+import { inOrder, pathOf } from './items.js';
+import { pinsOf, wiresOf } from './wires.js';
 import { addPicture, addressOf } from './store.js';
 
 const LARGEST = 2560; // Pixels on the longest side. Larger pictures are made smaller, so that a canvas stays quick.
@@ -66,9 +67,9 @@ export async function asPicture(items) {
     if (i.kind === 'image') {
       const address = await addressOf(i.src); // eslint-disable-line no-await-in-loop
       if (address) c.drawImage(await loadImage(address), i.x, i.y, i.w, i.h); // eslint-disable-line no-await-in-loop
-    } else if (i.kind === 'stroke') {
+    } else if (i.kind === 'stroke' || i.kind === 'part') {
       Object.assign(c, { strokeStyle: i.color, lineWidth: i.width, lineCap: 'round', lineJoin: 'round' });
-      c.stroke(new Path2D(lineOf(i.points)));
+      c.stroke(new Path2D(pathOf(i)));
     } else {
       const pad = i.size * PADDING;
       if (i.fill) { c.fillStyle = i.fill; c.fillRect(i.x, i.y, i.w, i.h); }
@@ -76,5 +77,10 @@ export async function asPicture(items) {
       linesOf(i.text, i.w - pad * 2 + 0.5, (s) => c.measureText(s).width).forEach((line, k) => c.fillText(line, i.x + pad, i.y + pad + (k + 0.5) * i.size * LINE));
     }
   }
+  const pins = pinsOf(items);
+  const wires = wiresOf(items, pins);
+  const dot = ({ x, y }, size, color) => { c.beginPath(); c.arc(x, y, size, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
+  for (const { d, end, color, size } of wires) { Object.assign(c, { strokeStyle: color, lineWidth: size * 0.6 }); c.stroke(new Path2D(d)); dot(end, size, color); }
+  for (const pin of pins.values()) { Object.assign(c, { strokeStyle: pin.color, lineWidth: pin.size * 0.45 }); c.stroke(new Path2D(`M${pin.lead}L${pin.x} ${pin.y}`)); dot(pin, pin.size, pin.color); }
   return asBlob(canvas, 'image/png');
 }
