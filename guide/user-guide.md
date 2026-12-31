@@ -1,6 +1,6 @@
 # User guide
 
-This is about the **task graph**. The menu at the top left also has the [concept graph](concepts.md), for images and drawings. Both show the project that is open.
+This is about the **task graph**. The menu at the top left also has the [concept graph](concepts.md), for images and notes. Both show the project that is open.
 
 - [Boards and tasks](#boards-and-tasks)
 - [Projects](#projects)

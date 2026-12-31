@@ -981,28 +981,6 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 @media (hover: hover) { .suite-button:hover { background: var(--raised); color: #fff; } }
 
 /* The concept graph. */
-.tool-set { display: flex; gap: 2px; margin-right: 6px; padding: 1px; border-radius: 4px; background: var(--field); }
-.tool-set .icon-button { height: 30px; }
-.tool-set .icon-button[aria-pressed='true'] { background: var(--ready); color: var(--ink); }
-.concept .world > *, .concept-item > * { position: absolute; }
-.concept-item { left: 0; top: 0; }
-.concept img { display: block; user-select: none; -webkit-user-drag: none; }
-.concept-missing { display: grid; place-items: center; padding: 8px; text-align: center; background: #3a3a3a; color: var(--muted); }
-.concept-stroke { overflow: visible; pointer-events: none; }
-.concept-stroke path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.concept-stroke .stroke-hit { stroke: transparent; pointer-events: stroke; }
-.concept-text { white-space: pre-wrap; overflow-wrap: break-word; }
-textarea.concept-text { display: block; min-height: 0; margin: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; background: none; font-family: inherit; user-select: text; -webkit-user-select: text; }
-textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-offset: 2px; }
-.concept-chosen { outline: 2px solid var(--ready); pointer-events: none; }
-.concept-chosen i { position: absolute; background: #fff; border: 2px solid var(--ready); border-radius: 50%; pointer-events: auto; cursor: nwse-resize; }
-.concept-chosen i.is-wide { cursor: ew-resize; }
-.concept-chosen i::after { content: ''; position: absolute; inset: calc(-1 * var(--reach)); }
-.concept.tool-select [data-item] { cursor: move; }
-.concept.tool-draw, .concept.tool-erase { cursor: crosshair; }
-.concept.tool-text { cursor: text; }
-.concept.is-moving, .concept.is-moving * { cursor: grab !important; }
-.concept.is-over { box-shadow: inset 0 0 0 3px var(--ready); }
 .concept-options { position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 20px); padding: 5px 9px; border-radius: 5px; background: var(--pane); box-shadow: 0 3px 14px #0007; overflow-x: auto; white-space: nowrap; }
 .option-colors, .option-steps, .option-acts { display: flex; flex: none; }
 .option-colors button, .option-steps button { width: 30px; height: 32px; display: grid; place-items: center; border-radius: 3px; }
@@ -1013,55 +991,76 @@ textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-
 .option-steps [aria-pressed='true'] i { background: var(--ready); }
 .option-word { height: 32px; padding: 0 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px #5e5e5e; color: var(--muted); }
 .option-word[aria-pressed='true'] { background: var(--ready); box-shadow: none; color: var(--ink); font-weight: 600; }
-.is-concepts .message { z-index: 6; }
+
 @media (max-width: 760px) {
   .suite-button { height: 42px; padding: 0 6px; }
   .suite { position: static; }
   .suite .menu { left: 10px; top: 54px; }
-  .tool-set { margin: 0; }
-  .tool-set .icon-button { width: 36px; height: 40px; }
-  .concept-options { top: auto; bottom: 10px; flex-wrap: wrap; justify-content: center; gap: 2px 10px; width: max-content; }
+   .concept-options { top: auto; bottom: 10px; flex-wrap: wrap; justify-content: center; gap: 2px 10px; width: max-content; }
   .option-colors button, .option-steps button { height: 40px; }
   .is-concepts .tools .button { padding: 0 12px; }
   .is-concepts .message { bottom: 74px; }
 }
 
-/* Circled parts of pictures, and the wires from them. They are as thick on screen at any zoom. */
-.concept-wires { left: 0; top: 0; width: 1px; height: 1px; }
-.concept-wires .stroke-hit { stroke-width: 18px; vector-effect: non-scaling-stroke; }
-.concept-wires .concept-wire[data-item] { pointer-events: stroke; }
-.concept.tool-select [data-lead] { cursor: grab; }
-[data-lead] path { pointer-events: stroke; }
-.wire-glow { stroke: #fff; }
-.loop-end { opacity: .7; }
-.concept .concept-pin { width: calc(2 * var(--pin)); height: calc(2 * var(--pin)); min-height: 0; margin: calc(-1 * var(--pin)); border-radius: 50%; background: var(--color); box-shadow: 0 0 0 var(--edge) #1b1b1b; cursor: crosshair; }
-.concept-pin::after { content: ''; position: absolute; inset: calc(-1 * var(--reach)); border-radius: 50%; }
-@media (hover: hover) { .concept-pin:hover { box-shadow: 0 0 0 calc(2 * var(--edge)) #fff; } }
-.concept.tool-circle { cursor: crosshair; }
-.concept.tool-draw .concept-pin, .concept.tool-erase .concept-pin { pointer-events: none; }
-.concept-chosen.is-refused { outline-color: var(--refuse); }
 .concept-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
 .field > .switch { margin: 0; }
 .option-steps .icon { color: var(--muted); }
 .option-steps [aria-pressed='true'] .icon { color: var(--ready); }
 .concept-options > .icon-button { margin-left: -6px; }
-@media (max-width: 760px) { .tools > .wide-only { display: none; } }
 
-/* The cards of the concept graph look like those of tasks. */
-.concept-card { background: var(--node); box-shadow: 0 0 0 max(.5px, calc(var(--unit) * 1)) #1e1e1e, 0 calc(var(--unit) * 3) calc(var(--unit) * 10) #0004; }
-.concept-head { display: flex; align-items: center; background: #616161; color: #fff; font-weight: 600; line-height: 1.2; }
-.concept-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.concept-head.is-unnamed span { opacity: .65; font-weight: 400; }
-.concept-numbers { display: flex; flex-direction: column; align-items: center; background: var(--node); }
-.concept-numbers button { flex: none; display: grid; place-items: center; min-height: 0; font-weight: 700; line-height: 1; cursor: pointer !important; }
-.concept-numbers button[aria-pressed='true'] { box-shadow: 0 0 0 var(--ring) #fff; }
-@media (hover: hover) { .concept-numbers button:hover { box-shadow: 0 0 0 var(--ring) #ffffffb0; } }
-.part-number { min-width: 1.5em; padding: 0 .3em; border-radius: .25em; line-height: 1.5; text-align: center; transform: translate(-35%, -45%); pointer-events: none; }
-.concept .shade { fill: #000; fill-opacity: .55; stroke: none; }
-.concept .stroke-hit.is-lead { stroke-width: 18px; vector-effect: non-scaling-stroke; }
-.concept-card, .concept-item, .concept-head, .concept-numbers, .concept-pin, .concept-wires g { transition: opacity .15s; }
-.concept .is-dim { opacity: .16; }
 .number-badge { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 8px; border-radius: 4px; font-style: normal; font-size: 13px; font-weight: 700; }
 .box-nodes button[aria-pressed='true'] { font-weight: 600; }
 .show-connected { width: 100%; margin-bottom: 12px; }
 .show-connected[aria-pressed='true'] { background: var(--ready); color: var(--ink); font-weight: 600; }
+
+/* Nodes of the concept graph. The rest of how they look is that of the task graph. */
+.concept-node { cursor: default; }
+.concept-node .node-head { background: #616161; color: #fff; }
+.concept-node .is-unnamed { opacity: .65; font-weight: 400; }
+.concept-node.is-target { box-shadow: 0 0 0 3px var(--ready); }
+.concept-node.is-refused { box-shadow: 0 0 0 3px var(--refuse); }
+.concept-node > .node-text { white-space: pre-wrap; }
+.concept-node > .port { z-index: 3; }
+.concept .port-left { left: -15px; top: 7px; }
+.concept .port-right { left: auto; right: -15px; top: 7px; }
+.concept .port-top { left: calc(50% - 15px); top: -15px; }
+.concept .port-bottom { left: calc(50% - 15px); top: auto; bottom: -15px; }
+.concept .port:not(.port-out)::after { width: 13px; height: 13px; }
+.concept-body { display: flex; align-items: flex-start; padding: 8px 0 8px 8px; }
+.concept-picture { position: relative; flex: none; margin-right: 8px; background: #3a3a3a; user-select: none; }
+.concept-picture img { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
+.concept-missing { display: grid; place-items: center; height: 100%; padding: 8px; text-align: center; color: var(--muted); }
+.concept-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.concept-marks.is-loose { width: 1px; height: 1px; }
+.concept-marks path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.concept-marks .stroke-hit { stroke: transparent; pointer-events: stroke; }
+.concept-marks .shade { fill: #000; fill-opacity: .58; }
+.loop-end { opacity: .7; }
+.part-number { position: absolute; min-width: 18px; padding: 0 4px; border-radius: 4px; font-size: 13px; line-height: 18px; text-align: center; transform: translate(-40%, -50%); pointer-events: none; }
+.concept-side { flex: 1; min-width: 0; }
+.concept-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid #383838; }
+.concept-row .task-name { align-items: flex-start; padding: 7px 18px 7px 9px; cursor: pointer; }
+.concept-row .task-name > span { min-width: 0; }
+.concept-row .task-name span span { display: block; }
+.concept-row small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
+.concept-row .number-badge { margin-right: 0; }
+.concept-row .task-name[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ready); background: #565656; }
+.concept-text { min-height: 36px; padding: 8px 14px 10px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.concept-text.is-unnamed { font-style: normal; color: var(--muted) !important; }
+textarea.concept-text { display: block; width: 100%; margin: 0; border: 0; border-radius: 0 0 5px 5px; resize: none; overflow: hidden; background: none; font-family: inherit; user-select: text; -webkit-user-select: text; }
+textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-offset: -2px; }
+.concept-text.on-picture { position: absolute; min-height: 0; padding: .45em; line-height: 1.3; }
+.concept-text.on-picture.is-chosen { outline: 2px solid var(--ready); }
+.concept-chosen { position: absolute; outline: 1.5px dashed #fff; pointer-events: none; }
+.concept-chosen i, .concept-corner { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border: 2px solid var(--ready); border-radius: 50%; background: #fff; pointer-events: auto; cursor: nwse-resize; z-index: 4; }
+.concept-corner.is-wide { right: -7px; bottom: 50%; margin-bottom: -20px; cursor: ew-resize; }
+.concept-chosen i::after, .concept-corner::after { content: ''; position: absolute; inset: -10px; }
+.concept-wire .wire-line { fill: none; }
+.concept-wire > path { fill: none; stroke-linecap: round; }
+.concept-node .add-task { padding: 0 9px; border-radius: 0; }
+.concept .is-dim { opacity: .16; }
+.concept.is-marking [data-picture] { cursor: crosshair; }
+.concept.is-marking [data-picture] * { pointer-events: none; }
+.concept.is-marking .port { pointer-events: none; }
+.concept.is-moving, .concept.is-moving * { cursor: grab !important; }
+.concept.is-over { box-shadow: inset 0 0 0 3px var(--ready); }

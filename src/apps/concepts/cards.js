@@ -1,56 +1,46 @@
-// The cards that pictures and texts are in, as the tasks of the task graph are. A card is only how something looks: what is kept is
-// the place of the picture or text itself, and its card goes around it. A text that is written on a picture has no card.
+// The nodes of the concept graph. An image node has a title, a description, its picture, and a list of the parts that are marked on
+// it. A text node has a title and a text.
+//
+// Where a picture or text is kept, is where it would be in a node without a description. That way the node stays in its place when
+// its description gets longer, and nothing that is marked on a picture has to move.
+export const EDGE = 8; // Around a picture.
+export const LIST = 236; // The width of the list next to it.
+const HEAD = 44;
 const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp)$/i;
 
-/** The title on a card, or what something is called in a list. */
-export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Picture', text: 'Note', part: 'Highlight', stroke: 'Line', wire: 'Wire' }[item.kind];
+/** The title of a node, or what something is called in a list. */
+export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled part', stroke: 'Line', wire: 'Wire' }[item.kind];
+export const isNode = (item) => item.kind === 'image' || (item.kind === 'text' && !item.on);
+/** The corner of a node, and the other way around: where its picture or text is kept when the node is at a spot. */
+export const cornerOf = (item) => ({ x: item.x - (item.kind === 'image' ? EDGE : 0), y: item.y - HEAD });
+export const insideOf = (kind, { x, y }) => ({ x: x + (kind === 'image' ? EDGE : 0), y: y + HEAD });
+export const widthOf = (item) => (item.kind === 'image' ? item.w + 2 * EDGE + LIST : item.w);
 
-/**
- * { cards, numbers }. cards has { x, y, w, h, head, unit, side, badge, parts } for the id of every picture and text: how high its
- * title is, how large its letters are, how wide the list at the left is, and the highlights in that list. numbers has the number of
- * each highlight on its picture. Everything grows along with the picture or the letters.
- */
-export function cardsOf(items) {
+/** The parts of each picture, in the order of their numbers, and the number of each part. */
+export function partsOf(items) {
   const parts = new Map();
   const numbers = new Map();
   items.forEach((i) => {
     if (i.kind !== 'part') return;
     if (!parts.has(i.on)) parts.set(i.on, []);
-    parts.get(i.on).push(i);
-    numbers.set(i.id, parts.get(i.on).length);
+    numbers.set(i.id, parts.get(i.on).push(i));
   });
-  const cards = new Map();
-  for (const i of items) {
-    if (i.kind === 'image') {
-      const list = parts.get(i.id) || [];
-      const unit = Math.sqrt(i.w * i.h) / 360;
-      const [head, edge] = [40 * unit, 8 * unit];
-      const badge = Math.min(26 * unit, i.h / Math.max(1, list.length + 0.2) / 1.25);
-      const side = list.length ? badge + 2 * edge : edge;
-      cards.set(i.id, { x: i.x - side, y: i.y - head, w: i.w + side + edge, h: i.h + head + edge, head, unit, side, badge, parts: list.map(({ id, color, name }) => ({ id, color, name: name || '' })) });
-    } else if (i.kind === 'text' && !i.on) {
-      const head = i.size * 1.7;
-      cards.set(i.id, { x: i.x, y: i.y - head, w: i.w, h: i.h + head, head, unit: i.size / 20, side: 0, badge: 0, parts: [] });
-    }
-  }
-  return { cards, numbers };
+  return { parts, numbers };
 }
 
-/** What lights up with a highlight: it, its picture, its wires, and what those go to with all that is on it. */
+/** What lights up with a part: it, its picture, its wires, and the nodes at the other end of those. */
 export function connectedTo(items, id) {
   const part = items.find((i) => i.id === id);
   if (!part) return new Set();
   const known = new Map(items.map((i) => [i.id, i]));
   const lit = new Set([id, part.on]);
-  const there = new Set(); // The cards at the other end.
   for (const wire of items) {
     if (wire.kind !== 'wire' || (wire.from !== id && wire.to !== id)) continue;
     const other = known.get(wire.from === id ? wire.to : wire.from);
     if (!other) continue;
     lit.add(wire.id);
     lit.add(other.id);
-    there.add(other.kind === 'image' ? other.id : other.on || other.id);
+    if (other.on) lit.add(other.on);
   }
-  items.forEach((i) => { if (there.has(i.id) || there.has(i.on)) lit.add(i.id); });
   return lit;
 }

@@ -1,14 +1,12 @@
 // Pictures going in, from files, and the whole canvas going out as one.
-import { cardsOf, titleOf } from './cards.js';
-import { inOrder, lettersOn, pathOf } from './items.js';
-import { pinsOf, wiresOf } from './wires.js';
+import { titleOf } from './cards.js';
+import { pathOf } from './items.js';
 import { addPicture, addressOf } from './store.js';
 
 const LARGEST = 2560; // Pixels on the longest side. Larger pictures are made smaller, so that a canvas stays quick.
 const KEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
 export const FONT = "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif";
 export const LINE = 1.3; // The height of a line of text, times its size.
-export const PADDING = 0.45; // Around a text, times its size.
 
 const asBlob = (canvas, type, quality) => new Promise((resolve, reject) => { canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Too large'))), type, quality); });
 const loadImage = (src) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Not a picture')); i.src = src; });
@@ -51,72 +49,67 @@ export function linesOf(text, width, measure) {
   });
 }
 
-/** Everything on a canvas as one PNG. */
-export async function asPicture(items) {
-  const all = inOrder(items);
-  const layout = cardsOf(items);
-  const pins = pinsOf(items, layout);
-  const wires = wiresOf(items, pins, layout);
-  const rects = all.map((i) => layout.cards.get(i.id) || i);
-  const [l, t] = [Math.min(...rects.map((i) => i.x)) - 40, Math.min(...rects.map((i) => i.y)) - 40];
-  const [w, h] = [Math.max(...rects.map((i) => i.x + i.w)) + 40 - l, Math.max(...rects.map((i) => i.y + i.h)) + 40 - t];
+/**
+ * The whole graph as one PNG. It is drawn from what is on screen, so that it looks the same: everything with data-draw in a node says
+ * what it is. snapshot is that of the canvas.
+ */
+export async function asPicture({ box, view, wires }, items) {
+  const from = box.getBoundingClientRect();
+  const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: (r.left - from.left - view.x) / view.z, y: (r.top - from.top - view.y) / view.z, w: r.width / view.z, h: r.height / view.z }; };
+  const nodes = [...box.querySelectorAll('[data-draw="card"]')];
+  const loose = items.filter((i) => i.kind === 'stroke' && !i.on);
+  const rects = [...nodes.map(rectOf), ...loose];
+  const [l, t] = [Math.min(...rects.map((i) => i.x)) - 60, Math.min(...rects.map((i) => i.y)) - 60];
+  const [w, h] = [Math.max(...rects.map((i) => i.x + i.w)) + 60 - l, Math.max(...rects.map((i) => i.y + i.h)) + 60 - t];
   const f = Math.min(2, 6000 / Math.max(w, h));
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * f), height: Math.ceil(h * f) });
   const c = canvas.getContext('2d');
-  await document.fonts?.load(`26px ${FONT}`).catch(() => {});
+  await document.fonts?.ready;
   c.fillStyle = '#2c2c2c';
   c.fillRect(0, 0, canvas.width, canvas.height);
   c.scale(f, f);
   c.translate(-l, -t);
-  const box = (x, y, bw, bh, r, color) => { c.beginPath(); c.roundRect(x, y, bw, bh, r); c.fillStyle = color; c.fill(); };
-  /** The title of a card, and the numbers at its left. They go over what is on the picture. */
-  const front = (i) => {
-    const card = layout.cards.get(i.id);
-    const { x, y, unit, head, badge, side } = card;
-    const r = 5 * unit;
-    const isFilled = i.kind === 'text' && i.fill;
-    box(x, y, card.w, head, [r, r, 0, 0], isFilled ? i.fill : '#616161');
-    if (isFilled) box(x, y, card.w, head, [r, r, 0, 0], '#0000002e');
-    Object.assign(c, { font: `600 ${17 * unit}px ${FONT}`, fillStyle: isFilled ? lettersOn(i.fill) : '#ffffff', textBaseline: 'middle', textAlign: 'left' });
-    let title = titleOf(i);
-    const room = card.w - 24 * unit;
-    while (title.length > 1 && c.measureText(title).width > room) title = `${title.replace(/…$/, '').slice(0, -1)}…`;
-    c.fillText(title, x + 12 * unit, y + head / 2);
-    if (card.parts.length) box(x, y + head, side, card.h - head, [0, 0, 0, r], '#484848');
-    card.parts.forEach((part, k) => {
-      const [bx, by] = [x + side / 2, i.y + badge * (0.7 + k * 1.25)];
-      box(bx - badge / 2, by - badge / 2, badge, badge, badge * 0.2, part.color);
-      Object.assign(c, { font: `700 ${badge * 0.6}px ${FONT}`, fillStyle: lettersOn(part.color), textAlign: 'center' });
-      c.fillText(String(k + 1), bx, by);
-    });
-    c.textAlign = 'left';
+
+  const line = (d, color, width) => { Object.assign(c, { strokeStyle: color, lineWidth: width, lineCap: 'round', lineJoin: 'round' }); c.stroke(new Path2D(d)); };
+  const mark = (i) => {
+    if (i.fill) { Object.assign(c, { fillStyle: i.color, globalAlpha: i.fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
+    line(pathOf(i), i.color, i.width);
   };
-  const back = (i) => { const card = layout.cards.get(i.id); Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * card.unit * f, shadowOffsetY: 3 * card.unit * f }); box(card.x, card.y, card.w, card.h, 5 * card.unit, (i.kind === 'text' && i.fill) || '#484848'); c.shadowColor = 'transparent'; };
-  for (const [k, i] of all.entries()) {
-    if (i.kind === 'image') {
-      back(i);
-      const address = await addressOf(i.src); // eslint-disable-line no-await-in-loop
-      if (address) c.drawImage(await loadImage(address), i.x, i.y, i.w, i.h); // eslint-disable-line no-await-in-loop
-    } else if (i.kind === 'stroke' || i.kind === 'part') {
-      Object.assign(c, { strokeStyle: i.color, lineWidth: i.width, lineCap: 'round', lineJoin: 'round' });
-      if (i.fill) { Object.assign(c, { fillStyle: i.color, globalAlpha: i.fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
-      const pin = pins.get(i.id);
-      if (pin) c.stroke(new Path2D(`M${pin.lead}L${pin.x} ${pin.y}`));
-      c.stroke(new Path2D(pathOf(i)));
-    } else {
-      const hasCard = layout.cards.has(i.id);
-      if (hasCard) { back(i); front(i); }
-      const pad = i.size * PADDING;
-      if (i.fill && !hasCard) { c.fillStyle = i.fill; c.fillRect(i.x, i.y, i.w, i.h); }
-      Object.assign(c, { font: `${i.size}px ${FONT}`, fillStyle: i.color, textBaseline: 'middle' });
-      linesOf(i.text, i.w - pad * 2 + 0.5, (s) => c.measureText(s).width).forEach((line, k) => c.fillText(line, i.x + pad, i.y + pad + (k + 0.5) * i.size * LINE));
+  const block = (r, style) => {
+    c.beginPath();
+    c.roundRect(r.x, r.y, r.w, r.h, [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map((v) => parseFloat(v) || 0));
+    c.fillStyle = style.backgroundColor;
+    c.fill();
+  };
+  const text = (el, r, style, isMiddle) => {
+    const [size, padX, padY] = [parseFloat(style.fontSize), parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingTop) || 0];
+    const high = parseFloat(style.lineHeight) || size * LINE;
+    Object.assign(c, { font: `${style.fontWeight} ${size}px ${FONT}`, fillStyle: style.color, textBaseline: 'middle', textAlign: isMiddle ? 'center' : 'left' });
+    if (isMiddle) { c.fillText(el.textContent, r.x + r.w / 2, r.y + r.h / 2); return; }
+    linesOf(el.textContent, r.w - padX * 2 + 0.5, (s) => c.measureText(s).width).forEach((part, k) => c.fillText(part, r.x + padX, r.y + padY + (k + 0.5) * high));
+  };
+
+  wires.forEach((i) => line(i.d, i.color, i.width));
+  loose.forEach(mark);
+  for (const node of nodes) {
+    Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
+    block(rectOf(node), getComputedStyle(node));
+    c.shadowColor = 'transparent';
+    for (const el of node.querySelectorAll('[data-draw]')) {
+      const [r, style] = [rectOf(el), getComputedStyle(el)];
+      if (el.dataset.draw === 'picture') {
+        const image = items.find((i) => i.id === el.dataset.picture);
+        const address = await addressOf(image.src); // eslint-disable-line no-await-in-loop
+        if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
+        c.save();
+        c.translate(r.x - image.x, r.y - image.y);
+        items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
+        c.restore();
+      } else if (el.dataset.draw === 'text') text(el, r, style);
+      else { block(r, style); if (el.dataset.draw === 'badge') text(el, r, style, true); }
     }
-    // After the last thing on a picture.
-    const image = i.kind === 'image' ? i.id : i.on;
-    if (image && layout.cards.has(image) && all[k + 1]?.on !== image) front(all.find((o) => o.id === image));
   }
-  const dot = ({ x, y }, size, color) => { c.beginPath(); c.arc(x, y, size, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
-  for (const { d, end, color, size, width } of wires) { Object.assign(c, { strokeStyle: color, lineWidth: width }); c.stroke(new Path2D(d)); dot(end, size, color); }
-  for (const pin of pins.values()) { dot(pin, pin.size, pin.color); }
+  // The pins that have a wire.
+  for (const { a, b } of wires) for (const p of [a, b]) { c.beginPath(); c.arc(p.x, p.y, 6.5, 0, Math.PI * 2); Object.assign(c, { fillStyle: '#d8d8d8', strokeStyle: '#1e1e1e', lineWidth: 2 }); c.fill(); c.stroke(); }
   return asBlob(canvas, 'image/png');
 }

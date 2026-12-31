@@ -1,25 +1,24 @@
-// What is on a concept canvas, and what can be done with it. As with graphs, nothing is changed in place: every edit gives a new list.
+// What is in a concept graph, and what can be done with it. As with task graphs, nothing is changed in place: every edit gives a new
+// list.
 //
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
-//   kind 'image'   src (the id of the picture in store.js)
-//   kind 'stroke'  points [x, y, x, y, ...] on the canvas, color, width. x, y, w and h are the space it takes
-//   kind 'part'    a circled part of a picture. The same as a stroke, but closed: its last point is its first one.
-//                  shape is 'ellipse' or 'rect', or nothing when it was drawn by hand. fill is how much of the colour is in it, in %.
-//                  pin { side, at } is where its dot is on the edge of the picture, from 0 to 1, or nothing for the nearest place
-//   kind 'text'    text, color, fill (the colour behind it, or null), size. Its height follows from the text, and is kept in h
-//   kind 'wire'    from (a circled part) and to (an image, text or circled part). It has no place of its own, see wires.js.
-//                  color and width are only there when they differ from those of the part
-//   name           of an image, text or part: the title of its card, or what it is called in lists
-//   on             the id of the image that a stroke, part or text is on. It moves and grows along with it. A part always has one
+//   kind 'image'   an image node: src (the id of the picture in store.js), name and about (its title and description)
+//   kind 'part'    a part that is marked on a picture: points [x, y, x, y, ...] in the same numbers as the picture, where the last one
+//                  is the first one again, color, width, name, about, and on (the id of its image). shape is 'ellipse' or 'rect', or
+//                  nothing when it was drawn by hand. fill is how much of the colour is in it, in %. x, y, w and h are around it
+//   kind 'text'    a text node: name, text, color, size, and fill (the colour of the node, or null)
+//   kind 'wire'    from and to (the ids of nodes or parts), with fromSide and toSide when it is on a pin that was chosen. color and
+//                  width are only there when they differ from the usual ones. It has no place of its own, see wires.js
+// From before there were nodes, these can still be there: kind 'stroke', a line that was drawn on a picture or next to it, and texts
+// with on, that were written on a picture.
 import { newId } from '../../lib/graph.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
-export const WIDTHS = [['Thin', 3], ['Medium', 7], ['Thick', 16]];
-export const SIZES = [['Small', 16], ['Medium', 26], ['Large', 48]];
+export const WIDTHS = [['Thin', 2], ['Medium', 4], ['Thick', 9]];
 export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle']];
 /** Black or white letters, whichever can be read best on a colour. */
 export const lettersOn = (fill) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(fill.slice(k, k + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? COLORS[1][1] : COLORS[0][1]; };
-export const LEAST = 24; // The smallest size of an image or text.
+export const LEAST = 14; // The smallest size of a part.
 
 const round = (v) => Math.round(v * 10) / 10;
 /** Around points, with half the width of the line. */
@@ -32,12 +31,8 @@ export function boundsOf(points, width = 0) {
 
 export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
-export function makeStroke(points, color, width) {
-  const thin = thinned(points, width / 8).map(round);
-  return { id: newId(), kind: 'stroke', points: thin, color, width: round(width), ...boundsOf(thin, width) };
-}
-
-export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from, to });
+/** Each end is { id, side }, without a side for a part or a node as a whole. */
+export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from: from.id, to: to.id, ...(from.side ? { fromSide: from.side } : {}), ...(to.side ? { toSide: to.side } : {}) });
 
 /**
  * A circled part, from a line that was drawn on an image. It closes by itself: where the ends cross, what sticks out is cut off.
@@ -109,24 +104,12 @@ export function thinned(points, slack) {
   return points.filter((_, i) => keep[i >> 1]);
 }
 /** From a point to a piece of a line. */
-function distanceTo(px, py, ax, ay, bx, by) { const [x, y] = nearestOn(px, py, ax, ay, bx, by); return Math.hypot(px - x, py - y); }
-function nearestOn(px, py, ax, ay, bx, by) {
+function distanceTo(px, py, ax, ay, bx, by) {
   const [dx, dy] = [bx - ax, by - ay];
   const long = dx * dx + dy * dy;
   const t = long ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / long)) : 0;
-  return [ax + t * dx, ay + t * dy];
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-/** The spot on a line through points that is nearest to another spot. */
-export function nearestTo(points, x, y) {
-  let [best, least] = [[points[0], points[1]], Infinity];
-  for (let i = 0; i + 3 < points.length; i += 2) {
-    const spot = nearestOn(x, y, points[i], points[i + 1], points[i + 2], points[i + 3]);
-    const d = Math.hypot(spot[0] - x, spot[1] - y);
-    if (d < least) [best, least] = [spot, d];
-  }
-  return best.map(round);
-}
-
 /** The line through points, as the text of an SVG path. It bends halfway between them, so it looks drawn. */
 export function lineOf(points, dx = 0, dy = 0) {
   const at = (i) => [round(points[i * 2] - dx), round(points[i * 2 + 1] - dy)];
@@ -148,46 +131,19 @@ export function loopOf(points, dx = 0, dy = 0) {
 const cornersOf = (points, dx = 0, dy = 0) => `M${Array.from({ length: points.length / 2 - 1 }, (_, i) => `${round(points[i * 2] - dx)} ${round(points[i * 2 + 1] - dy)}`).join('L')}Z`;
 export const pathOf = (item, dx, dy) => (item.shape === 'rect' ? cornersOf : item.kind === 'part' ? loopOf : lineOf)(item.points, dx, dy);
 
-/** Whether an eraser of this size touches a stroke, on its way from one spot to the next. */
-export function isTouched(stroke, from, to, reach) {
-  const near = reach + stroke.width / 2;
-  const [l, r] = [Math.min(from.x, to.x) - near, Math.max(from.x, to.x) + near];
-  const [t, b] = [Math.min(from.y, to.y) - near, Math.max(from.y, to.y) + near];
-  if (r < stroke.x || l > stroke.x + stroke.w || b < stroke.y || t > stroke.y + stroke.h) return false;
-  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / near));
-  const p = stroke.points;
-  for (let s = 0; s <= steps; s += 1) {
-    const [x, y] = [from.x + ((to.x - from.x) * s) / steps, from.y + ((to.y - from.y) * s) / steps];
-    for (let i = 0; i < p.length; i += 2) {
-      const j = Math.min(i + 2, p.length - 2);
-      if (distanceTo(x, y, p[i], p[i + 1], p[j], p[j + 1]) <= near) return true;
-    }
-  }
-  return false;
-}
-
-/** The items in the order to draw them: what is on an image comes right after it. Wires are drawn apart. */
-export function inOrder(all) {
-  const items = all.filter((i) => i.kind !== 'wire');
-  const images = new Set(items.filter((i) => i.kind === 'image').map((i) => i.id));
-  const on = new Map();
-  items.forEach((i) => { if (images.has(i.on) && i.kind !== 'image') on.set(i.on, [...(on.get(i.on) || []), i]); });
-  return items.flatMap((i) => (i.kind !== 'image' && images.has(i.on) ? [] : [i, ...(on.get(i.id) || [])]));
-}
 const isIn = (r, { x, y }) => x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
 /** The image at a spot, the one on top. */
 export const imageAt = (items, spot) => items.findLast((i) => i.kind === 'image' && isIn(i, spot));
 const middle = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
 const putOn = (item, image) => { const { on, ...rest } = item; return image ? { ...rest, on: image.id } : rest; };
 
-/** Adds something that was drawn or typed, on the image where it started. */
-export const addOn = (items, item, spot) => [...items, putOn(item, imageAt(items, spot))];
 /** These and everything on them. */
 export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.id) || ids.has(i.on)).map((i) => i.id));
 /** Without wires that lost what they were connected to. */
 const withoutLoose = (items) => {
   const there = new Map(items.map((i) => [i.id, i.kind]));
-  const isLoose = (i) => i.kind === 'wire' && (there.get(i.from) !== 'part' || !there.has(i.to) || ['wire', 'stroke'].includes(there.get(i.to)));
+  const isEnd = (id) => ['image', 'text', 'part'].includes(there.get(id));
+  const isLoose = (i) => i.kind === 'wire' && !(isEnd(i.from) && isEnd(i.to));
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
 
@@ -268,6 +224,7 @@ export function merged(base, mine, theirs) {
 }
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+const SIDES = ['top', 'right', 'bottom', 'left'];
 const ID = /^[\w-]{1,60}$/;
 const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 /** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
@@ -275,15 +232,15 @@ export function readItems(raw) {
   const ids = new Set();
   const read = (Array.isArray(raw) ? raw : []).map((i) => {
     if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id)) return null;
-    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
+    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
-    if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : SIZES[1][1] };
+    if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
     if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
     if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1],
-      ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(['left', 'right', 'top', 'bottom'].includes(i.pin?.side) && i.pin.at >= 0 && i.pin.at <= 1 ? { pin: { side: i.pin.side, at: Number(i.pin.at) } } : {}) };
+      ...(['ellipse', 'rect'].includes(i.shape) ? { shape: i.shape } : {}), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}) };
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));

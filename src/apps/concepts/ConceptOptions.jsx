@@ -1,43 +1,24 @@
 import { Icon } from '../../components/Icons.jsx';
-import { COLORS, SHAPES, SIZES, WIDTHS } from './items.js';
+import { COLORS, SHAPES, WIDTHS } from './items.js';
 
-function Steps({ label, options, value, onPick }) {
-  return <div className="option-steps" role="group" aria-label={label}>{options.map(([name, size], i) => <button key={name} title={name} aria-label={`${label}: ${name}`} aria-pressed={value === i} onClick={() => onPick(i)}><i style={{ '--dot': `${[5, 9, 15][i]}px` }} /></button>)}</div>;
-}
+export const ShapeButtons = ({ value, onPick }) => (
+  <div className="option-steps" role="group" aria-label="Shape">
+    {SHAPES.map(([id, name]) => <button key={id} title={name} aria-label={name} aria-pressed={value === id} onClick={() => onPick(id)}><Icon name={{ free: 'lasso', ellipse: 'ellipse', rect: 'rect' }[id]} /></button>)}
+  </div>
+);
 
-/** What you can choose for the tool you have, or for what is selected. `look` is { color, step, hasFill }. */
-export default function ConceptOptions({ tool, kinds, look, shape, hasImage, onLook, onShape, onAct, onMore }) {
-  const isLine = tool === 'draw' || tool === 'circle' || kinds.has('stroke') || kinds.has('part');
-  // A highlight keeps its place on its picture, because its number follows from it.
-  const canStack = ['image', 'text', 'stroke'].some((k) => kinds.has(k));
-  const canCopy = canStack || kinds.has('part');
-  const isText = tool === 'text' || kinds.has('text');
-  const canAct = tool === 'select' && kinds.size > 0;
-  if (tool === 'erase') return <div className="concept-options"><p>Drag over lines and highlights to remove them.</p></div>;
-  if (tool === 'circle' && !hasImage) return <div className="concept-options"><p>Add a picture first. Then you can highlight a part of it.</p></div>;
-  if (!isLine && !isText && !canAct) return null;
+/** While you mark parts of a picture: how the next one looks. */
+export default function ConceptOptions({ pen, onPen, onStop }) {
   return (
-    <div className="concept-options" role="toolbar" aria-label="Options">
-      {tool === 'circle' && (
-        <div className="option-steps" role="group" aria-label="Shape">
-          {SHAPES.map(([id, name]) => <button key={id} title={name} aria-label={name} aria-pressed={shape === id} onClick={() => onShape(id)}><Icon name={{ free: 'lasso', ellipse: 'ellipse', rect: 'rect' }[id]} /></button>)}
-        </div>
-      )}
-      {(isLine || isText) && (
-        <div className="option-colors" role="group" aria-label="Colour">
-          {COLORS.map(([name, color]) => <button key={color} style={{ '--color': color }} title={name} aria-label={name} aria-pressed={look.color === color} onClick={() => onLook({ color })} />)}
-        </div>
-      )}
-      {(isLine || isText) && <Steps label={isText && !isLine ? 'Size' : 'Thickness'} options={isText && !isLine ? SIZES : WIDTHS} value={look.step} onPick={(step) => onLook({ step })} />}
-      {isText && <button className="option-word" aria-pressed={look.hasFill} title="A colour behind the text" onClick={() => onLook({ hasFill: !look.hasFill })}>Fill</button>}
-      {canAct && (
-        <div className="option-acts">
-          {[['front', 'Bring to front', ']'], ['back', 'Send to back', '['], ['copy', 'Duplicate', 'Ctrl+D'], ['trash', 'Delete', 'Delete']].filter(([icon]) => icon === 'trash' || (icon === 'copy' ? canCopy : canStack)).map(([icon, name, key]) => (
-            <button key={icon} className="icon-button" title={`${name} (${key})`} aria-label={name} onClick={() => onAct(icon)}><Icon name={icon} /></button>
-          ))}
-        </div>
-      )}
-      <button className="icon-button" title="All parameters (P)" aria-label="All parameters" onClick={onMore}><Icon name="settings" /></button>
+    <div className="concept-options" role="toolbar" aria-label="Mark a part">
+      <ShapeButtons value={pen.shape} onPick={(shape) => onPen({ shape })} />
+      <div className="option-colors" role="group" aria-label="Colour">
+        {COLORS.map(([name, color]) => <button key={color} style={{ '--color': color }} title={name} aria-label={name} aria-pressed={pen.color === color} onClick={() => onPen({ color })} />)}
+      </div>
+      <div className="option-steps" role="group" aria-label="Line width">
+        {WIDTHS.map(([name, width], i) => <button key={name} title={name} aria-label={`Line width: ${name}`} aria-pressed={pen.width === width} onClick={() => onPen({ width })}><i style={{ '--dot': `${[5, 9, 15][i]}px` }} /></button>)}
+      </div>
+      <button className="option-word" title="Stop marking (Escape)" onClick={onStop}>Cancel</button>
     </div>
   );
 }
