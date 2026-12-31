@@ -2,8 +2,8 @@ import { FLAGS, flagName } from '../config.js';
 import { canStart, comesAfterCut, flagOf, hasSubTasks, nodeOf } from '../lib/graph.js';
 import { FlagMark } from './Icons.jsx';
 
-/** Every flag as a button, for a task in a graph. A flag that could not show is off, with the reason in its tooltip. */
-export function FlagChoices({ graph, id, onPick, role }) {
+/** Every flag as a button, for a task in a graph. A flag that could not show is off, with the reason in its tooltip. parts is what its sub-tasks are called. */
+export function FlagChoices({ graph, id, onPick, role, parts = 'sub-tasks' }) {
   const task = nodeOf(graph, id);
   const flag = flagOf(graph, id);
   const outerCut = graph.context?.cut ? 'The task this is part of is cut' : undefined;
@@ -24,7 +24,7 @@ export function FlagChoices({ graph, id, onPick, role }) {
         <button role={role && 'menuitem'} disabled={Boolean(outerCut)} title={outerCut} onClick={() => onPick(isCut ? 'todo' : 'cut')}>
           {!isCut && <FlagMark status="cut" />}{isCut ? 'Bring back' : 'Cut'}
         </button>
-        <p>Follows its sub-tasks.</p>
+        <p>Follows its {parts}.</p>
       </>
     );
   }

@@ -59,7 +59,7 @@ function costOf(a, b) {
 export const lookOf = (wire, known, flag) => ({ color: wire.color || (known.get(wire.from)?.kind === 'part' && known.get(wire.from).color) || (known.get(wire.to)?.kind === 'part' && known.get(wire.to).color) || STANDS[flag] || GREY, width: wire.width || WIDTH });
 
 /**
- * Every wire that can be drawn: [{ id, d, arrow, a, b, color, width }]. flags has how each node stands, and loose are the lines to the
+ * Every wire that can be drawn: [{ id, d, arrow, a, b, color, width }]. flags has how each node and part stands, and loose are the lines to the
  * ends for nodes that nothing is wired to.
  */
 export function wiresOf(items, sizes, { flags = new Map(), loose = [] } = {}) {
@@ -74,7 +74,7 @@ export function wiresOf(items, sizes, { flags = new Map(), loose = [] } = {}) {
   for (const wire of items) {
     if (wire.kind !== 'wire') continue;
     const best = between(wire);
-    const look = lookOf(wire, known, flags.get(known.get(wire.from)?.on || wire.from));
+    const look = lookOf(wire, known, flags.get(wire.from));
     if (best) drawn.push({ id: wire.id, d: curveOf(best.a, best.b), arrow: arrowOf(best.a, best.b, look.width), a: best.a, b: best.b, ...look });
   }
   return drawn.filter(Boolean);

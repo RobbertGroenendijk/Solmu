@@ -57,16 +57,18 @@ Wires from a part have the colour of that part. The others are grey, green when 
 
 ## Statuses
 
-Image and text nodes have the same [statuses](user-guide.md#statuses) as tasks: to do, awaiting, in progress, in review, blocked, done and cut. Click the coloured square on a node to change it, or use Parameters.
+Nodes, and the marked parts in the list of an image node, have the same [statuses](user-guide.md#statuses) as tasks: to do, awaiting, in progress, in review, blocked, done and cut. Click the coloured square on a node or in the list to change it, or use Parameters.
 
 They follow the wires in the same way:
 
 - **Awaiting** comes by itself, when everything before a node is done. Until then the node says what it needs.
 - **Cutting** a node blocks everything after it that is not done.
 
-A marked part has no status of its own. What you wire to it waits for the whole node.
+**An image node with marked parts follows them**, like a task follows its sub-tasks. It is done when all of its parts are, and in progress once one has started. You can still cut the node as a whole. The first part you mark takes over the status that the node had.
 
-The bar at the bottom shows how many concepts have each status. On a phone, tap it to see the numbers.
+What you wire to a part only waits for that part.
+
+The bar at the bottom shows how many concepts have each status. An image node with parts is counted as those parts. On a phone, tap it to see the numbers.
 
 ## Start and done
 

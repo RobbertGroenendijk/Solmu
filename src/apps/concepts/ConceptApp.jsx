@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icons.jsx';
 import ProgressBar from '../../components/ProgressBar.jsx';
 import SettingsDialog from '../../components/SettingsDialog.jsx';
 import { downloadBlob } from '../../lib/files.js';
-import { setFlag } from '../../lib/graph.js';
+import { locate, setFlag } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { nameOf } from '../../lib/projects.js';
 import { isTeam } from '../../lib/shared.js';
@@ -15,7 +15,7 @@ import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
 import { ENDS, insideOf, isEnd, isNode, widthOf } from './cards.js';
-import { flowOf, inOrder, keepingEnds, wireProblem, withEnds } from './flow.js';
+import { flowOf, inOrder, keepingEnds, keyOf, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
 import { useConcept } from './useConcept.js';
@@ -129,7 +129,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const color = pen.color || c.nextColor(items, image.id);
     const part = points ? c.makePart(points, image, color, pen.width) : rect && c.makeShape(pen.shape, rect, image, color, pen.width);
     if (!part) return;
-    change((all) => [...all, part]);
+    change((all) => c.settled([...all, part]));
     setMarking(false);
     setPen({ ...pen, color: null }); // The next one gets a colour of its own again.
     setSelected(new Set([part.id]));
@@ -166,7 +166,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     copy: () => { if (!own.size) return; const made = c.copied(kept, own, 40); change(() => made.items); setSelected(made.ids); },
   })[what]();
   const mark = (id, flag) => change((all) => {
-    const { status } = setFlag(flowOf(withEnds(all)), id, flag).nodes.find((n) => n.id === id);
+    const place = locate(flowOf(withEnds(all)), keyOf(all.find((i) => i.id === id)));
+    const { status } = setFlag(place.graph, id, flag).nodes.find((n) => n.id === id);
     return all.map((i) => { if (i.id !== id) return i; const { status: was, ...rest } = i; return status === 'todo' ? rest : { ...rest, status }; });
   });
   const move = (dx, dy, group) => change((all) => c.moved(keepingEnds(all, withEnds(all), ids), ids, dx, dy), true, group);

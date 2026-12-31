@@ -10,7 +10,8 @@
 //   kind 'start' and 'done', with that as their id: the ends of the board, once you moved them. See flow.js
 //   kind 'wire'    from and to (the ids of nodes or parts, or of the ends; to comes after from), with fromSide and toSide when it is on a pin that was chosen. color and
 //                  width are only there when they differ from the usual ones. It has no place of its own, see wires.js
-// Image and text nodes have a status like tasks do. Nothing means to do.
+// Nodes and parts have a status like tasks do. Nothing means to do. An image node with parts follows those, so by itself it can only
+// be cut.
 // From before there were nodes, these can still be there: kind 'stroke', a line that was drawn on a picture or next to it, and texts
 // with on, that were written on a picture.
 import { FLAGS } from '../../config.js';
@@ -194,7 +195,25 @@ export function resized(items, id, w, h = null) {
     return next;
   });
 }
-export const removed = (items, ids) => { const all = withMarks(items, ids); return withoutLoose(items.filter((i) => !all.has(i.id))); };
+export function removed(items, ids) {
+  const all = withMarks(items, ids);
+  const left = withoutLoose(items.filter((i) => !all.has(i.id)));
+  // An image node that loses its last parts keeps the status it got from them, when they agree.
+  return left.map((i) => {
+    const parts = i.kind === 'image' && !i.status ? items.filter((p) => p.kind === 'part' && p.on === i.id) : [];
+    return parts.length && parts[0].status && parts.every((p) => all.has(p.id) && p.status === parts[0].status) ? { ...i, status: parts[0].status } : i;
+  });
+}
+/** The other way around: the first parts of an image node take over its status. */
+export const settled = (items) => items.map((i) => {
+  if (i.kind !== 'image' && i.kind !== 'part') return i;
+  const image = i.kind === 'image' ? i : items.find((o) => o.id === i.on);
+  if (!image?.status || image.status === 'cut') return i;
+  const parts = items.filter((p) => p.kind === 'part' && p.on === image.id);
+  if (!parts.length) return i;
+  if (i === image) { const { status, ...rest } = i; return rest; }
+  return parts.some((p) => p.status) ? i : { ...i, status: image.status };
+});
 export const patched = (items, ids, patch) => items.map((i) => (ids.has(i.id) ? { ...i, ...patch } : i));
 export const toFront = (items, ids) => [...items.filter((i) => !ids.has(i.id)), ...items.filter((i) => ids.has(i.id))];
 export const toBack = (items, ids) => [...items.filter((i) => ids.has(i.id)), ...items.filter((i) => !ids.has(i.id))];
@@ -246,7 +265,7 @@ export function readItems(raw) {
     if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (ENDS.includes(i.kind)) { if (i.id !== i.kind || !isNumber(i.x) || !isNumber(i.y)) return null; ids.add(i.id); return { id: i.id, kind: i.kind, x: i.x, y: i.y, ...ENDS_SIZE }; }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) && i.status !== 'todo' && FLAGS.some((f) => f.id === i.status) ? { status: i.status } : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}), ...(['image', 'text', 'part'].includes(i.kind) && i.status !== 'todo' && FLAGS.some((f) => f.id === i.status) ? { status: i.status } : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
@@ -256,6 +275,6 @@ export function readItems(raw) {
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));
-  return withoutLoose(read.filter((i) => i.kind !== 'part' || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i)));
+  return settled(withoutLoose(read.filter((i) => i.kind !== 'part' || images.has(i.on)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
 }
 export const picturesIn = (items) => [...new Set(items.filter((i) => i.kind === 'image').map((i) => i.src))];

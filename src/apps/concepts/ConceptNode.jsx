@@ -43,14 +43,20 @@ function TextField({ item, onDone }) {
   );
 }
 
+const FlagButton = ({ item, flag, onFlag }) => (
+  <button type="button" className={`flag flag-${flag}`} data-draw="flag" aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`} aria-label={`${titleOf(item)}: ${flagName(flag)}. Change.`}
+    onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>
+);
+
 /** A row of the list in an image node: a marked part, with an output of its own. */
-const Row = ({ part, n, isFocused, isSelected, isDim }) => (
-  <li className={`task concept-row${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
+const Row = ({ part, n, flag, isFocused, isSelected, isDim, onFlag }) => (
+  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
     <div className="task-row">
       <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this part and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
         <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}</span>
       </button>
+      <FlagButton item={part} flag={flag} onFlag={onFlag} />
       <Port id={part.id} />
     </div>
   </li>
@@ -62,10 +68,10 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
 
 /**
  * An image node or text node. marks is everything on the picture, and parts those of it that are in the list. chosen is the part or
- * line that is selected, and focused the part that is lit. live is what is drawn on it now, with pen. flag is how it stands, reason why it
+ * line that is selected, and focused the part that is lit. live is what is drawn on it now, with pen. flag is how it stands and partFlags how its parts do, reason why it
  * is blocked, and waiting the names of what it needs first.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, reason, waiting, onFlag, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, partFlags, reason, waiting, onFlag, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -90,7 +96,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
       style={{ left: x, top: y, width: widthOf(item), background: filled || undefined }}>
       <header className="node-head" data-title data-draw="box" style={filled ? { background: darker(filled), color: lettersOn(filled) } : undefined}>
         <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) ? '' : 'is-unnamed'}>{titleOf(item)}</strong></div>
-        {(isImage || isText) && <button type="button" className={`flag flag-${flag}`} data-draw="flag" aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`} aria-label={`${titleOf(item)}: ${flagName(flag)}. Change.`} onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>}
+        {(isImage || isText) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
         {item.kind === 'done' && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
@@ -115,7 +121,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
           </div>
           <div className="concept-side">
-            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} isFocused={focused === p.id} isSelected={chosen === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
+            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={i + 1} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} isSelected={chosen === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
             <button type="button" className="add-task" data-add={item.id}>Mark a part</button>
           </div>
         </div>

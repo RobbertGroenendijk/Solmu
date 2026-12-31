@@ -172,19 +172,39 @@ test('A board runs from a start to a done node, on either side of the rest', () 
 
 test('Concepts have the same statuses as tasks', () => {
   const a = image('a', 0, 0);
-  const flags = (items) => { const flow = flowOf(withEnds(items)); return ['a', 'b', 't', 'done'].map((id) => flagOf(flow, id)); };
+  const raw = (items) => { const flow = flowOf(withEnds(items)); return ['a', 'b', 't', 'done'].map((id) => flagOf(flow, id)); };
   const board = (...status) => [...[a, image('b', 900, 0), text('t', 1800, 0)].map((i, k) => (status[k] ? { ...i, status: status[k] } : i)), part('p', a), wire('1', 'p', 'b'), wire('2', 'b', 't')];
+  // Its part takes over what the picture had, and the picture follows.
+  assert.deepEqual(c.settled(board('done')).filter((i) => i.status).map((i) => i.id), ['p']);
+  const flags = (items) => raw(c.settled(items));
   assert.deepEqual(flags(board()), ['ready', 'todo', 'todo', 'todo']);
   assert.deepEqual(flags(board('done')), ['done', 'ready', 'todo', 'progress']);
   assert.deepEqual(flags(board('cut')), ['cut', 'blocked', 'blocked', 'blocked']);
   assert.deepEqual(flags(board('done', 'done', 'done')), ['done', 'done', 'done', 'done']);
   assert.equal(cutReason(flowOf(withEnds(board('cut'))), 't'), '“a” was cut');
-  assert.deepEqual(needs(flowOf(withEnds(board())), 'b'), ['a']);
-  assert.deepEqual(c.readItems(board('review', 'cut')), board('review', 'cut'));
+  assert.deepEqual(needs(flowOf(withEnds(board())), 'b'), ['Untitled part']);
+  assert.deepEqual(c.readItems(board('review', 'cut')), c.settled(board('review', 'cut')));
   assert.equal(c.readItems([{ ...a, status: 'gone' }])[0].status, undefined);
   // A wire has the colour of done work, unless it has one from its part.
   const sizes = Object.fromEntries(['a', 'b', 't'].map((id) => [id, { w: 200, h: 90, head: 22, rows: { p: 60 } }]));
   assert.deepEqual(wiresOf(board(), sizes, { flags: new Map([['a', 'done'], ['b', 'done']]) }).map((w) => w.color), [RED, '#62b86f']);
+});
+
+test('A picture follows its parts, and a wire from one only waits for that part', () => {
+  const a = image('a', 0, 0);
+  const board = (p, q, own) => withEnds([own ? { ...a, status: own } : a, { ...part('p', a), ...(p && { status: p }) }, { ...part('q', a), ...(q && { status: q }) }, text('t', 900, 0), text('u', 900, 900), wire('1', 'p', 't'), wire('2', 'q', 'u')]);
+  const flags = (...how) => { const flow = flowOf(board(...how)); return ['a', 'a/p', 'a/q', 't', 'u'].map((key) => flagOf(flow, key)); };
+  assert.deepEqual(flags(), ['ready', 'ready', 'ready', 'todo', 'todo']);
+  assert.deepEqual(flags('done'), ['progress', 'done', 'ready', 'ready', 'todo']);
+  assert.deepEqual(flags('done', 'done'), ['done', 'done', 'done', 'ready', 'ready']);
+  assert.deepEqual(flags('cut', 'done'), ['done', 'cut', 'done', 'blocked', 'ready']);
+  assert.deepEqual(flags('done', 'done', 'cut'), ['cut', 'cut', 'cut', 'blocked', 'blocked']);
+  // From one part, through something else, to the next part is not a circle.
+  assert.equal(wireProblem(board(), 't', 'q'), null);
+  assert.match(wireProblem(board(), 't', 'p'), /already/);
+  // The status stays when the parts go.
+  assert.equal(find(c.removed(board('done', 'done'), ids('p', 'q')), 'a').status, 'done');
+  assert.equal(find(c.removed(board('done', 'done'), ids('p')), 'a').status, undefined);
 });
 
 test('A wire goes from what comes first to what comes after', () => {

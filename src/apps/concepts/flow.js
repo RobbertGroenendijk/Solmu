@@ -1,10 +1,11 @@
 // How the concepts on a board stand. The nodes are put in a graph like those of the task graph, so that statuses follow the very same
-// rules: a node is a task, and a wire means that one comes after the other. A wire from a part of a picture is one from its node.
+// rules: a node is a task, the marked parts of a picture are its sub-tasks, and a wire means that one comes after the other.
 //
 // Every board runs from a start to a done node. They keep themselves on either side of all the others, and are only kept with the rest
 // (as items with those ids) from when you put them somewhere yourself.
+import { addWires, emptyGraph, splitKey, wireProblem as loopProblem } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
-import { ENDS, ENDS_SIZE, cornerOf, isEnd, isNode, titleOf, widthOf } from './cards.js';
+import { ENDS, ENDS_SIZE, cornerOf, isEnd, isNode, partsOf, titleOf, widthOf } from './cards.js';
 
 const ASIDE = 100; // Between the ends and the other nodes.
 
@@ -23,26 +24,20 @@ export function withEnds(items) {
 export const keepingEnds = (kept, all, ids) => { const more = all.filter((i) => isEnd(i) && ids.has(i.id) && !kept.some((k) => k.id === i.id)); return more.length ? [...kept, ...more] : kept; };
 
 const nodeOf = (known, id) => known.get(id)?.on || id;
-const isBefore = (next, from, to) => {
-  const seen = new Set([from]);
-  for (const id of seen) { if (id === to) return true; (next.get(id) || []).forEach((n) => seen.add(n)); }
-  return false;
-};
+/** Where an item is in the graph: a node by its id, and a part as a sub-task of its picture. */
+export const keyOf = (item) => (item.kind === 'part' ? `${item.on}/${item.id}` : item.on || item.id);
 
-/** Items (with the ends) as a graph of tasks. A wire that would close a circle does not count: older boards can have those. */
+/** Items (with the ends) as a graph of tasks. Wires that would close a circle don't count: older boards can have those. */
 export function flowOf(items) {
   const known = new Map(items.map((i) => [i.id, i]));
-  const nodes = items.filter(isNode).map((i) => ({ id: i.id, key: i.id, kind: isEnd(i) ? i.kind : 'work', name: titleOf(i), status: i.status || 'todo' }));
-  const next = new Map();
-  const wires = [];
-  for (const wire of items) {
-    if (wire.kind !== 'wire') continue;
-    const [from, to] = [nodeOf(known, wire.from), nodeOf(known, wire.to)];
-    if (from === 'done' || to === 'start' || next.get(from)?.has(to) || isBefore(next, to, from)) continue;
-    next.set(from, (next.get(from) || new Set()).add(to));
-    wires.push({ id: wire.id, from, to });
-  }
-  return { id: 'concepts', nodes, wires };
+  const { parts } = partsOf(items);
+  const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: titleOf(i), status: i.status || 'todo' });
+  const nodes = items.filter(isNode).map((i) => {
+    if (isEnd(i)) return taskOf(i, i.kind);
+    const inside = parts.has(i.id) && emptyGraph('', i.id);
+    return { ...taskOf(i), ...(inside ? { inside: { ...inside, nodes: [...inside.nodes, ...parts.get(i.id).map((p) => taskOf(p))] } } : {}) };
+  });
+  return addWires({ id: 'concepts', nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).map((w) => ({ id: w.id, from: keyOf(known.get(w.from)), to: keyOf(known.get(w.to)) })));
 }
 
 /**
@@ -68,9 +63,7 @@ export function wireProblem(items, from, to) {
   if (a === 'done') return 'Nothing can come after the done node.';
   if (b === 'start') return 'Nothing can come before the start.';
   if (items.some((i) => i.kind === 'wire' && ((i.from === from && i.to === to) || (i.from === to && i.to === from)))) return 'These are connected already.';
-  const next = new Map();
-  flowOf(items).wires.forEach((w) => next.set(w.from, [...(next.get(w.from) || []), w.to]));
-  return isBefore(next, b, a) ? `That would make a loop: “${titleOf(known.get(a))}” already comes after “${titleOf(known.get(b))}”.` : null;
+  return loopProblem(flowOf(items), keyOf(known.get(from)), keyOf(known.get(to)));
 }
 
 /** Turns a wire around, so that the other end comes first. */
@@ -78,6 +71,6 @@ export const turned = (wire) => { const { from, to, fromSide, toSide, ...rest } 
 
 /** Nodes that nothing is wired to still come after the start and lead to done: [{ id, from, to }]. */
 export function looseIn({ nodes, wires }) {
-  const [after, before] = [new Set(wires.map((w) => w.to)), new Set(wires.map((w) => w.from))];
+  const [after, before] = [new Set(wires.map((w) => splitKey(w.to).card)), new Set(wires.map((w) => splitKey(w.from).card))];
   return nodes.filter((n) => n.kind === 'work').flatMap(({ id }) => [...(after.has(id) ? [] : [{ id: `${id} in`, from: 'start', to: id }]), ...(before.has(id) ? [] : [{ id: `${id} out`, from: id, to: 'done' }])]);
 }
