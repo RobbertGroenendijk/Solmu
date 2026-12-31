@@ -3,12 +3,13 @@ import { readMain } from './board.js';
 import { departmentsFor } from './departments.js';
 
 /** Lets the browser save something as a file. */
-export function download(content, name) {
+export const download = (content, name) => downloadBlob(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }), name, 'json');
+export function downloadBlob(blob, name, type) {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' }));
-  link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'}.json`;
+  link.href = URL.createObjectURL(blob);
+  link.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'task'}.${type}`;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 /** Everything in a project. `uses` are the departments it is limited to. */

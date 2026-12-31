@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '../config.js';
 import { COLORS, allDepartments, currentDepartments, departmentOf, learnDepartments, makeDepartment, nameOf as departmentName, setDepartments } from '../lib/departments.js';
-import { backupName, browserBackup, isBackup, makeBackup, noteBackup, readBackup } from '../lib/backups.js';
+import { copyExtras, forgetExtras, putExtras, saveBackup, saveProject } from '../apps/everything.js';
+import { browserBackup, isBackup, readBackup } from '../lib/backups.js';
 import { loadTemplates, saveTemplates } from '../lib/templates.js';
 import { momentOf } from './Talk.jsx';
-import { download, projectFile, readProjectFile } from '../lib/files.js';
+import { readProjectFile } from '../lib/files.js';
 import { LIMITS, USUAL, readAmount } from '../lib/crew.js';
 import { boardsOf, leafTasks, newId } from '../lib/graph.js';
 import { ORDER } from '../lib/progress.js';
@@ -58,7 +59,7 @@ function Project({ project, stats, isOpen, isOnly, team, onOpen, onChange, onDup
         <span className="project-tools">
           {/* A copy is open to the team until a manager limits it, so only they copy a limited project. */}
           {(!isLimited || team.isAdmin) && <button className="button is-quiet" onClick={onDuplicate}>Duplicate</button>}
-          <button className="button is-quiet" onClick={() => download(projectFile(project, load(project.id).board), nameOf(project))}>Export</button>
+          <button className="button is-quiet" onClick={() => saveProject(project, load(project.id).board)}>Export</button>
           <button className="button is-quiet" disabled={isOnly} title={isOnly ? 'There is always one project' : undefined} onClick={() => setAsking(true)}>Delete</button>
         </span>
       </div>
@@ -97,7 +98,7 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
     const copy = makeProject(`${nameOf(p)} copy`, p.departments);
     const access = team.known?.access.get(p.id);
     try { if (access?.limited) await team.connection.setProjectAccess(copy.id, access); } catch (error) { onMessage(error.message); return; }
-    add(copy, load(p.id).board);
+    if (add(copy, load(p.id).board)) copyExtras(p.id, copy.id);
     if (access?.limited) team.refresh();
   };
   const [bringing, setBringing] = useState(null);
@@ -114,11 +115,12 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
         ...list.filter((p) => !a.projects.some((o) => o.id === p.id)).map((p) => ({ id: p.id, name: p.name, departments: p.uses }))],
     }));
     const failed = list.filter((p) => !save({ board: p.board, path: [] }, p.id));
+    list.forEach((p) => putExtras(p.id, p).catch(() => onMessage('There was no room in this browser for the concept graphs.')));
     setRestoring(null);
     onRefresh();
     onMessage(failed.length ? `There was no room in this browser for ${failed.map((p) => `“${nameOf(p)}”`).join(', ')}.` : `Restored ${count(list.length, 'project')}.`);
   };
-  const backUp = () => { download(makeBackup(), backupName()); noteBackup(); };
+  const backUp = async () => { if (!await saveBackup()) onMessage('The concept graphs could not be read, so they are not in this backup.'); };
   const focusName = (id) => setTimeout(() => { const el = document.getElementById(`name-${id}`); el?.focus(); el?.select(); }, 30);
   const add = (project, board) => {
     onChange((a) => ({ ...a, projects: [...a.projects, project] }));
@@ -126,10 +128,11 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       forget(project.id);
       onChange((a) => ({ ...a, projects: a.projects.filter((p) => p.id !== project.id) }));
       onMessage('There is no room left in this browser for another project. Export one and delete it here.');
-      return;
+      return false;
     }
     onRefresh();
     focusName(project.id);
+    return true;
   };
   const importFile = async (e) => {
     const picked = e.target.files[0];
@@ -140,7 +143,8 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       if (isBackup(said)) { setRestoring(readBackup(said)); return; }
       const { name, board, departments, uses } = readProjectFile(said);
       learnDepartments(departments);
-      add(makeProject(name, uses), board);
+      const made = makeProject(name, uses);
+      if (add(made, board)) await putExtras(made.id, said);
     } catch {
       onMessage(`“${picked.name}” is not a project from ${APP_NAME}. To add a single task, open a project and import it there.`);
     }
@@ -151,6 +155,7 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       return { projects, open: a.open === id ? projects[0].id : a.open };
     });
     forget(id);
+    forgetExtras(id);
     onRefresh();
   };
   return (

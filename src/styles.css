@@ -964,3 +964,63 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .database summary { min-height: 32px; cursor: pointer; }
 .database pre { margin: 8px 0; padding: 10px; border-radius: 3px; background: var(--field); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .kind-list { grid-template-columns: 1fr; } }
+
+/* The suite: which app you are in. */
+.suite { position: relative; flex: none; }
+.suite-button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 9px; border-radius: 3px; white-space: nowrap; color: var(--muted); }
+.suite-button h1 { margin: 0; color: var(--text); }
+.suite-button > .icon { color: var(--ready); }
+.suite-button .chevron, .suite-button[aria-expanded='true'] .chevron { transform: none; }
+.suite-button[aria-expanded='true'] { background: var(--field); }
+.suite-menu { top: calc(100% + 5px); left: 0; width: 300px; }
+.suite-menu .icon:last-child { margin-left: auto; color: var(--ready); }
+.suite-menu [aria-current] { font-weight: 600; }
+.suite-menu small { font-weight: 400; }
+.menu.is-projects { width: 300px; }
+.is-projects .project-list { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+@media (hover: hover) { .suite-button:hover { background: var(--raised); color: #fff; } }
+
+/* The concept graph. */
+.tool-set { display: flex; gap: 2px; margin-right: 6px; padding: 1px; border-radius: 4px; background: var(--field); }
+.tool-set .icon-button { height: 30px; }
+.tool-set .icon-button[aria-pressed='true'] { background: var(--ready); color: var(--ink); }
+.concept .world > * { position: absolute; }
+.concept img { display: block; user-select: none; -webkit-user-drag: none; }
+.concept-missing { display: grid; place-items: center; padding: 8px; text-align: center; background: #3a3a3a; color: var(--muted); }
+.concept-stroke { overflow: visible; pointer-events: none; }
+.concept-stroke path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.concept-stroke .stroke-hit { stroke: transparent; pointer-events: stroke; }
+.concept-text { white-space: pre-wrap; overflow-wrap: break-word; }
+textarea.concept-text { display: block; min-height: 0; margin: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; background: none; font-family: inherit; user-select: text; -webkit-user-select: text; }
+textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-offset: 2px; }
+.concept-chosen { outline: 2px solid var(--ready); pointer-events: none; }
+.concept-chosen i { position: absolute; background: #fff; border: 2px solid var(--ready); border-radius: 50%; pointer-events: auto; cursor: nwse-resize; }
+.concept-chosen i.is-wide { cursor: ew-resize; }
+.concept-chosen i::after { content: ''; position: absolute; inset: calc(-1 * var(--reach)); }
+.concept.tool-select [data-item] { cursor: move; }
+.concept.tool-draw, .concept.tool-erase { cursor: crosshair; }
+.concept.tool-text { cursor: text; }
+.concept.is-moving, .concept.is-moving * { cursor: grab !important; }
+.concept.is-over { box-shadow: inset 0 0 0 3px var(--ready); }
+.concept-options { position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 20px); padding: 5px 9px; border-radius: 5px; background: var(--pane); box-shadow: 0 3px 14px #0007; overflow-x: auto; white-space: nowrap; }
+.option-colors, .option-steps, .option-acts { display: flex; flex: none; }
+.option-colors button, .option-steps button { width: 30px; height: 32px; display: grid; place-items: center; border-radius: 3px; }
+.option-colors button::before { content: ''; width: 19px; height: 19px; border-radius: 50%; background: var(--color); box-shadow: 0 0 0 1px #0006; }
+.option-colors [aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--pane), 0 0 0 4px var(--ready); }
+.option-steps i { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--muted); }
+.option-steps [aria-pressed='true'] { background: var(--field); }
+.option-steps [aria-pressed='true'] i { background: var(--ready); }
+.option-word { height: 32px; padding: 0 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px #5e5e5e; color: var(--muted); }
+.option-word[aria-pressed='true'] { background: var(--ready); box-shadow: none; color: var(--ink); font-weight: 600; }
+.is-concepts .message { z-index: 6; }
+@media (max-width: 760px) {
+  .suite-button { height: 42px; padding: 0 6px; }
+  .suite { position: static; }
+  .suite .menu { left: 10px; top: 54px; }
+  .tool-set { margin: 0; }
+  .tool-set .icon-button { width: 40px; height: 40px; }
+  .concept-options { top: auto; bottom: 10px; flex-wrap: wrap; justify-content: center; gap: 2px 10px; width: max-content; }
+  .option-colors button, .option-steps button { height: 40px; }
+  .is-concepts .tools .button { padding: 0 12px; }
+  .is-concepts .message { bottom: 74px; }
+}

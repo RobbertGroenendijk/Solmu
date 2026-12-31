@@ -1,47 +1,47 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import Breadcrumbs from './components/Breadcrumbs.jsx';
-import LayoutMenu from './components/LayoutMenu.jsx';
-import Timeline from './components/Timeline.jsx';
-import MergeDialog from './components/MergeDialog.jsx';
-import MoveDialog from './components/MoveDialog.jsx';
-import BoardView from './components/BoardView.jsx';
-import ProgressBar from './components/ProgressBar.jsx';
-import { NoticeDialog } from './components/Notify.jsx';
-import NotifyDialog from './components/NotifyDialog.jsx';
-import Parameters from './components/Parameters.jsx';
-import { ListLimit } from './components/ListLimit.jsx';
-import BoardTree from './components/BoardTree.jsx';
-import Search from './components/Search.jsx';
-import TimeBar from './components/TimeBar.jsx';
-import TemplateDialog from './components/TemplateDialog.jsx';
-import SettingsDialog from './components/SettingsDialog.jsx';
-import { Icon } from './components/Icons.jsx';
-import { APP_NAME } from './config.js';
-import { askLater, backupName, backupState, isBackup, isBackupDue, makeBackup, noteBackup } from './lib/backups.js';
-import { download, projectFile } from './lib/files.js';
-import { fromTemplate, loadTemplates, makeTemplate, saveTemplates } from './lib/templates.js';
-import { departments, departmentsFor, learnDepartments } from './lib/departments.js';
-import { nameOf } from './lib/projects.js';
-import { decidedBy, fillTimes, withoutTime } from './lib/schedule.js';
-import { DAY } from './lib/time.js';
-import { formatDate } from './lib/dates.js';
-import { resetExamples } from './lib/examples.js';
-import { asFile, importInto, withBoard } from './lib/board.js';
-import { loadFolds, saveFolds } from './lib/folds.js';
-import { chartsOf, withCharts } from './lib/progress.js';
-import * as g from './lib/graph.js';
-import { alignOf, snapAll, toGrid } from './lib/layout.js';
-import { markSent, noticeOf, toggleTrigger, waitingNotices } from './lib/notices.js';
-import { boardsFor, moveTo } from './lib/move.js';
-import { contactsIn, peopleIn } from './lib/people.js';
-import { hasNested } from './lib/scene.js';
-import { litBy, litWith } from './lib/search.js';
-import { defaults, loadSettings, saveSetting } from './lib/settings.js';
-import { addBox, boxOf, groupOf, makeBox, putIn, removeBox, updateBox, withBoxes, boxesOf } from './lib/boxes.js';
-import { withApproval, withoutApproval, youIn } from './lib/approval.js';
-import { canChange, isTeam } from './lib/shared.js';
-import { useDocument } from './lib/useDocument.js';
-import { TeamMenu, TeamState } from './components/Team.jsx';
+import Breadcrumbs from '../../components/Breadcrumbs.jsx';
+import LayoutMenu from '../../components/LayoutMenu.jsx';
+import Timeline from '../../components/Timeline.jsx';
+import MergeDialog from '../../components/MergeDialog.jsx';
+import MoveDialog from '../../components/MoveDialog.jsx';
+import BoardView from '../../components/BoardView.jsx';
+import ProgressBar from '../../components/ProgressBar.jsx';
+import { NoticeDialog } from '../../components/Notify.jsx';
+import NotifyDialog from '../../components/NotifyDialog.jsx';
+import Parameters from '../../components/Parameters.jsx';
+import { ListLimit } from '../../components/ListLimit.jsx';
+import BoardTree from '../../components/BoardTree.jsx';
+import Search from '../../components/Search.jsx';
+import TimeBar from '../../components/TimeBar.jsx';
+import TemplateDialog from '../../components/TemplateDialog.jsx';
+import SettingsDialog from '../../components/SettingsDialog.jsx';
+import { Icon } from '../../components/Icons.jsx';
+import { BackupReminder, MoreMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
+import { APP_NAME } from '../../config.js';
+import { isBackup } from '../../lib/backups.js';
+import { download } from '../../lib/files.js';
+import { saveBackup, saveProject } from '../everything.js';
+import { fromTemplate, loadTemplates, makeTemplate, saveTemplates } from '../../lib/templates.js';
+import { departments, departmentsFor, learnDepartments } from '../../lib/departments.js';
+import { decidedBy, fillTimes, withoutTime } from '../../lib/schedule.js';
+import { DAY } from '../../lib/time.js';
+import { resetExamples } from '../../lib/examples.js';
+import { asFile, importInto, withBoard } from '../../lib/board.js';
+import { loadFolds, saveFolds } from '../../lib/folds.js';
+import { chartsOf, withCharts } from '../../lib/progress.js';
+import * as g from '../../lib/graph.js';
+import { alignOf, snapAll, toGrid } from '../../lib/layout.js';
+import { markSent, noticeOf, toggleTrigger, waitingNotices } from '../../lib/notices.js';
+import { boardsFor, moveTo } from '../../lib/move.js';
+import { contactsIn, peopleIn } from '../../lib/people.js';
+import { hasNested } from '../../lib/scene.js';
+import { litBy, litWith } from '../../lib/search.js';
+import { resetSettings, useSettings } from '../../lib/useSettings.js';
+import { addBox, boxOf, groupOf, makeBox, putIn, removeBox, updateBox, withBoxes, boxesOf } from '../../lib/boxes.js';
+import { withApproval, withoutApproval, youIn } from '../../lib/approval.js';
+import { canChange } from '../../lib/shared.js';
+import { useDocument } from '../../lib/useDocument.js';
+import { TeamState } from '../../components/Team.jsx';
 
 const isTyping = (el) => el?.closest?.('input, textarea, select');
 const focusSoon = (id) => setTimeout(() => {
@@ -50,26 +50,23 @@ const focusSoon = (id) => setTimeout(() => {
   el?.select();
 }, 30);
 
-export default function App({ project, projects, onOpenProject, onManage, startOnTimeline = false }) {
+export default function TaskApp({ app, onApp, project, projects, onOpenProject, onManage, startOnTimeline = false }) {
   const { doc, graphs, path, change, editAt, undo, redo, dive, canUndo, canRedo, saved, unreadable } = useDocument(project.id, () => setTimeout(() => say('You can view this, but not change it.'), 0));
   const { board } = doc;
   const graph = graphs.at(-1); // The open graph: the main board, or that of a task
   const onMain = !path.length;
   const editGraph = (fn, group) => editAt(path, fn, group);
   const [selected, setSelected] = useState(null);
-  const [settings, setSettings] = useState(loadSettings);
+  const [settings, setAnySetting] = useSettings();
   const [pane, setPane] = useState(() => window.innerWidth > 760 && settings.panel === 'on');
-  const [more, setMore] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [folds, setFolds] = useState(loadFolds); // Cards you collapsed or opened yourself, by the key of their task.
   useEffect(() => saveFolds(folds), [folds]);
   const setFold = useCallback((key, isFolded) => setFolds((all) => ({ ...all, [key]: isFolded })), []);
   const setSetting = (id, value) => {
-    saveSetting(id, value);
-    setSettings((s) => ({ ...s, [id]: value }));
+    setAnySetting(id, value);
     if (id === 'cards') setFolds({});
   };
-  const resetSettings = () => Object.entries(defaults()).forEach(([id, value]) => setSetting(id, value));
   const snap = settings.snap === 'on';
   const step = snap ? Number(settings['grid-size']) : 0; // What cards snap to.
   const land = step ? (v) => toGrid(v, step) : Math.round;
@@ -91,9 +88,6 @@ export default function App({ project, projects, onOpenProject, onManage, startO
   const [barsOpen, setBarsOpen] = useState(false); // On a phone the bars at the bottom are thin lines until you tap them.
   const [toMove, setToMove] = useState(null); // { path, id } of the task that goes to another board
   const [picking, setPicking] = useState(null); // { at, wire } for the template that is chosen
-  const [backup, setBackup] = useState(backupState);
-  useEffect(() => { const timer = setTimeout(() => setBackup(backupState()), 1000); return () => clearTimeout(timer); }, [doc]); // After it is saved.
-  const isDue = isBackupDue(backup, Number(settings.remind));
   const [merging, setMerging] = useState(null); // { graph, id } to change a merge node, or { graph, before, at, wire } for a new one
   const [notifying, setNotifying] = useState(null); // { path, id } of the task whose downstream gets a message
   const [sending, setSending] = useState(null); // 'all', or the place of one notify node
@@ -103,17 +97,12 @@ export default function App({ project, projects, onOpenProject, onManage, startO
   const updates = waiting.reduce((sum, n) => sum + noticeOf(n.graph, n.id).changes.length, 0);
   const notices = sending ? waiting.filter((n) => sending === 'all' || sending === g.placeOf(n.graph, n.id)) : [];
   useEffect(() => { if (sending && !notices.length) setSending(null); }, [sending, notices.length]);
-  const [message, setMessage] = useState(() => (unreadable ? { text: 'Part of your saved work could not be read. A copy is kept in this browser.' } : null)); // { text, undo }
+  const [message, setMessage] = useMessage(() => (unreadable ? { text: 'Part of your saved work could not be read. A copy is kept in this browser.' } : null)); // { text, undo }
   const canvas = useRef(null);
   const file = useRef(null);
   const search = useRef(null);
 
   const say = useCallback((text, canBeUndone = false) => setMessage({ text, undo: canBeUndone }), []);
-  useEffect(() => {
-    if (!message) return undefined;
-    const timer = setTimeout(() => setMessage(null), 6000);
-    return () => clearTimeout(timer);
-  }, [message]);
 
   // "Undo" in a message belongs to the edit it reports, so the message goes once something else changes.
   const messageDoc = useRef(null);
@@ -252,11 +241,7 @@ export default function App({ project, projects, onOpenProject, onManage, startO
     const template = makeTemplate(g.nodeOf(g.graphsAlong(board, at).at(-1), id));
     say(saveTemplates([...loadTemplates(), template]) ? `Saved “${template.name}” as a template. Find it under Add node.` : 'There is no room left in this browser for a template.');
   };
-  const backUp = () => {
-    download(makeBackup({ id: project.id, board }), backupName());
-    noteBackup();
-    setBackup(backupState());
-  };
+  const backUp = () => saveBackup({ id: project.id, board });
 
   const placeNew = (made, at, wire) => {
     const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(land);
@@ -473,7 +458,7 @@ export default function App({ project, projects, onOpenProject, onManage, startO
   };
 
   const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download({ ...file, departments: departmentsFor(file) }, g.titleOf(file)); };
-  const exportAll = () => download(projectFile(project, board), nameOf(project));
+  const exportAll = () => saveProject(project, board);
 
   const fillEstimates = () => {
     const count = withoutTime(graph).length;
@@ -517,7 +502,6 @@ export default function App({ project, projects, onOpenProject, onManage, startO
   keys.current = (e) => {
     if (e.key === 'Escape') {
       canvas.current.cancel();
-      setMore(false);
       if (isTyping(e.target)) e.target.blur();
       return;
     }
@@ -576,37 +560,24 @@ export default function App({ project, projects, onOpenProject, onManage, startO
   return (
     <div className={`app${pane ? ' has-pane' : ''}`}>
       <header className="bar">
-        <h1>{APP_NAME}</h1>
+        <SuiteMenu app={app} onApp={onApp} />
         <BoardTree board={board} path={path} titles={graphs.map(g.titleOf)} project={project} projects={projects} onOpenProject={onOpenProject} onManage={onManage} onOpen={show} onGo={goToPlace} onRemove={(row) => removeTask(row.path.slice(0, -1), row.path.at(-1))} />
         {waiting.length > 0 && (
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
         )}
-        <div className="more">
-          <button className="icon-button" aria-label="More" aria-expanded={more} onClick={() => setMore(!more)}><Icon name="more" /></button>
-          {more && (
-            <>
-              <div className="scrim" onPointerDown={() => setMore(false)} />
-              <div className="menu" onClick={() => setMore(false)}>
-                {!onMain && <button onClick={exportTask}>Export this task</button>}
-                {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
-                {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
-                {!onMain && <hr />}
-                <button onClick={backUp}>Back up everything</button>
-                <button onClick={exportAll}>Export this project</button>
-                <button onClick={() => file.current.click()}>Import a file</button>
-                <hr />
-                <button onClick={() => setPicking({})}>Templates</button>
-                <button onClick={newExamples}>Reset the examples</button>
-                <hr />
-                <button onClick={() => onManage('projects')}>Manage projects</button>
-                <button onClick={() => onManage('departments')}>Manage departments</button>
-                <button onClick={() => setSettingsOpen(true)}>Settings</button>
-                <TeamMenu onManage={onManage} />
-              </div>
-            </>
-          )}
-          <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
-        </div>
+        <MoreMenu onManage={onManage} onSettings={() => setSettingsOpen(true)}>
+          {!onMain && <button onClick={exportTask}>Export this task</button>}
+          {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
+          {!onMain && <button onClick={() => removeTask(path.slice(0, -1), path.at(-1))}>Delete this task</button>}
+          {!onMain && <hr />}
+          <button onClick={backUp}>Back up everything</button>
+          <button onClick={exportAll}>Export this project</button>
+          <button onClick={() => file.current.click()}>Import a file</button>
+          <hr />
+          <button onClick={() => setPicking({})}>Templates</button>
+          <button onClick={newExamples}>Reset the examples</button>
+        </MoreMenu>
+        <input ref={file} type="file" accept=".json,application/json" hidden onChange={importFile} />
         <TeamState />
         {!saved && canChange() && <p className="unsaved" role="alert">Not saved. This browser is full or blocks storage. Choose Back up everything to keep your work.</p>}
       </header>
@@ -635,13 +606,7 @@ export default function App({ project, projects, onOpenProject, onManage, startO
         {onMain && !onTimeline && graph.nodes.length === 2 && <p className="empty-board"><span>Press <strong>Add node</strong> to add your first task between the start and the end.</span></p>}
         <Breadcrumbs titles={graphs.map(g.titleOf)} onGo={goUp} />
         <Search board={board} graph={graph} text={query} onText={setQuery} inputRef={search} onPick={goToFound} />
-        {isDue && !isTeam() && !message && (
-          <div className="message is-backup" role="status">
-            {backup.last ? `Your last backup is from ${formatDate(Math.floor(Date.parse(backup.last) / 864e5))}.` : 'You have no backup yet.'} Your work is only in this browser.
-            <button onClick={backUp}>Back up now</button>
-            <button onClick={() => { askLater(); setBackup(backupState()); }}>Later</button>
-          </div>
-        )}
+        <BackupReminder every={settings.remind} work={doc} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && (
           <div className="message" role="status">
             {message.text}
@@ -668,7 +633,7 @@ export default function App({ project, projects, onOpenProject, onManage, startO
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {toMove && <MoveDialog name={g.labelOf(g.graphsAlong(board, toMove.path).at(-1), toMove.id)} boards={boardsFor(board, toMove.path, toMove.id)} onPick={moveTask} onClose={() => setToMove(null)} />}
       {notices.length > 0 && <NoticeDialog notices={notices} onSent={noticeSent} onClose={() => setSending(null)} onMessage={say} />}
-      {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onReset={resetSettings} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog settings={settings} onChange={setSetting} onReset={() => resetSettings(setSetting)} onClose={() => setSettingsOpen(false)} />}
       {toNotify && g.nodeOf(toNotify, notifying.id) && <NotifyDialog graph={toNotify} id={notifying.id} onClose={() => setNotifying(null)} onMessage={say} />}
     </div>
   );

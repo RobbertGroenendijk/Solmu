@@ -51,11 +51,12 @@ function You() {
   );
 }
 
-export default function SettingsDialog({ settings, onChange, onReset, onClose }) {
+/** `only` are the ids of the settings that this app uses, or nothing for all of them. */
+export default function SettingsDialog({ settings, only = null, onChange, onReset, onClose }) {
   const dialog = useRef(null);
   useEffect(() => { dialog.current.showModal(); }, []);
   const usual = defaults();
-  const isUsual = Object.keys(usual).every((id) => settings[id] === usual[id]);
+  const isUsual = Object.keys(usual).every((id) => (only && !only.includes(id)) || settings[id] === usual[id]);
   return (
     <dialog ref={dialog} className="dialog settings-dialog" aria-labelledby="settings-title" onClose={onClose} onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => { if (e.target === dialog.current) dialog.current.close(); }}>
@@ -64,8 +65,8 @@ export default function SettingsDialog({ settings, onChange, onReset, onClose })
           <h2 id="settings-title">Settings</h2>
           <button className="icon-button" aria-label="Close" onClick={() => dialog.current.close()}><Icon name="close" /></button>
         </div>
-        <You />
-        {GROUPS.map((group) => (
+        {!only && <You />}
+        {GROUPS.map((group) => ({ ...group, settings: group.settings.filter((s) => !only || only.includes(s.id)) })).filter((group) => group.settings.length).map((group) => (
           <section key={group.name} className="setting-group" aria-label={group.name}>
             <h3>{group.name}</h3>
             {group.name === 'Wires' && <WirePreview settings={settings} />}

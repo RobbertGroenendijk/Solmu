@@ -1,5 +1,6 @@
 // Everything on screen that is only there when a team shares its projects.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { copyExtras } from '../apps/everything.js';
 import { bringOver } from '../lib/backups.js';
 import { leafTasks } from '../lib/graph.js';
 import { nameOf } from '../lib/projects.js';
@@ -50,7 +51,7 @@ export function BringOver({ backup, onDone, onCancel, children }) {
         ))}
       </ul>
       <div className="team-actions">
-        <button className="button is-main" disabled={!picked.length} onClick={() => { bringOver(backup, picked); onDone(); }}>Share {count(picked.length, 'project')}</button>
+        <button className="button is-main" disabled={!picked.length} onClick={() => { bringOver(backup, picked).forEach(([from, to]) => copyExtras(from, to)); onDone(); }}>Share {count(picked.length, 'project')}</button>
         {onCancel && <button className="button is-quiet" onClick={onCancel}>Cancel</button>}
         {children}
       </div>

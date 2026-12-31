@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { flagOf, hasSubTasks, boardOf, subTasks, titleOf } from '../lib/graph.js';
 import { nameOf } from '../lib/projects.js';
+import { ProjectList } from './AppBar.jsx';
 import { FlagMark, Icon } from './Icons.jsx';
 
 /**
@@ -95,32 +96,6 @@ function Tree({ board, here, unfolded, onFold, onPick, onRemove, onClose }) {
   );
 }
 
-/** The projects to switch between. The arrow keys go from one to the next. */
-function Projects({ project, projects, onOpen, onManage, onClose }) {
-  const onKeyDown = (e) => {
-    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) return;
-    e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
-    const all = [...e.currentTarget.querySelectorAll('button')];
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, all.indexOf(document.activeElement) + step))].focus(); }
-  };
-  return (
-    <section className="project-list" aria-label="Projects" onKeyDown={onKeyDown}>
-      <div className="project-head"><h3>Projects</h3><button onClick={() => onManage('projects')}>Manage</button></div>
-      <ul>
-        {projects.map((p) => (
-          <li key={p.id}>
-            <button aria-current={p.id === project.id || undefined} onClick={() => (p.id === project.id ? onClose() : onOpen(p.id))}>
-              <Icon name="project" /><span className="tree-name">{nameOf(p)}</span>{p.id === project.id && <Icon name="check" />}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /** Where you are, and a tree of all tasks and the other projects to go somewhere else. `titles` are the open boards. */
 export default function BoardTree({ board, path, titles, project, projects, onOpenProject, onManage, onOpen, onGo, onRemove }) {
   const [isOpen, setOpen] = useState(false);
@@ -159,7 +134,7 @@ export default function BoardTree({ board, path, titles, project, projects, onOp
         <>
           <div className="scrim" onPointerDown={close} />
           <div className="menu board-tree">
-            <Projects project={project} projects={projects} onOpen={onOpenProject} onManage={onManage} onClose={close} />
+            <ProjectList project={project} projects={projects} onOpen={onOpenProject} onManage={onManage} onClose={close} />
             <Tree board={board} here={here} unfolded={unfolded} onFold={fold} onPick={pick} onRemove={onRemove} onClose={close} />
           </div>
         </>

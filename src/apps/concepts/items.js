@@ -1,0 +1,181 @@
+// What is on a concept canvas, and what can be done with it. As with graphs, nothing is changed in place: every edit gives a new list.
+//
+// item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
+//   kind 'image'   src (the id of the picture in store.js), name
+//   kind 'stroke'  points [x, y, x, y, ...] on the canvas, color, width. x, y, w and h are the space it takes
+//   kind 'text'    text, color, fill (the colour behind it, or null), size. Its height follows from the text, and is kept in h
+//   on             the id of the image that a stroke or text is on. It moves and grows along with it
+import { newId } from '../../lib/graph.js';
+
+export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
+export const WIDTHS = [['Thin', 3], ['Medium', 7], ['Thick', 16]];
+export const SIZES = [['Small', 16], ['Medium', 26], ['Large', 48]];
+export const LEAST = 24; // The smallest size of an image or text.
+
+const round = (v) => Math.round(v * 10) / 10;
+/** Around points, with half the width of the line. */
+export function boundsOf(points, width = 0) {
+  let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i += 2) { l = Math.min(l, points[i]); r = Math.max(r, points[i]); t = Math.min(t, points[i + 1]); b = Math.max(b, points[i + 1]); }
+  const half = width / 2;
+  return { x: round(l - half), y: round(t - half), w: round(r - l + width), h: round(b - t + width) };
+}
+
+export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
+export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
+export function makeStroke(points, color, width) {
+  const thin = thinned(points, width / 8).map(round);
+  return { id: newId(), kind: 'stroke', points: thin, color, width: round(width), ...boundsOf(thin, width) };
+}
+
+/** Leaves out points that a line hardly bends for. */
+export function thinned(points, slack) {
+  const n = points.length / 2;
+  if (n < 3) return points;
+  const keep = new Uint8Array(n);
+  keep[0] = 1; keep[n - 1] = 1;
+  const todo = [[0, n - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop();
+    let [far, at] = [slack, -1];
+    for (let i = a + 1; i < b; i += 1) {
+      const d = distanceTo(points[i * 2], points[i * 2 + 1], points[a * 2], points[a * 2 + 1], points[b * 2], points[b * 2 + 1]);
+      if (d > far) { far = d; at = i; }
+    }
+    if (at > 0) { keep[at] = 1; todo.push([a, at], [at, b]); }
+  }
+  return points.filter((_, i) => keep[i >> 1]);
+}
+/** From a point to a piece of a line. */
+function distanceTo(px, py, ax, ay, bx, by) {
+  const [dx, dy] = [bx - ax, by - ay];
+  const long = dx * dx + dy * dy;
+  const t = long ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / long)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+/** The line through points, as the text of an SVG path. It bends halfway between them, so it looks drawn. */
+export function lineOf(points, dx = 0, dy = 0) {
+  const at = (i) => [round(points[i * 2] - dx), round(points[i * 2 + 1] - dy)];
+  const n = points.length / 2;
+  if (!n) return '';
+  if (n === 1) return `M${at(0)}l0.01 0`;
+  let d = `M${at(0)}`;
+  for (let i = 1; i < n - 1; i += 1) { const [a, b] = [at(i), at(i + 1)]; d += `Q${a} ${round((a[0] + b[0]) / 2)},${round((a[1] + b[1]) / 2)}`; }
+  return `${d}L${at(n - 1)}`;
+}
+
+/** Whether an eraser of this size touches a stroke, on its way from one spot to the next. */
+export function isTouched(stroke, from, to, reach) {
+  const near = reach + stroke.width / 2;
+  const [l, r] = [Math.min(from.x, to.x) - near, Math.max(from.x, to.x) + near];
+  const [t, b] = [Math.min(from.y, to.y) - near, Math.max(from.y, to.y) + near];
+  if (r < stroke.x || l > stroke.x + stroke.w || b < stroke.y || t > stroke.y + stroke.h) return false;
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / near));
+  const p = stroke.points;
+  for (let s = 0; s <= steps; s += 1) {
+    const [x, y] = [from.x + ((to.x - from.x) * s) / steps, from.y + ((to.y - from.y) * s) / steps];
+    for (let i = 0; i < p.length; i += 2) {
+      const j = Math.min(i + 2, p.length - 2);
+      if (distanceTo(x, y, p[i], p[i + 1], p[j], p[j + 1]) <= near) return true;
+    }
+  }
+  return false;
+}
+
+/** The items in the order to draw them: what is on an image comes right after it. */
+export function inOrder(items) {
+  const images = new Set(items.filter((i) => i.kind === 'image').map((i) => i.id));
+  const on = new Map();
+  items.forEach((i) => { if (images.has(i.on) && i.kind !== 'image') on.set(i.on, [...(on.get(i.on) || []), i]); });
+  return items.flatMap((i) => (i.kind !== 'image' && images.has(i.on) ? [] : [i, ...(on.get(i.id) || [])]));
+}
+const isIn = (r, { x, y }) => x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
+/** The image at a spot, the one on top. */
+export const imageAt = (items, spot) => items.findLast((i) => i.kind === 'image' && isIn(i, spot));
+const middle = (i) => ({ x: i.x + i.w / 2, y: i.y + i.h / 2 });
+const putOn = (item, image) => { const { on, ...rest } = item; return image ? { ...rest, on: image.id } : rest; };
+
+/** Adds something that was drawn or typed, on the image where it started. */
+export const addOn = (items, item, spot) => [...items, putOn(item, imageAt(items, spot))];
+/** These and everything on them. */
+export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.id) || ids.has(i.on)).map((i) => i.id));
+
+const shifted = (i, dx, dy) => ({ ...i, x: round(i.x + dx), y: round(i.y + dy), ...(i.points ? { points: i.points.map((v, k) => round(v + (k % 2 ? dy : dx))) } : {}) });
+/** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. */
+export function moved(items, ids, dx, dy) {
+  const all = withMarks(items, ids);
+  const next = items.map((i) => (all.has(i.id) ? shifted(i, dx, dy) : i));
+  return next.map((i) => (i.kind !== 'image' && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
+}
+/** Makes an image larger or smaller with all that is on it, or a text wider. */
+export function resized(items, id, w) {
+  const item = items.find((i) => i.id === id);
+  if (!item || !(w >= 1)) return items;
+  if (item.kind === 'text') return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
+  const f = w / item.w;
+  const scale = (v, from) => round(from + (v - from) * f);
+  return items.map((i) => {
+    if (i !== item && i.on !== id) return i;
+    const next = { ...i, x: scale(i.x, item.x), y: scale(i.y, item.y), w: round(i.w * f), h: round(i.h * f) };
+    if (i.kind === 'text') next.size = round(i.size * f);
+    if (i.points) { next.width = Math.max(0.1, round(i.width * f)); next.points = i.points.map((v, k) => scale(v, k % 2 ? item.y : item.x)); }
+    return next;
+  });
+}
+export const removed = (items, ids) => { const all = withMarks(items, ids); return items.filter((i) => !all.has(i.id)); };
+export const patched = (items, ids, patch) => items.map((i) => (ids.has(i.id) ? { ...i, ...patch } : i));
+export const toFront = (items, ids) => [...items.filter((i) => !ids.has(i.id)), ...items.filter((i) => ids.has(i.id))];
+export const toBack = (items, ids) => [...items.filter((i) => ids.has(i.id)), ...items.filter((i) => !ids.has(i.id))];
+
+/** Copies of items with what is on them, a bit lower: { items, ids } with those of the copies. */
+export function copied(items, ids, by = 24) {
+  const all = withMarks(items, ids);
+  const names = new Map([...all].map((id) => [id, newId()]));
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...shifted(i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}) }));
+  return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id))) };
+}
+
+/**
+ * What you changed since `base`, put on top of what is there now. For two tabs that work on the same canvas, and for undo, which
+ * only turns around your own change.
+ */
+export function merged(base, mine, theirs) {
+  if (theirs === base) return mine;
+  const was = new Map(base.map((i) => [i.id, i]));
+  const now = new Map(mine.map((i) => [i.id, i]));
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const there = new Set(theirs.map((i) => i.id));
+  const kept = theirs.filter((i) => !(was.has(i.id) && !now.has(i.id))).map((i) => (now.has(i.id) && !same(now.get(i.id), was.get(i.id)) ? now.get(i.id) : i));
+  // What is new goes where it was in yours: after the one that comes before it.
+  mine.forEach((i, k) => {
+    if (there.has(i.id) || was.has(i.id) && same(i, was.get(i.id))) return;
+    const before = mine.slice(0, k).findLast((o) => kept.includes(o) || kept.some((x) => x.id === o.id));
+    kept.splice(before ? kept.findIndex((x) => x.id === before.id) + 1 : 0, 0, i);
+  });
+  // Another order, such as something that was brought to the front.
+  const order = (list) => list.map((i) => i.id).join();
+  const isMoved = base.length === mine.length && order(base) !== order(mine);
+  if (!isMoved) return kept;
+  const at = new Map(mine.map((i, k) => [i.id, k]));
+  return kept.map((i, k) => [i, at.get(i.id) ?? k]).sort((a, b) => a[1] - b[1]).map(([i]) => i);
+}
+
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
+/** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
+export function readItems(raw) {
+  const ids = new Set();
+  const read = (Array.isArray(raw) ? raw : []).map((i) => {
+    if (!i || typeof i.id !== 'string' || !/^[\w-]{1,60}$/.test(i.id) || ids.has(i.id) || ![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}) };
+    ids.add(i.id);
+    if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: typeof i.name === 'string' ? i.name : '' };
+    if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : SIZES[1][1] };
+    if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
+    return null;
+  }).filter(Boolean);
+  const images = new Set(read.filter((i) => i.kind === 'image').map((i) => i.id));
+  return read.map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i));
+}
+export const picturesIn = (items) => [...new Set(items.filter((i) => i.kind === 'image').map((i) => i.src))];

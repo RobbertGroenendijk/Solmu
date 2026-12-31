@@ -3,6 +3,7 @@ import { find, flagOf, linkAt, nodeOf, locate, pathOf, wireFor, statusOf, wirePr
 import { isInside, smallest } from '../lib/boxes.js';
 import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
+import { clamp, useCanvas } from '../lib/useCanvas.js';
 import { isLit } from '../lib/search.js';
 import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
 import { CHARTS, TRIGGERS } from '../config.js';
@@ -18,7 +19,6 @@ import TaskCard, { FrameBack, FrameHead } from './TaskCard.jsx';
 
 const ZOOM = [0.15, 2];
 const DRAG_START = 5; // Pixels a pointer travels before a press becomes a drag.
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const isSameSize = (a, b) => {
   if (!a || a.w !== b.w || a.h !== b.h || a.more !== b.more) return false;
@@ -56,8 +56,7 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
 
 /** The canvas: pan, zoom, move nodes and pull wires. */
 export default function BoardView({ ref, graph, expanded, settings, step, selected, folds, lit, onFold, onSelect, onMove, onMoveBox, onResizeBox, onEditBox, onConnect, onAdd, onRemoveWire, onInsertChart, onChart, onFlag, onDepartment, onTrigger, onApprove, onSendNotice, onGo, onAddSubTask, onEnter, onMessage }) {
-  const box = useRef(null);
-  const [view, setView] = useState({ x: 0, y: 0, z: 1 });
+  const { box, view, setView, pointers, local, toWorld, fit, pinch } = useCanvas({ limits: ZOOM, scrolling: settings.wheel });
   // Every card says how large it is after it is drawn. On a large board that is a thousand at once, so they are put in together.
   const measured = useRef({ sizes: {}, news: new Map() });
   const [, redraw] = useState(0);
@@ -72,14 +71,13 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   const [departmentMenu, setDepartmentMenu] = useState(null); // The same.
   const [triggerMenu, setTriggerMenu] = useState(null); // The same.
   const [chartMenu, setChartMenu] = useState(null); // The same.
-  const pointers = useRef(new Map());
   const press = useRef(null);
   const swallowClick = useRef(false);
   const mouse = useRef(null);
   const framed = useRef(false);
 
   const now = useRef({});
-  now.current = { view, sizes, scene, wire, scrolling: settings.wheel };
+  now.current = { sizes, scene };
 
   const onMeasure = useCallback((id, size) => {
     const { sizes: known, news } = measured.current;
@@ -88,33 +86,12 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     if (news.size === 1) redraw((n) => n + 1);
   }, []);
 
-  const local = (e) => {
-    const r = box.current.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const toWorld = (p, v = now.current.view) => ({ x: (p.x - v.x) / v.z, y: (p.y - v.y) / v.z });
-
-  const zoomAt = (p, factor) => setView((v) => {
-    const z = clamp(v.z * factor, ...ZOOM);
-    return { z, x: p.x - ((p.x - v.x) * z) / v.z, y: p.y - ((p.y - v.y) * z) / v.z };
-  });
-
   /** Fits the cards and frames with these keys in view, or everything. A row counts as its card. */
   const frame = useCallback((keys, minZoom = ZOOM[0]) => {
     const { scene: { cards, frames }, sizes: s } = now.current;
     const boxes = [...cards.filter((c) => s[c.key]).map((c) => ({ ...c, w: s[c.key].w, h: s[c.key].h })), ...frames, ...now.current.scene.boxes.map((b) => ({ ...b, key: `box:${b.key}` }))]
       .filter((n) => !keys || keys.some((k) => k === n.key || (k.startsWith(`${n.key}/`) && !frames.includes(n))));
-    if (!boxes.length) return;
-    const left = Math.min(...boxes.map((n) => n.x));
-    const top = Math.min(...boxes.map((n) => n.y));
-    const width = Math.max(...boxes.map((n) => n.x + n.w)) - left;
-    const height = Math.max(...boxes.map((n) => n.y + n.h)) - top;
-    const { clientWidth: W, clientHeight: H } = box.current;
-    const pad = W < 700 ? 24 : 56;
-    const z = clamp(Math.min((W - pad * 2) / width, (H - pad * 2) / height), minZoom, 1);
-    // When it does not fit, start at the left, where the board starts.
-    const x = width * z > W - pad * 2 + 1 ? pad - left * z : (W - width * z) / 2 - left * z;
-    setView({ z, x, y: (H - height * z) / 2 - top * z });
+    fit(boxes, minZoom);
   }, []);
 
   const shownAs = useRef(expanded);
@@ -208,24 +185,6 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
   const openDepartment = useCallback((key, rect) => setDepartmentMenu({ key, ...under(rect, (departments().length + 1) * (window.innerWidth > 760 ? 32 : 40)) }), []);
   const openTriggers = useCallback((key, rect) => setTriggerMenu({ key, ...under(rect, TRIGGERS.length * 46) }), []);
   const openCharts = useCallback((key, rect, view, at) => setChartMenu({ key, view, at, ...under(rect, CHARTS.length * 46) }), []);
-
-  useEffect(() => {
-    const el = box.current;
-    const onWheel = (e) => {
-      if (e.target.closest('.menu, .scrim')) return;
-      e.preventDefault();
-      const lines = e.deltaMode === 1 ? 18 : 1;
-      // Pinching on a trackpad arrives as scrolling with Ctrl.
-      if (now.current.scrolling === 'move' && !e.ctrlKey && !e.metaKey) {
-        const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
-        setView((v) => ({ ...v, x: v.x - dx * lines, y: v.y - dy * lines }));
-        return;
-      }
-      zoomAt(local(e), Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0014)));
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
 
   const cards = useMemo(() => new Map(scene.cards.map((c) => [c.key, c])), [scene]);
   const frames = useMemo(() => new Map(scene.frames.map((f) => [f.key, f])), [scene]);
@@ -338,13 +297,7 @@ export default function BoardView({ ref, graph, expanded, settings, step, select
     const before = pointers.current.get(e.pointerId);
     const pr = press.current;
     if (pr?.type === 'pinch' && before) {
-      const other = [...pointers.current].find(([id]) => id !== e.pointerId)?.[1];
-      if (!other) return;
-      const gap = (q) => Math.max(20, Math.hypot(q.x - other.x, q.y - other.y));
-      const mid = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 };
-      setView((v) => ({ ...v, x: v.x + (p.x - before.x) / 2, y: v.y + (p.y - before.y) / 2 }));
-      zoomAt(mid, gap(p) / gap(before));
-      pointers.current.set(e.pointerId, p);
+      pinch(e, p);
       return;
     }
     if (before) pointers.current.set(e.pointerId, p);

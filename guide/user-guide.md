@@ -1,5 +1,7 @@
 # User guide
 
+This is about the **task graph**. The menu at the top left also has the [concept graph](concepts.md), for images and drawings. Both show the project that is open.
+
 - [Boards and tasks](#boards-and-tasks)
 - [Projects](#projects)
 - [Departments](#departments)
@@ -487,7 +489,7 @@ The menu now has **Team**.
 - Changes show up for the others by themselves. If two people change different things about a task, both stay. For the same field, the last one counts.
 - **Undo** only takes back what you did.
 - Without a connection you can go on. The bar at the top says so, and your changes are sent when it is back.
-- Projects, departments and templates are shared. Settings, collapsed cards and the board you have open are your own.
+- Projects, departments and templates are shared. [Concept graphs](concepts.md) are not yet: those stay in your browser. Settings, collapsed cards and the board you have open are your own.
 - Your name on comments and changes is that of your account.
 
 **Sign out** is in the `...` menu. **Disconnect**, under **Team**, goes back to the projects in your own browser. Nothing is removed from the database.
@@ -502,7 +504,7 @@ Your work is saved in the browser you use, after every change. That means:
 - Clearing the browser's data for the site removes it.
 - Two tabs with Solmu follow each other, and changes from both are kept. Undo only takes back what you did in that tab.
 
-**Back up everything** in the `...` menu saves all projects, departments and templates in one file. Solmu reminds you when there are changes that no backup has: after a week, or as you choose in Settings. To put a backup back, open **Manage projects** and choose **Import a project or backup**. **Restore** replaces the projects that are here too, and leaves others alone. **Add as copies** keeps both.
+**Back up everything** in the `...` menu saves all projects, with their concept graphs, and the departments and templates in one file. Solmu reminds you when there are changes that no backup has: after a week, or as you choose in Settings. To put a backup back, open **Manage projects** and choose **Import a project or backup**. **Restore** replaces the projects that are here too, and leaves others alone. **Add as copies** keeps both.
 
 **Export this project** saves only the open project, with its departments. **Export this task** saves only the task whose board you are on, without its wires to the outside. **Import a file** opens either one and adds it to the board you are on.
 

@@ -1,12 +1,15 @@
 # Solmu
 
-A node-based dependency tracker for game development. It is inspired by Houdini's network editor, and flows from left to right: a board starts on one side, departments add the tasks it takes, and it ends at done.
+A suite of tools for making games. The menu at the top left switches between them, and they share the same projects:
+
+- **Task graph**: a node-based dependency tracker, inspired by Houdini's network editor. It flows from left to right: a board starts on one side, departments add the tasks it takes, and it ends at done.
+- **Concept graph**: a canvas for images that you draw on and add text to. This is a first version.
 
 **[Open Solmu](https://robbertgroenendijk.github.io/Solmu/)**. It runs in your browser, without an account. When you want to work with others, you connect it to a database.
 
 ![A board in Solmu, with tasks from several departments wired together](guide/images/overview.png)
 
-## What it does
+## What the task graph does
 
 **Boards and tasks**
 
@@ -44,6 +47,7 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 | | |
 | --- | --- |
 | [User guide](guide/user-guide.md) | Everything the app can do, with a list of shortcuts and search filters |
+| [Concept graph](guide/concepts.md) | Images, drawing and text on a canvas |
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
 | [Sharing](guide/sharing.md) | Choosing a database for a team, and how sharing works |
 | [Supabase](guide/supabase.md) | The quickest way to try sharing |
@@ -57,6 +61,7 @@ In the app itself, the task *How every node works* shows each kind of node, and 
 ## Good to know
 
 - Without a database, your work is saved **only in the browser you use**. Other people can't see it, and clearing the browser's data removes it. Use **Back up everything** in the `...` menu for a copy.
+- Concept graphs are always kept in your own browser for now, also when a team shares its projects.
 - Sharing is new. The server of your own was tested from end to end. Supabase and Firebase were tested with stand-ins, and not on a real project yet. Keep a backup when you try them.
 - Solmu does not send messages by itself. It opens your mail app, or copies the message and opens a Slack profile.
 - Jira issues are links. Nothing is read from or written to Jira.

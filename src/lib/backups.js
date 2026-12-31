@@ -28,6 +28,7 @@ export function readBackup(file) {
   if (!isBackup(file)) throw new Error('Not a backup');
   const projects = file.projects.filter((p) => /^[\w-]+$/.test(p?.id ?? '')).map((p) => ({
     id: String(p.id), name: typeof p.name === 'string' ? p.name : '', uses: Array.isArray(p.uses) ? p.uses.map(String) : null, board: readMain(p.board).board,
+    ...(p.concepts ? { concepts: p.concepts } : {}), // Read by the app it is from.
   }));
   if (!projects.length) throw new Error('Nothing in it');
   return { at: Number.isNaN(Date.parse(file.at)) ? null : file.at, projects, departments: file.departments, templates: readTemplates(file.templates) };
@@ -48,6 +49,7 @@ export function bringOver(backup, ids) {
   const list = backup.projects.filter((p) => ids.includes(p.id)).map((p) => ({ ...makeProject(p.name, p.uses), board: p.board }));
   addProjects(list.map(({ board, ...p }) => p));
   list.forEach((p) => save({ board: p.board, path: [] }, p.id));
+  return backup.projects.filter((p) => ids.includes(p.id)).map((p, i) => [p.id, list[i].id]); // From which project to which.
 }
 /** A team starts without projects, so the list does not begin with the usual first one. */
 export const addProjects = (list) => changeProjects((all) => {

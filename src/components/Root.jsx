@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import App from '../App.jsx';
+import { keepApp, lastApp } from '../apps/list.js';
+import { VIEWS } from '../apps/views.js';
 import { DEPARTMENTS_KEY, reloadDepartments, useOnly } from '../lib/departments.js';
 import { PROJECTS_KEY, changeProjects, loadProjects } from '../lib/projects.js';
 import { listenShared } from '../lib/shared.js';
 import Manage from './Manage.jsx';
 
-/** Shows the boards of the open project, or the page to manage projects and departments. */
+/** Shows the open project in one of the apps, or the page to manage projects and departments. */
 export default function Root() {
   const [all, setAll] = useState(loadProjects);
   const [page, setPage] = useState(null); // 'projects', 'departments', 'team', or null for the boards
+  const [app, setApp] = useState(lastApp);
   const [fromTimeline, setFromTimeline] = useState(false); // So that you come back to it.
   // Another tab can change the lists. The project that is open here stays open.
   useEffect(() => {
@@ -31,5 +33,6 @@ export default function Root() {
   useOnly(project.departments);
 
   if (page) return <Manage page={page} onPage={setPage} all={all} onChange={change} onOpen={open} onClose={() => setPage(null)} />;
-  return <App key={project.id} project={project} projects={all.projects} onOpenProject={open} onManage={manage} startOnTimeline={fromTimeline} />;
+  const View = VIEWS[app];
+  return <View key={`${app} ${project.id}`} app={app} onApp={(id) => { keepApp(id); setApp(id); setFromTimeline(false); }} project={project} projects={all.projects} onOpenProject={open} onManage={manage} startOnTimeline={fromTimeline} />;
 }

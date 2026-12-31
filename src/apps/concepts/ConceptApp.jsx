@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackupReminder, MoreMenu, ProjectMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
+import { Icon } from '../../components/Icons.jsx';
+import SettingsDialog from '../../components/SettingsDialog.jsx';
+import { downloadBlob } from '../../lib/files.js';
+import { nameOf } from '../../lib/projects.js';
+import { isTeam } from '../../lib/shared.js';
+import { load } from '../../lib/storage.js';
+import { resetSettings, useSettings } from '../../lib/useSettings.js';
+import { saveBackup, saveProject } from '../everything.js';
+import ConceptCanvas from './ConceptCanvas.jsx';
+import ConceptOptions, { lettersOn } from './ConceptOptions.jsx';
+import * as c from './items.js';
+import { asPicture, takeIn } from './pictures.js';
+import { useConcept } from './useConcept.js';
+
+const TOOLS = [['select', 'pointer', 'Select and move', 'V'], ['draw', 'pen', 'Draw', 'D'], ['erase', 'eraser', 'Erase lines', 'E'], ['text', 'text', 'Text', 'T']];
+const USES = ['grid', 'wheel', 'remind']; // The settings that this app has something to do with.
+const isTyping = (el) => el?.closest?.('input, textarea, select');
+const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** A canvas for images, drawings and text. */
+export default function ConceptApp({ app, onApp, project, projects, onOpenProject, onManage }) {
+  const { items, change, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
+  const [settings, setSetting] = useSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tool, setTool] = useState('select');
+  const [selected, setSelected] = useState(() => new Set());
+  const [pen, setPen] = useState({ color: c.COLORS[2][1], step: 1 });
+  const [letters, setLetters] = useState({ color: c.COLORS[0][1], step: 1, hasFill: false });
+  const [typing, setTyping] = useState(null); // A text that is being typed: the item, with isNew and spot for one that is not there yet.
+  const [message, setMessage] = useMessage();
+  const [isBusy, setBusy] = useState(false);
+  const canvas = useRef(null);
+  const file = useRef(null);
+  const say = (text, canBeUndone = false) => setMessage({ text, undo: canBeUndone });
+
+  const chosen = (items || []).filter((i) => selected.has(i.id));
+  const ids = new Set(chosen.map((i) => i.id));
+  const pick = (next) => { canvas.current?.cancel(); setTool(next); if (next !== 'select') setSelected(new Set()); };
+
+  // ---- Pictures ----
+
+  const addFiles = async (files, spot = canvas.current.spot()) => {
+    const pictures = files.filter((f) => f.type.startsWith('image/'));
+    if (!files.length) { say('That can’t be copied from another page. Save the picture first, or copy it and paste it here.'); return; }
+    if (!pictures.length) { say('Only pictures can go on the canvas for now.'); return; }
+    setBusy(true);
+    const made = [];
+    let isFull = false;
+    for (const f of pictures) { try { made.push(await takeIn(f)); } catch (error) { isFull ||= /quota/i.test(`${error?.name} ${error?.message}`); } } // eslint-disable-line no-await-in-loop
+    setBusy(false);
+    if (made.length) {
+      const z = canvas.current?.zoom() || 1;
+      const columns = Math.ceil(Math.sqrt(made.length));
+      const cell = 480 / z;
+      const gap = 24 / z;
+      const rows = Math.ceil(made.length / columns);
+      const placed = made.map(({ src, w, h, name }, k) => {
+        const f = Math.min(1, 480 / Math.max(w, h)) / z;
+        const [col, row] = [k % columns, Math.floor(k / columns)];
+        const [x, y] = [spot.x + (col - (columns - 1) / 2) * (cell + gap), spot.y + (row - (rows - 1) / 2) * (cell + gap)];
+        return c.makeImage(src, name, { x: x - (w * f) / 2, y: y - (h * f) / 2, w: w * f, h: h * f });
+      });
+      change((all) => [...all, ...placed]);
+      setSelected(new Set(placed.map((i) => i.id)));
+      setTool('select');
+    }
+    const lost = pictures.length - made.length;
+    if (lost) say(isFull ? 'There is no room left in this browser for more pictures.' : `${lost === 1 ? 'One picture' : `${lost} pictures`} could not be read.`);
+  };
+
+  // ---- Drawing and text ----
+
+  const addStroke = (points, z) => change((all) => c.addOn(all, c.makeStroke(points, pen.color, c.WIDTHS[pen.step][1] / z), { x: points[0], y: points[1] }));
+  const lettersLook = (look) => (look.hasFill ? { fill: look.color, color: lettersOn(look.color) } : { fill: null, color: look.color });
+  const startText = (spot, z) => {
+    const size = c.SIZES[letters.step][1] / z;
+    setSelected(new Set());
+    setTyping({ ...c.makeText({ x: spot.x - size * 0.45, y: spot.y - size, w: Math.max(260 / z, size * 9), h: size * 2 }, { size, ...lettersLook(letters) }), isNew: true, spot });
+  };
+  const endText = (text, h) => {
+    const { isNew, spot, ...item } = typing;
+    setTyping(null);
+    setTool('select');
+    if (!text.trim()) { if (!isNew) change((all) => c.removed(all, new Set([item.id]))); return; }
+    if (isNew) change((all) => c.addOn(all, { ...item, text, h }, spot));
+    else if (text !== item.text) change((all) => c.patched(all, new Set([item.id]), { text, h }));
+    setSelected(new Set([item.id]));
+  };
+  const setHeight = useCallback((id, h) => change((all) => c.patched(all, new Set([id]), { h }), false), [change]);
+
+  // ---- What is selected ----
+
+  const kinds = new Set(tool === 'select' ? chosen.map((i) => i.kind) : []);
+  const first = chosen.find((i) => i.kind !== 'image');
+  const nearest = (steps, size) => steps.reduce((best, [, v], i) => (Math.abs(Math.log(v / size)) < Math.abs(Math.log(steps[best][1] / size)) ? i : best), 0);
+  const zoom = canvas.current?.zoom() || 1;
+  const look = tool === 'draw' ? pen : tool === 'text' || !first ? letters
+    : first.kind === 'text' ? { color: first.fill || first.color, step: nearest(c.SIZES, first.size * zoom), hasFill: Boolean(first.fill) } : { color: first.color, step: nearest(c.WIDTHS, first.width * zoom) };
+  /** Changes how the tool works, or what is selected. What you choose is also for the next one. */
+  const setLook = (patch) => {
+    if (tool === 'draw') { setPen({ ...pen, ...patch }); return; }
+    if (tool === 'text') { setLetters({ ...letters, ...patch }); return; }
+    if (kinds.has('stroke') && !('hasFill' in patch)) setPen({ ...pen, ...patch });
+    if (kinds.has('text')) setLetters({ ...letters, ...patch });
+    const z = canvas.current.zoom();
+    change((all) => all.map((i) => {
+      if (!ids.has(i.id) || i.kind === 'image') return i;
+      if (i.kind === 'text') {
+        const now = { color: i.fill || i.color, hasFill: Boolean(i.fill), ...patch };
+        return { ...i, ...('step' in patch ? { size: c.SIZES[patch.step][1] / z } : lettersLook(now)) };
+      }
+      if ('color' in patch) return { ...i, color: patch.color };
+      if (!('step' in patch)) return i;
+      const width = c.WIDTHS[patch.step][1] / z;
+      return { ...i, width, ...c.boundsOf(i.points, width) };
+    }));
+  };
+  const remove = () => {
+    const marks = (items || []).filter((i) => ids.has(i.on) && !ids.has(i.id)).length;
+    change((all) => c.removed(all, ids));
+    setSelected(new Set());
+    say(`Deleted ${chosen.length === 1 ? { image: 'the picture', stroke: 'the line', text: 'the text' }[chosen[0].kind] : count(chosen.length, 'thing')}${marks ? ' and what was on it' : ''}.`, true);
+  };
+  const act = (what) => ({
+    trash: remove,
+    front: () => change((all) => c.toFront(all, ids)),
+    back: () => change((all) => c.toBack(all, ids)),
+    copy: () => { const made = c.copied(items, ids, 24 / canvas.current.zoom()); change(() => made.items); setSelected(made.ids); },
+  })[what]();
+
+  const savePicture = async () => {
+    if (!items?.length) { say('There is nothing on the canvas yet.'); return; }
+    try { downloadBlob(await asPicture(items), nameOf(project), 'png'); } catch { say('The canvas could not be made into one picture.'); }
+  };
+  const backUp = async () => { await store(); if (!await saveBackup()) say('The concept graphs could not be read, so they are not in this backup.'); };
+  const exportProject = async () => { await store(); if (!await saveProject(project, load(project.id).board)) say('The concept graph could not be read, so it is not in this file.'); };
+
+  const keys = useRef(null);
+  keys.current = (e) => {
+    if (isTyping(e.target) || e.target.closest?.('dialog')) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      if (key === 'y') { e.preventDefault(); redo(); }
+      if (key === 'a') { e.preventDefault(); setTool('select'); setSelected(new Set((items || []).map((i) => i.id))); }
+      if (key === 'd' && ids.size) { e.preventDefault(); act('copy'); }
+      return;
+    }
+    if (e.altKey) return;
+    if (key === 'escape') { canvas.current?.cancel(); if (tool !== 'select') setTool('select'); else setSelected(new Set()); }
+    const chosenTool = TOOLS.find(([, , , k]) => k.toLowerCase() === key);
+    if (chosenTool) pick(chosenTool[0]);
+    if (key === 'i') file.current.click();
+    if (key === 'h') canvas.current?.frame();
+    if (key === 'f') canvas.current?.frame(ids);
+    if (!ids.size) return;
+    if (key === 'delete' || key === 'backspace') { e.preventDefault(); remove(); }
+    if (key === ']') act('front');
+    if (key === '[') act('back');
+    const by = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
+    if (by) { e.preventDefault(); const far = (e.shiftKey ? 20 : 2) / canvas.current.zoom(); change((all) => c.moved(all, ids, by[0] * far, by[1] * far)); }
+  };
+  const paste = useRef(null);
+  paste.current = (e) => {
+    if (isTyping(e.target) || !items || e.target.closest?.('dialog')) return;
+    const files = [...e.clipboardData.files];
+    if (files.length) { e.preventDefault(); addFiles(files, canvas.current.spot(true)); return; }
+    const text = e.clipboardData.getData('text/plain').trim();
+    if (!text) return;
+    e.preventDefault();
+    const spot = canvas.current.spot(true);
+    const size = c.SIZES[letters.step][1] / canvas.current.zoom();
+    const made = c.makeText({ x: spot.x, y: spot.y, w: size * Math.min(16, Math.max(4, Math.max(...text.split('\n').map((l) => l.length)) * 0.56 + 1.2)), h: size * 2 }, { size, ...lettersLook(letters) });
+    change((all) => c.addOn(all, { ...made, text }, spot));
+    setSelected(new Set([made.id]));
+    setTool('select');
+  };
+  useEffect(() => {
+    const onKey = (e) => keys.current(e);
+    const onPaste = (e) => paste.current(e);
+    const stay = (e) => e.preventDefault(); // A picture that is dropped next to the canvas should not replace the page.
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('paste', onPaste);
+    window.addEventListener('dragover', stay);
+    window.addEventListener('drop', stay);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); window.removeEventListener('dragover', stay); window.removeEventListener('drop', stay); };
+  }, []);
+
+  return (
+    <div className="app is-concepts">
+      <header className="bar">
+        <SuiteMenu app={app} onApp={onApp} />
+        <ProjectMenu project={project} projects={projects} onOpen={onOpenProject} onManage={onManage} />
+        <MoreMenu onManage={onManage} onSettings={() => setSettingsOpen(true)}>
+          <button onClick={savePicture}>Save as one picture</button>
+          <button onClick={backUp}>Back up everything</button>
+          <button onClick={exportProject}>Export this project</button>
+        </MoreMenu>
+        {isTeam() && <p className="team-state is-quiet">Only in this browser. Your team doesn’t see concept graphs yet.</p>}
+        {!isSaved && <p className="unsaved" role="alert">Not saved. This browser is full or blocks storage.</p>}
+      </header>
+
+      <div className="tools">
+        <div className="tool-set" role="group" aria-label="Tools">
+          {TOOLS.map(([id, icon, name, key]) => <button key={id} className="icon-button" title={`${name} (${key})`} aria-label={name} aria-pressed={tool === id} onClick={() => pick(id)}><Icon name={icon} /></button>)}
+        </div>
+        <button className="button is-main" title="Add pictures (I)" aria-label="Add pictures" disabled={!items || isBusy} onClick={() => file.current.click()}><Icon name="picture" /><span className="wide-only">{isBusy ? 'Adding…' : 'Add pictures'}</span></button>
+        <button className="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>
+        <button className="icon-button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
+        <button className="icon-button" title="Show everything (H)" aria-label="Show everything" onClick={() => canvas.current?.frame()}><Icon name="frame" /></button>
+        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addFiles(files); }} />
+      </div>
+
+      <main>
+        {items && (
+          <ConceptCanvas ref={canvas} items={items} tool={tool} pen={{ color: pen.color, width: c.WIDTHS[pen.step][1] }} settings={settings} selected={ids} typing={typing}
+            onSelect={setSelected} onMove={(dx, dy) => change((all) => c.moved(all, ids, dx, dy))} onResize={(id, w) => change((all) => c.resized(all, id, w))} onStroke={addStroke}
+            onErase={(gone) => change((all) => c.removed(all, gone))} onText={startText} onTyped={endText} onEdit={(item) => { setSelected(new Set()); setTyping(item); }} onHeight={setHeight} onFiles={addFiles} />
+        )}
+        {items?.length === 0 && !typing && tool === 'select' && <p className="empty-board"><span>Drop pictures here, paste them, or press <strong>Add pictures</strong>.<br />Then draw on them, or add text.</span></p>}
+        {items && <ConceptOptions tool={tool} kinds={kinds} look={look} onLook={setLook} onAct={act} />}
+        <BackupReminder every={settings.remind} work={items} isHidden={Boolean(message)} onBackUp={backUp} />
+        {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
+      </main>
+      {settingsOpen && <SettingsDialog settings={settings} only={USES} onChange={setSetting} onReset={() => resetSettings(setSetting, USES)} onClose={() => setSettingsOpen(false)} />}
+    </div>
+  );
+}

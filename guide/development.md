@@ -1,6 +1,7 @@
 # Developer guide
 
 - [Overview](#overview)
+- [The suite](#the-suite)
 - [Files](#files)
 - [Data format](#data-format)
 - [How the rules work](#how-the-rules-work)
@@ -12,13 +13,13 @@
 
 ## Overview
 
-Solmu is a React app that works without a server. A team can share projects through [a database](sharing.md): Supabase, Firebase or Solmu's own server. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
+Solmu is a suite of apps in one page, that works without a server and is made with React. A team can share projects through [a database](sharing.md): Supabase, Firebase or Solmu's own server. esbuild bundles `src/` into `docs/`, which GitHub Pages serves. There are no other runtime dependencies.
 
 ```mermaid
 flowchart LR
   storage[storage.js<br/>load, save] <--> document[useDocument.js<br/>main board, undo]
   shared[shared.js<br/>this browser, or a team] <--> storage
-  document --> app[App.jsx<br/>selection, actions]
+  document --> app[TaskApp.jsx<br/>selection, actions]
   app --> scene[scene.js<br/>what goes where]
   scene --> view[BoardView.jsx<br/>canvas]
   app --> parameters[Parameters.jsx<br/>side panel]
@@ -26,10 +27,43 @@ flowchart LR
   rules --> scene
 ```
 
-Two ideas explain most of the code:
+That is the task graph. [The suite](#the-suite) explains how it goes together with the other apps.
+
+Two ideas explain most of the task graph:
 
 1. **Everything is a task, and a task can hold a graph of sub-tasks.** The same functions work at every level.
 2. **Graphs are never changed in place.** Every edit returns a new graph. That makes undo simple, and lets answers about a graph be remembered.
+
+## The suite
+
+```mermaid
+flowchart LR
+  root[Root.jsx<br/>open project, open app] --> tasks[apps/tasks<br/>TaskApp]
+  root --> concepts[apps/concepts<br/>ConceptApp]
+  tasks --> shared[components/ and lib/<br/>AppBar, useCanvas, settings, projects]
+  concepts --> shared
+  extras[apps/everything.js<br/>files, copies] --> tasks
+  extras --> concepts
+```
+
+Every app shows the open project in its own way, and keeps its own work for it. They share:
+
+| | |
+| --- | --- |
+| `components/AppBar.jsx` | The app menu, the project menu, the `...` menu, messages and the backup reminder |
+| `components/Dropdown.jsx` | A button with a menu |
+| `lib/useCanvas.js` | Moving and zooming with a mouse, trackpad or fingers, and fitting things in view |
+| `lib/useSettings.js`, `lib/projects.js`, `lib/backups.js`, `lib/files.js` | Settings, projects and files |
+| `styles.css` | The frame, buttons, menus and colours |
+
+**To add an app:**
+
+1. Make a folder in `src/apps/` with its main component. It gets `{ app, onApp, project, projects, onOpenProject, onManage }`. Use `SuiteMenu`, `ProjectMenu` and `MoreMenu` in the bar.
+2. Add it to `APPS` in `src/apps/list.js` and to `VIEWS` in `src/apps/views.js`.
+3. If it keeps something per project, add that to `src/apps/everything.js`, so that backups have it and it goes along when a project is copied or deleted.
+4. Pass the settings it uses to `SettingsDialog` as `only`.
+
+Most of `src/components/` and `src/lib/` was there before there were other apps, and is only for tasks. Move something to `src/apps/tasks/` when you work on it and nothing else needs it.
 
 ## Files
 
@@ -37,7 +71,8 @@ Two ideas explain most of the code:
 | --- | --- |
 | `build.mjs` | The build and the development server |
 | `src/config.js` | App name, the departments everyone starts with, statuses, priorities, triggers and charts |
-| `src/App.jsx` | Selection, shortcuts, and every action on the open board |
+| `src/apps/` | The apps, see [The suite](#the-suite) |
+| `src/apps/tasks/TaskApp.jsx` | The task graph: selection, shortcuts, and every action on the open board |
 | `src/styles.css` | All styles |
 | `src/main.jsx` | Starts the app: with a team or without, or with a link that someone opened |
 | `server/` | The server for a team, see [Your own server](server.md) |
@@ -206,7 +241,7 @@ The tests also use a graph without a context that is not the main board. That wo
 
 ## From an edit to the screen
 
-1. A component calls an action in `App.jsx`, such as `setFlag`.
+1. A component calls an action in `TaskApp.jsx`, such as `setFlag`.
 2. The action calls a function from `graph.js` that returns a new graph. `editInside()` does this for a graph deeper inside.
 3. `useDocument.change()` compares it with the one before and adds what changed to the history of each task (`withHistory()`). Then it stores it, adds the old one to the undo history, and runs `tidyApprovals()`, which takes the approval of a task away when it is opened again, and `settle()`, which updates what notify nodes are waiting to send. Changes with the same group name, such as typing in one field, become one step to undo.
 4. `buildScene()` works out the cards, frames and wires, and `BoardView` draws them.
@@ -216,7 +251,7 @@ Cards measure themselves after they are drawn. Their sizes go back into `buildSc
 
 ## Storage
 
-Everything is in the browser's `localStorage`:
+The task graph is in the browser's `localStorage`. The concept graph is in IndexedDB, see `src/apps/concepts/store.js`.
 
 | Name | What is in it |
 | --- | --- |
@@ -231,6 +266,7 @@ Everything is in the browser's `localStorage`:
 | `solmu:backup` | The last save that could not be read completely |
 | `solmu:example-times` | That older examples got time estimates |
 | `solmu:examples` | That the example of every node was added |
+| `solmu:app` | Which app you used last |
 | `solmu:folds` | Which cards are collapsed or open |
 | `solmu:connection` | The database that was chosen in this browser |
 | `solmu:first-code` | The code for the first manager, until it is used |
@@ -265,13 +301,13 @@ Triggers with the id of a status work by adding them to `TRIGGERS` in `src/confi
 
 ### A setting
 
-Add it to a group in `GROUPS` in `src/lib/settings.js`. The settings page shows it by itself, as a switch, a row of choices or a list. Read it in `App.jsx` with `settings['your-id']`.
+Add it to a group in `GROUPS` in `src/lib/settings.js`. The settings page shows it by itself, as a switch, a row of choices or a list. Read it in `TaskApp.jsx` with `settings['your-id']`.
 
 ### A kind of node
 
 1. Add it to `KINDS` in `src/lib/read.js`, and read its fields there.
 2. Decide in `src/lib/graph.js` what it means for the work around it: whether wires can go in and out (`endsProblem`), and whether dependencies pass through it (`passesOn`).
-3. Add it to `src/components/AddMenu.jsx`, and make it in `addNode` in `App.jsx`.
+3. Add it to `src/components/AddMenu.jsx`, and make it in `addNode` in `TaskApp.jsx`.
 4. Give it a card in `TaskCard.jsx` and fields in `Parameters.jsx`.
 5. Add it to the example in `sample.js`, and to the user guide.
 

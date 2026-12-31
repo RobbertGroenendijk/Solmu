@@ -24,6 +24,7 @@ npm run build   # production build into docs/
 
 ## Conventions
 
+- What more than one app uses goes in `src/components/` and `src/lib/`. The rest goes in the folder of the app in `src/apps/`.
 - Rules go in `src/lib/`, as functions without React. Components show things and pass on what someone did.
 - Graphs are never changed in place. Every edit returns a new graph.
 - Text in the app is short, in sentence case, and says what happens.
