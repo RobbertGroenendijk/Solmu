@@ -1,7 +1,8 @@
 // Where circled parts, their pins and the wires between concepts are. Nothing of this is kept: it all follows from the items.
 //
-// A circled part has a line to the nearest edge of its picture, with a pin there. Wires go from that pin to the side of a picture or
+// A circled part has a line to the nearest edge of the card of its picture, with a pin there. Wires go from that pin to the side of a picture or
 // text that faces it, or to the pin of another circled part.
+import { cardsOf } from './cards.js';
 import { nearestTo } from './items.js';
 
 const SIDES = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -12,11 +13,12 @@ const round = (v) => Math.round(v * 10) / 10;
  * The pin of every circled part, by its id: { x, y, dir, side, at, size, lead, color, width }. `lead` is where the line to it starts,
  * on the circle, and `at` how far along the side it is, from 0 to 1.
  */
-export function pinsOf(items) {
+export function pinsOf(items, { cards } = cardsOf(items)) {
   const images = new Map(items.filter((i) => i.kind === 'image').map((i) => [i.id, i]));
   const pins = new Map();
   const put = (part, image, side, at) => {
-    const spot = { left: [image.x, image.y + image.h * at], right: [image.x + image.w, image.y + image.h * at], top: [image.x + image.w * at, image.y], bottom: [image.x + image.w * at, image.y + image.h] }[side];
+    const card = cards.get(image.id);
+    const spot = { left: [card.x, image.y + image.h * at], right: [card.x + card.w, image.y + image.h * at], top: [image.x + image.w * at, card.y], bottom: [image.x + image.w * at, card.y + card.h] }[side];
     const size = Math.max(Math.min(image.w, image.h) * 0.018, part.width * 0.95);
     pins.set(part.id, { x: round(spot[0]), y: round(spot[1]), dir: SIDES[side], side, at, size, lead: nearestTo(part.points, ...spot), color: part.color, width: part.width });
   };
@@ -44,15 +46,15 @@ export function pinsOf(items) {
   return pins;
 }
 
-/** The place on the edge of an image that is nearest to a spot: { side, at }. */
-export function edgeNear({ x, y, w, h }, spot) {
+/** The place on the edge of the card of an image that is nearest to a spot: { side, at }. */
+export function edgeNear({ x, y, w, h }, spot, card) {
   const [ax, ay] = [Math.max(0, Math.min(1, (spot.x - x) / w)), Math.max(0, Math.min(1, (spot.y - y) / h))];
-  const all = [['left', ay, x, y + ay * h], ['right', ay, x + w, y + ay * h], ['top', ax, x + ax * w, y], ['bottom', ax, x + ax * w, y + h]];
+  const all = [['left', ay, card.x, y + ay * h], ['right', ay, card.x + card.w, y + ay * h], ['top', ax, x + ax * w, card.y], ['bottom', ax, x + ax * w, card.y + card.h]];
   const [side, at] = all.reduce((a, b) => (Math.hypot(b[2] - spot.x, b[3] - spot.y) < Math.hypot(a[2] - spot.x, a[3] - spot.y) ? b : a));
   return { side, at: Math.round(at * 1000) / 1000 };
 }
 
-/** Where a wire from this spot ends on a picture or text: in the middle of the side that faces it. */
+/** Where a wire from this spot ends on a card: in the middle of the side that faces it. */
 export function endOn({ x, y, w, h }, from) {
   const past = { left: x - from.x, right: from.x - x - w, top: y - from.y, bottom: from.y - y - h };
   const side = Object.keys(past).reduce((a, b) => (past[b] > past[a] ? b : a));
@@ -66,13 +68,13 @@ export function curveOf(a, b) {
   return `M${a.x} ${a.y}C${round(a.x + a.dir[0] * pull)} ${round(a.y + a.dir[1] * pull)} ${round(b.x + dx * pull)} ${round(b.y + dy * pull)} ${b.x} ${b.y}`;
 }
 /** Every wire that can be drawn: [{ id, d, end, color, width, size }]. */
-export function wiresOf(items, pins = pinsOf(items)) {
+export function wiresOf(items, pins = pinsOf(items), { cards } = cardsOf(items)) {
   const known = new Map(items.map((i) => [i.id, i]));
   return items.filter((i) => i.kind === 'wire').map((wire) => {
     const a = pins.get(wire.from);
     const to = known.get(wire.to);
     if (!a || !to) return null;
-    const end = to.kind === 'part' ? pins.get(to.id) : endOn(to, a);
+    const end = to.kind === 'part' ? pins.get(to.id) : endOn(cards.get(to.id) || to, a);
     const width = wire.width || a.width * 0.6; // A bit thinner than the highlight, unless you choose otherwise.
     return end ? { id: wire.id, d: curveOf(a, end), end, color: wire.color || a.color, width, size: Math.max(a.size * 0.8, width) } : null;
   }).filter(Boolean);

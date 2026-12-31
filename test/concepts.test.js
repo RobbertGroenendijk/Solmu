@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../src/apps/concepts/items.js';
+import { cardsOf, connectedTo, titleOf } from '../src/apps/concepts/cards.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
 import { curveOf, edgeNear, endOn, pinsOf, wireProblem, wiresOf } from '../src/apps/concepts/wires.js';
 import { APPS } from '../src/apps/list.js';
@@ -105,14 +106,18 @@ test('Circled parts have a pin at the nearest edge, and wires follow what they c
   const wire = (id, from, to) => ({ ...c.makeWire(from, to), id });
   const items = [a, b, p, q, r, text, wire('1', 'p', 'b'), wire('2', 'r', 't')];
   const pins = pinsOf(items);
-  assert.deepEqual([pins.get('p').x, pins.get('q').x, pins.get('r').y], [400, 400, 0]);
+  const { cards } = cardsOf(items);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.11, `${a} ${b}`);
+  // On the edge of the card, which goes around the picture.
+  near(pins.get('p').x, cards.get('a').x + cards.get('a').w); near(pins.get('q').x, pins.get('p').x); near(pins.get('r').y, cards.get('a').y);
+  assert.ok(pins.get('p').x > 400 && pins.get('r').y < 0);
   assert.deepEqual([pins.get('p').dir, pins.get('r').dir], [[1, 0], [0, -1]]);
   assert.ok(pins.get('q').y - pins.get('p').y >= 17); // Not on top of each other.
   const lines = wiresOf(items);
-  assert.deepEqual([lines[0].end.x, lines[0].end.y, lines[1].end.y], [700, 150, -260]);
-  assert.equal(wiresOf(c.moved(items, ids('b'), 0, 50))[0].end.y, 200);
+  near(lines[0].end.x, cards.get('b').x); near(lines[0].end.y, cards.get('b').y + cards.get('b').h / 2); near(lines[1].end.y, -260);
+  near(wiresOf(c.moved(items, ids('b'), 0, 50))[0].end.y, lines[0].end.y + 50);
   assert.deepEqual(endOn(b, { x: 800, y: 900 }), { x: 800, y: 200, dir: [0, 1] });
-  assert.match(curveOf(pins.get('p'), { x: 500, y: 0 }), /^M400 /);
+  assert.match(curveOf(pins.get('p'), { x: 500, y: 0 }), /^M407\.7 /);
   assert.deepEqual(['a', 'q', 'b', 't', 'gone'].map((to) => Boolean(wireProblem(items, 'p', to))), [true, true, true, false, true]);
 
   // Wires go with what they were connected to, are copied with it, and don't get lost in a file.
@@ -126,7 +131,7 @@ test('Circled parts have a pin at the nearest edge, and wires follow what they c
   assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
   assert.equal(order(c.readItems([a, wire('1', 'p', 'a'), { ...p, on: 'gone' }, wire('2', 'a', 'a')])), 'a');
   const large = c.resized(items, 'a', 800);
-  assert.deepEqual([pinsOf(large).get('p').x, find(large, 'p').w], [800, p.w * 2]);
+  assert.deepEqual([Math.round(pinsOf(large).get('p').x), find(large, 'p').w], [815, p.w * 2]);
 });
 
 test('Many pins on one side all stay on it', () => {
@@ -154,15 +159,39 @@ test('Highlights can be shapes, and change afterwards', () => {
 
 test('The dot goes where it is put, and the line to it is as thick as the highlight', () => {
   const [a, b] = [image('a', 0, 0, 400, 300), image('b', 700, 0)];
-  const p = { ...c.makeShape('rect', { x: 100, y: 100, w: 100, h: 50 }, a, '#ff5247', 9), id: 'p', fill: 20, pin: edgeNear(a, { x: 390, y: 75 }) };
+  const plain = { x: 0, y: 0, w: 400, h: 300 };
+  const p = { ...c.makeShape('rect', { x: 100, y: 100, w: 100, h: 50 }, a, '#ff5247', 9), id: 'p', fill: 20, pin: edgeNear(a, { x: 390, y: 75 }, plain) };
   assert.deepEqual(p.pin, { side: 'right', at: 0.25 });
-  assert.deepEqual(edgeNear(a, { x: 200, y: 900 }), { side: 'bottom', at: 0.5 });
+  assert.deepEqual(edgeNear(a, { x: 200, y: 900 }, plain), { side: 'bottom', at: 0.5 });
   const items = [a, b, p, { ...c.makeWire('p', 'b'), id: 'w', color: '#4fd16b', width: 3 }];
   const pin = pinsOf(items).get('p');
-  assert.deepEqual([pin.x, pin.y, pin.width, pin.lead], [400, 75, 9, [200, 100]]);
+  assert.deepEqual([pin.x, pin.y, pin.width, pin.lead], [407.7, 75, 9, [200, 100]]);
   assert.deepEqual([wiresOf(items)[0].color, wiresOf(items)[0].width], ['#4fd16b', 3]);
   assert.equal(pinsOf(c.resized(items, 'a', 800)).get('p').y, 150); // It stays at the same place of the picture.
   assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
   const odd = c.readItems([a, { ...p, shape: 'star', fill: 'x', pin: { side: 'up', at: 2 } }])[1];
   assert.deepEqual([odd.shape, odd.fill, odd.pin], [undefined, undefined, undefined]);
+});
+
+test('Cards go around pictures and texts, with a number for each highlight', () => {
+  const [a, b] = [image('a', 0, 0, 400, 300), image('b', 900, 0)];
+  const [p, q] = [part('p', a, circle(100, 100, 30)), part('q', a, circle(300, 200, 30))];
+  const text = (id, more) => ({ ...c.makeText({ x: 500, y: 0, w: 100, h: 40 }, { size: 20, color: '#ffffff', fill: null }), id, text: 'Hi', ...more });
+  const items = [a, b, p, q, text('t'), text('u', { on: 'a', x: 10 }), stroke('s', [910, 10, 920, 20], { on: 'b' }), { ...c.makeWire('p', 'b'), id: 'w' }, { ...c.makeWire('q', 't'), id: 'v' }];
+  const { cards, numbers } = cardsOf(items);
+  assert.deepEqual([...numbers], [['p', 1], ['q', 2]]);
+  assert.deepEqual([...cards.keys()], ['a', 'b', 't']); // Not for a text on a picture.
+  const card = cards.get('a');
+  assert.ok(card.x < 0 && card.y < 0 && card.x + card.w > 400 && card.y + card.h > 300);
+  assert.ok(card.side > card.badge && cards.get('b').side < cards.get('b').head / 2); // Only as wide as it has to be.
+  const many = cardsOf([a, ...Array.from({ length: 60 }, (_, i) => part(`p${i}`, a, circle(200, 150, 30)))]).cards.get('a');
+  assert.ok(many.badge * 1.25 * 60 <= 300.1);
+  // A number lights up its highlight and what is wired to it.
+  assert.deepEqual([...connectedTo(items, 'p')].sort(), ['a', 'b', 'p', 's', 'w']);
+  assert.deepEqual([...connectedTo(items, 'q')].sort(), ['a', 'q', 't', 'v']);
+  assert.equal(connectedTo(items, 'gone').size, 0);
+  assert.deepEqual([titleOf(image('fog.final.PNG', 0, 0)), titleOf(text('t')), titleOf({ ...p, name: 'Tower' })], ['fog.final', 'Note', 'Tower']);
+  // A card that is dragged over a picture stays a card. A text on a picture that is dragged off becomes one.
+  assert.ok(!find(c.moved(items, ids('t'), -400, 50), 't').on);
+  assert.ok(!find(c.moved(items, ids('u'), 0, 900), 'u').on);
 });

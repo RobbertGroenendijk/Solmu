@@ -1,7 +1,7 @@
 // What is on a concept canvas, and what can be done with it. As with graphs, nothing is changed in place: every edit gives a new list.
 //
 // item = { id, kind, x, y, w, h, ... }, in the order in which they lie on each other, the last one on top
-//   kind 'image'   src (the id of the picture in store.js), name
+//   kind 'image'   src (the id of the picture in store.js)
 //   kind 'stroke'  points [x, y, x, y, ...] on the canvas, color, width. x, y, w and h are the space it takes
 //   kind 'part'    a circled part of a picture. The same as a stroke, but closed: its last point is its first one.
 //                  shape is 'ellipse' or 'rect', or nothing when it was drawn by hand. fill is how much of the colour is in it, in %.
@@ -9,6 +9,7 @@
 //   kind 'text'    text, color, fill (the colour behind it, or null), size. Its height follows from the text, and is kept in h
 //   kind 'wire'    from (a circled part) and to (an image, text or circled part). It has no place of its own, see wires.js.
 //                  color and width are only there when they differ from those of the part
+//   name           of an image, text or part: the title of its card, or what it is called in lists
 //   on             the id of the image that a stroke, part or text is on. It moves and grows along with it. A part always has one
 import { newId } from '../../lib/graph.js';
 
@@ -16,6 +17,8 @@ export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5
 export const WIDTHS = [['Thin', 3], ['Medium', 7], ['Thick', 16]];
 export const SIZES = [['Small', 16], ['Medium', 26], ['Large', 48]];
 export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle']];
+/** Black or white letters, whichever can be read best on a colour. */
+export const lettersOn = (fill) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(fill.slice(k, k + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? COLORS[1][1] : COLORS[0][1]; };
 export const LEAST = 24; // The smallest size of an image or text.
 
 const round = (v) => Math.round(v * 10) / 10;
@@ -196,11 +199,11 @@ function moveOne(items, all, i, dx, dy) {
   const image = i.kind === 'part' && !all.has(i.on) && items.find((o) => o.id === i.on);
   return image ? shifted(i, within(i.x, i.w, image.x, image.w, dx), within(i.y, i.h, image.y, image.h, dy)) : shifted(i, dx, dy);
 }
-/** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. */
+/** Moves items, with what is on them. Something that is moved off its image, or onto another one, belongs there from then on. A text with a card of its own stays one. */
 export function moved(items, ids, dx, dy) {
   const all = withMarks(items, ids);
   const next = items.map((i) => (all.has(i.id) ? moveOne(items, all, i, dx, dy) : i));
-  return next.map((i) => (['stroke', 'text'].includes(i.kind) && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
+  return next.map((i) => ((i.kind === 'stroke' || (i.kind === 'text' && i.on)) && ids.has(i.id) && !ids.has(i.on) ? putOn(i, imageAt(next, middle(i))) : i));
 }
 /** Makes an image larger or smaller with all that is on it, a text wider, or a highlight as large as w and h. */
 export function resized(items, id, w, h = null) {
@@ -274,9 +277,9 @@ export function readItems(raw) {
     if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id)) return null;
     if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}) };
     ids.add(i.id);
-    if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: typeof i.name === 'string' ? i.name : '' };
+    if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : SIZES[1][1] };
     if (i.kind === 'stroke' && Array.isArray(i.points) && i.points.length >= 2 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
     if (i.kind === 'part' && Array.isArray(i.points) && i.points.length >= 8 && i.points.length % 2 === 0 && i.points.every(isNumber)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[2][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1],

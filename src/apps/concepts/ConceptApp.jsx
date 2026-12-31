@@ -9,9 +9,11 @@ import { load } from '../../lib/storage.js';
 import { resetSettings, useSettings } from '../../lib/useSettings.js';
 import { saveBackup, saveProject } from '../everything.js';
 import ConceptCanvas from './ConceptCanvas.jsx';
-import ConceptOptions, { lettersOn } from './ConceptOptions.jsx';
+import { cardsOf } from './cards.js';
+import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
 import * as c from './items.js';
+import { lettersOn } from './items.js';
 import { asPicture, takeIn } from './pictures.js';
 import { useConcept } from './useConcept.js';
 import { pinsOf, wireProblem, wiresOf } from './wires.js';
@@ -27,7 +29,11 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const [settings, setSetting] = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tool, setTool] = useState('select');
-  const [selected, setSelected] = useState(() => new Set());
+  const [selected, choose] = useState(() => new Set());
+  const [lit, setFocused] = useState(null); // The highlight that is lit with what it is connected to.
+  const setSelected = (next) => { choose(next); setFocused(null); };
+  const focused = items?.some((i) => i.id === lit) ? lit : null;
+  const focus = (id) => { setTool('select'); choose(new Set([id])); setFocused(focused === id ? null : id); };
   const [pen, setPen] = useState({ color: c.COLORS[2][1], width: c.WIDTHS[1][1], shape: 'free' });
   const [letters, setLetters] = useState({ color: c.COLORS[0][1], size: c.SIZES[1][1], hasFill: false });
   const [typing, setTyping] = useState(null); // A text that is being typed: the item, with isNew and spot for one that is not there yet.
@@ -58,7 +64,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       const z = canvas.current?.zoom() || 1;
       const columns = Math.ceil(Math.sqrt(made.length));
       const cell = 480 / z;
-      const gap = 24 / z;
+      const gap = 84 / z; // With room for the title and numbers of a card.
       const rows = Math.ceil(made.length / columns);
       const placed = made.map(({ src, w, h, name }, k) => {
         const f = Math.min(1, 480 / Math.max(w, h)) / z;
@@ -102,7 +108,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const size = letters.size / z;
     const w = Math.max(260 / z, size * 9);
     // On the side of the spot that is away from the circled part.
-    const at = dir ? { x: spot.x + ((dir[0] - 1) * w) / 2, y: spot.y + (dir[1] - 1) * size } : { x: spot.x - size * 0.45, y: spot.y - size };
+    const at = dir ? { x: spot.x + ((dir[0] - 1) * w) / 2, y: spot.y + size * (dir[1] < 0 ? -2 : dir[1] ? 1.7 : -0.15) } : { x: spot.x - size * 0.45, y: spot.y - size };
     setSelected(new Set());
     setTyping({ ...c.makeText({ ...at, w, h: size * 2 }, { size, ...lettersLook(letters) }), isNew: true, spot, from });
   };
@@ -111,7 +117,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     setTyping(null);
     setTool('select');
     if (!text.trim()) { if (!isNew) change((all) => c.removed(all, new Set([item.id]))); return; }
-    if (isNew) change((all) => [...c.addOn(all, { ...item, text, h }, spot), ...(all.some((i) => i.id === from) ? [c.makeWire(from, item.id)] : [])]);
+    if (isNew) change((all) => (all.some((i) => i.id === from) ? [...all, { ...item, text, h }, c.makeWire(from, item.id)] : c.addOn(all, { ...item, text, h }, spot)));
     else if (text !== item.text) change((all) => c.patched(all, new Set([item.id]), { text, h }));
     setSelected(new Set([item.id]));
   };
@@ -119,8 +125,9 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   // ---- What is selected ----
 
-  const pins = useMemo(() => pinsOf(items || []), [items]);
-  const wires = useMemo(() => wiresOf(items || [], pins), [items, pins]);
+  const layout = useMemo(() => cardsOf(items || []), [items]);
+  const pins = useMemo(() => pinsOf(items || [], layout), [items, layout]);
+  const wires = useMemo(() => wiresOf(items || [], pins, layout), [items, pins, layout]);
 
   const kinds = new Set(tool === 'select' ? chosen.map((i) => i.kind) : []);
   const first = chosen.find((i) => i.color);
@@ -253,7 +260,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas ref={canvas} items={items} tool={tool} pen={{ color: pen.color, width: pen.width, shape: pen.shape }} settings={settings} selected={ids} typing={typing}
+          <ConceptCanvas ref={canvas} items={items} tool={tool} pen={{ color: pen.color, width: pen.width, shape: pen.shape }} settings={settings} selected={ids} focused={focused} typing={typing} onFocus={focus} onRename={(id) => { setSelected(new Set([id])); setPane(true); setTimeout(() => { const el = document.getElementById('concept-name'); el?.focus(); el?.select(); }, 30); }}
             onSelect={setSelected} onMove={(dx, dy) => change((all) => c.moved(all, ids, dx, dy))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))} onPin={(id, pin) => change((all) => c.patched(all, new Set([id]), { pin }))} onStroke={addStroke} onCircle={addPart} onConnect={connect} onSprout={sprout} onMessage={say}
             onErase={(gone) => change((all) => c.removed(all, gone))} onText={startText} onTyped={endText} onEdit={(item) => { setSelected(new Set()); setTyping(item); }} onHeight={setHeight} onFiles={addFiles} />
         )}
@@ -263,7 +270,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
       </main>
       {pane && items && (
-        <ConceptPanel tool={tool} items={items} chosen={tool === 'select' ? chosen : []} pins={pins} wires={wires} pen={pen} letters={letters} onPen={(patch) => setPen({ ...pen, ...patch })} onLetters={(patch) => setLetters({ ...letters, ...patch })}
+        <ConceptPanel tool={tool} items={items} chosen={tool === 'select' ? chosen : []} pins={pins} wires={wires} numbers={layout.numbers} focused={focused} onFocus={focus} pen={pen} letters={letters} onPen={(patch) => setPen({ ...pen, ...patch })} onLetters={(patch) => setLetters({ ...letters, ...patch })}
           set={set} onLook={setLook} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'part' ? c.shapedAs(i, shape) : i)))}
           onPin={(pin, group) => change((all) => all.map((i) => { if (!ids.has(i.id)) return i; const { pin: was, ...rest } = i; return pin ? { ...rest, pin } : rest; }), true, group && `${chosen[0].id} pin`)}

@@ -984,7 +984,8 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .tool-set { display: flex; gap: 2px; margin-right: 6px; padding: 1px; border-radius: 4px; background: var(--field); }
 .tool-set .icon-button { height: 30px; }
 .tool-set .icon-button[aria-pressed='true'] { background: var(--ready); color: var(--ink); }
-.concept .world > * { position: absolute; }
+.concept .world > *, .concept-item > * { position: absolute; }
+.concept-item { left: 0; top: 0; }
 .concept img { display: block; user-select: none; -webkit-user-drag: none; }
 .concept-missing { display: grid; place-items: center; padding: 8px; text-align: center; background: #3a3a3a; color: var(--muted); }
 .concept-stroke { overflow: visible; pointer-events: none; }
@@ -1045,3 +1046,22 @@ textarea.concept-text:focus-visible { outline: 2px dashed var(--ready); outline-
 .option-steps [aria-pressed='true'] .icon { color: var(--ready); }
 .concept-options > .icon-button { margin-left: -6px; }
 @media (max-width: 760px) { .tools > .wide-only { display: none; } }
+
+/* The cards of the concept graph look like those of tasks. */
+.concept-card { background: var(--node); box-shadow: 0 0 0 max(.5px, calc(var(--unit) * 1)) #1e1e1e, 0 calc(var(--unit) * 3) calc(var(--unit) * 10) #0004; }
+.concept-head { display: flex; align-items: center; background: #616161; color: #fff; font-weight: 600; line-height: 1.2; }
+.concept-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.concept-head.is-unnamed span { opacity: .65; font-weight: 400; }
+.concept-numbers { display: flex; flex-direction: column; align-items: center; background: var(--node); }
+.concept-numbers button { flex: none; display: grid; place-items: center; min-height: 0; font-weight: 700; line-height: 1; cursor: pointer !important; }
+.concept-numbers button[aria-pressed='true'] { box-shadow: 0 0 0 var(--ring) #fff; }
+@media (hover: hover) { .concept-numbers button:hover { box-shadow: 0 0 0 var(--ring) #ffffffb0; } }
+.part-number { min-width: 1.5em; padding: 0 .3em; border-radius: .25em; line-height: 1.5; text-align: center; transform: translate(-35%, -45%); pointer-events: none; }
+.concept .shade { fill: #000; fill-opacity: .55; stroke: none; }
+.concept .stroke-hit.is-lead { stroke-width: 18px; vector-effect: non-scaling-stroke; }
+.concept-card, .concept-item, .concept-head, .concept-numbers, .concept-pin, .concept-wires g { transition: opacity .15s; }
+.concept .is-dim { opacity: .16; }
+.number-badge { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 8px; border-radius: 4px; font-style: normal; font-size: 13px; font-weight: 700; }
+.box-nodes button[aria-pressed='true'] { font-weight: 600; }
+.show-connected { width: 100%; margin-bottom: 12px; }
+.show-connected[aria-pressed='true'] { background: var(--ready); color: var(--ink); font-weight: 600; }
