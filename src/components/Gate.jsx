@@ -5,22 +5,23 @@ import { reloadDepartments } from '../lib/departments.js';
 import { useAccount } from '../lib/me.js';
 import { makeProject } from '../lib/projects.js';
 import { listenShared, openShared } from '../lib/shared.js';
-import { currentTeam, readLink, setTeam } from '../lib/team/index.js';
+import { currentChoice, currentTeam, readLink, setTeam } from '../lib/team/index.js';
+import { describe } from '../lib/team/kinds.js';
 import { forgetTeam, teamStore } from '../lib/team/store.js';
+import { forgetFirstCode, isFirstCode, keepAccount, lastAccount, switchTo } from '../lib/team/switch.js';
+import { DatabasePage } from './Database.jsx';
 import Root from './Root.jsx';
 import { BringOver } from './Team.jsx';
 
-const LAST = 'solmu:account'; // Who was signed in last, to open the copy without a connection.
-const lastAccount = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch { return null; } };
-const keepAccount = (account) => { try { if (account) localStorage.setItem(LAST, JSON.stringify(account)); else localStorage.removeItem(LAST); } catch { /* Only online then. */ } };
-
 /** Signing in, or joining with a link. */
-function SignIn({ connection, link, note, onDone, onForgetLink }) {
+function SignIn({ connection, link, note, onDone, onForgetLink, onDatabase }) {
   const [values, setValues] = useState({ email: '', name: '', password: '' });
   const [wrong, setWrong] = useState(note);
   const [said, setSaid] = useState(null);
   const [isBusy, setBusy] = useState(false);
   const isNew = link?.what === 'join';
+  const isFirst = isNew && isFirstCode(link.code);
+  const { choice, from } = currentChoice();
   const fields = [
     ...(isNew ? [['name', 'Your name', 'text', 'name']] : []),
     ...(link?.what === 'reset' ? [] : [['email', 'Email address', 'email', 'email']]),
@@ -45,8 +46,8 @@ function SignIn({ connection, link, note, onDone, onForgetLink }) {
   return (
     <main className="team-page">
       <form onSubmit={submit}>
-        <h1>{isNew ? `Join the team on ${APP_NAME}` : link ? 'Choose a new password' : `Sign in to ${APP_NAME}`}</h1>
-        <p>{isNew ? 'Make an account to see the projects your team shares.' : link ? 'You are signed out everywhere else.' : 'To see the projects your team shares.'}</p>
+        <h1>{isFirst ? 'Make your account' : isNew ? `Join the team on ${APP_NAME}` : link ? 'Choose a new password' : `Sign in to ${APP_NAME}`}</h1>
+        <p>{isFirst ? 'You are the first, so you manage the team. After this you can invite the others.' : isNew ? 'Make an account to see the projects your team shares.' : link ? 'You are signed out everywhere else.' : 'To see the projects your team shares.'}</p>
         {fields.map(([id, name, type, fill], i) => (
           <label key={id} className="field">
             <span>{name}</span>
@@ -57,19 +58,20 @@ function SignIn({ connection, link, note, onDone, onForgetLink }) {
         {wrong && <p className="team-wrong" role="alert">{wrong}</p>}
         {said && <p role="status">{said}</p>}
         <div className="team-actions">
-          <button className="button is-main" disabled={isBusy}>{isNew ? 'Join' : link ? 'Save and sign in' : 'Sign in'}</button>
+          <button className="button is-main" disabled={isBusy}>{isFirst ? 'Make my account' : isNew ? 'Join' : link ? 'Save and sign in' : 'Sign in'}</button>
           {link ? <button type="button" className="button is-quiet" onClick={onForgetLink}>Sign in instead</button>
             : <button type="button" className="button is-quiet" onClick={forgot}>Forgot your password?</button>}
         </div>
       </form>
+      {from !== 'page' && <p className="team-database">{describe(choice)}<button type="button" onClick={onDatabase}>Change database</button></p>}
     </main>
   );
 }
 
 /** Stands in front of the app when a team shares its projects: you sign in, and everything is fetched, before it opens. */
 export default function Gate({ connection }) {
-  const [at, setAt] = useState({ step: 'loading' }); // 'loading', 'sign-in', 'empty', 'open' or 'problem'
-  const [link, setLink] = useState(() => readLink(window.location.hash));
+  const [at, setAt] = useState({ step: 'loading' }); // 'loading', 'sign-in', 'empty', 'open', 'problem' or 'database'
+  const [link, setLink] = useState(() => { const said = readLink(window.location.hash) || connection.readLink?.(window.location.hash); return said?.code ? said : null; });
   const store = useRef(null);
   const forgetLink = () => { setLink(null); window.history.replaceState(null, '', window.location.pathname + window.location.search); };
 
@@ -88,17 +90,19 @@ export default function Gate({ connection }) {
   };
   const signOut = async () => {
     const { waiting } = currentTeam().state;
-    if (waiting && !window.confirm('Some of your changes were not sent yet. Sign out and lose them?')) return;
+    if (waiting && !window.confirm('Some of your changes were not sent yet. Sign out and lose them?')) return false;
     await close();
     await store.current.flush();
     await connection.signOut().catch(() => {});
     forgetTeam();
     keepAccount(null);
-    leave();
+    await leave();
+    return true;
   };
+  const disconnect = async () => { if (await signOut()) switchTo(null); };
   const open = async (account) => {
     store.current?.close();
-    const team = { account, connection, signOut, state: { isOnline: true, waiting: 0, problem: null } };
+    const team = { account, connection, signOut, disconnect, state: { isOnline: true, waiting: 0, problem: null } };
     const next = teamStore(connection, account, { onState: (state) => { if (store.current === next && currentTeam()) setTeam({ ...currentTeam(), state }); else team.state = state; } });
     store.current = next;
     try {
@@ -119,6 +123,7 @@ export default function Gate({ connection }) {
     listenShared(() => setAt((now) => (now.step === 'open' && next.isEmpty() ? emptyPage() : now.step === 'empty' && !next.isEmpty() ? { step: 'open' } : now)));
   };
   const begin = async () => {
+    if (link === null && /^#team=/.test(window.location.hash)) forgetLink();
     setAt({ step: 'loading' });
     if (link) { setAt({ step: 'sign-in' }); return; }
     try {
@@ -138,7 +143,7 @@ export default function Gate({ connection }) {
   }, []);
 
   if (at.step === 'open') return <Root key={currentTeam()?.account.id} />;
-  if (at.step === 'sign-in') return <SignIn key={link?.code || 'sign-in'} connection={connection} link={link} note={at.note} onForgetLink={forgetLink} onDone={(account) => { forgetLink(); return open(account); }} />;
+  if (at.step === 'sign-in') return <SignIn key={link?.code || 'sign-in'} connection={connection} link={link} note={at.note} onForgetLink={forgetLink} onDatabase={() => setAt({ step: 'database' })} onDone={(account) => { if (isFirstCode(link?.code)) forgetFirstCode(); forgetLink(); return open(account); }} />;
   if (at.step === 'empty') {
     const start = () => { addProjects([makeProject('New project')]); setAt({ step: 'open' }); };
     return (
@@ -151,6 +156,7 @@ export default function Gate({ connection }) {
       </main>
     );
   }
-  if (at.step === 'problem') return <main className="team-page" role="alert"><h1>{APP_NAME} can’t open your team</h1><p>{at.text}</p><div className="team-actions"><button className="button is-main" onClick={begin}>Try again</button></div></main>;
+  if (at.step === 'problem') return <main className="team-page" role="alert"><h1>{APP_NAME} can’t open your team</h1><p>{at.text}</p><div className="team-actions"><button className="button is-main" onClick={begin}>Try again</button>{currentChoice().from !== 'page' && <button className="button is-quiet" onClick={() => setAt({ step: 'database' })}>Change database</button>}</div></main>;
+  if (at.step === 'database') return <DatabasePage onCancel={begin} />;
   return <main className="team-page" aria-busy="true"><p>One moment…</p></main>;
 }

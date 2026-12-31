@@ -1,10 +1,11 @@
 // The connection to Solmu's own server, which is in the folder server/.
-const TOKEN = 'solmu:session';
+import { problem } from './problem.js';
 
-export const problem = (kind, text) => Object.assign(new Error(text || kind), { kind });
+const SESSION = 'solmu:session';
 
 /** `address` is where the server is, or '' when it also serves the app. */
 export function serverConnection({ address = '' } = {}) {
+  const TOKEN = address ? `${SESSION}:${address}` : SESSION; // Never for another server.
   let token = null;
   try { token = localStorage.getItem(TOKEN); } catch { /* You sign in every time. */ }
   const setToken = (next) => {
@@ -119,3 +120,34 @@ export function serverConnection({ address = '' } = {}) {
     removePerson: (id) => ask('DELETE', `people/${id}`),
   };
 }
+
+// ---- How to choose it, in the app ----
+
+const here = () => window.location.origin;
+const isAddress = (address) => /^https?:\/\/[^\s/?#@]+$/.test(address);
+export const server = {
+  kind: 'server',
+  name: 'Your own server',
+  hint: 'Node.js and one file. Everything stays on a computer of yours',
+  guide: 'server.md',
+  fields: [{
+    id: 'address', label: 'Address of the server', placeholder: 'https://solmu.example.com', help: 'Start it with SOLMU_ORIGINS set to the address of this page.',
+    tidy: (text) => text.trim().replace(/\/+$/, ''),
+    check: (address) => (!isAddress(address) ? 'This looks like https://solmu.example.com.' : null),
+  }],
+  steps: () => [
+    { text: 'Start the server on a computer that your team can reach.' },
+    { text: `Let this page use it, with SOLMU_ORIGINS=${here()}` },
+    { text: 'Make a link for the first manager with node server/manage.js, and open it.' },
+  ],
+  address: ({ address = '' }) => address.replace(/^https?:\/\//, ''),
+  connect: serverConnection,
+  async test({ address }) {
+    const wrong = (text) => ({ isReady: false, hasManager: false, notes: [{ is: 'wrong', text }] });
+    if (window.location.protocol === 'https:' && address.startsWith('http:') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) return wrong('This page is on https, so the server has to be on https as well.');
+    // Nobody is signed in, so a server that works says 401.
+    const status = await fetch(`${address}/api/me`).then((r) => r.status).catch(() => 0);
+    if (status !== 401) return wrong(status ? 'There is something else at that address.' : `The server can’t be reached, or it does not allow this page. Start it with SOLMU_ORIGINS=${here()}`);
+    return { isReady: true, hasManager: true, notes: [{ is: 'good', text: 'The server answers.' }] };
+  },
+};

@@ -1,6 +1,6 @@
 // A store for shared.js that keeps everything in a database, for a team. The rest of the app does not notice: it reads and
 // writes the same texts as it does in the browser. This turns them into rows (rows.js), sends only what changed, and takes in
-// what others change. Which database it is, is up to the connection: see server.js and firebase.js.
+// what others change. Which database it is, is up to the connection: see kinds.js.
 import { readMain } from '../board.js';
 import { boardKey } from '../projects.js';
 import { applyChange, diffRows, fromRows, joinChanges, ordersFor, toRows } from './rows.js';
@@ -244,6 +244,9 @@ export function teamStore(connection, account, { delay = 300, retry = 2000, onSt
     close() { clearTimeout(timer); clearTimeout(copyTimer); listeners.clear(); connection.stop(); },
   };
 }
+
+/** Whether something was not sent yet, by anyone in this browser. */
+export const hasWaiting = () => Object.keys(localStorage).some((key) => key.startsWith(WAITING));
 
 /** Forgets what a team left in this browser, for when you sign out. Changes that were not sent go too. */
 export function forgetTeam() {

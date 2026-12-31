@@ -9,7 +9,7 @@
 //
 // Fields are kept as JSON text, because Firebase leaves out empty lists and null.
 import { maySee } from './access.js';
-import { problem } from './server.js';
+import { problem } from './problem.js';
 
 const VERSION = '13.5.1';
 const from = (part) => import(/* The browser gets it. */ `https://www.gstatic.com/firebasejs/${VERSION}/firebase-${part}.js`);
@@ -185,3 +185,43 @@ export function firebaseConnection({ options, load = loadFirebase }) {
     }),
   };
 }
+
+// ---- How to choose it, in the app ----
+
+const NEEDED = ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'appId'];
+/** The options from what the Firebase console shows, which is a piece of code. Only the texts in it are used. */
+export function readOptions(text) {
+  const found = Object.fromEntries([...String(text).matchAll(/["']?\b([a-zA-Z]+)["']?\s*:\s*["']([^"'\n]*)["']/g)].map(([, k, v]) => [k, v]));
+  return Object.fromEntries([...NEEDED, 'storageBucket', 'messagingSenderId'].filter((k) => found[k]).map((k) => [k, found[k]]));
+}
+export const firebase = {
+  kind: 'firebase',
+  name: 'Firebase',
+  hint: 'A service from Google. You make the first manager by hand',
+  guide: 'firebase.md',
+  fields: [{
+    id: 'options', label: 'Options of the web app', isLong: true, placeholder: "const firebaseConfig = {\n  apiKey: '...',\n  databaseURL: '...',\n};", help: 'Paste what the Firebase console shows under Project settings, Your apps.',
+    tidy: (text) => (typeof text === 'string' ? readOptions(text) : text),
+    show: (options) => (options ? JSON.stringify(options, null, 2) : ''),
+    check: (options) => {
+      const missing = NEEDED.filter((k) => typeof options?.[k] !== 'string');
+      if (missing.length) return `This is missing: ${missing.join(', ')}.`;
+      return /^https:\/\/[^\s/?#@]+\/?$/.test(options.databaseURL) ? null : 'The databaseURL looks like https://name.firebaseio.com.';
+    },
+  }],
+  steps: () => [
+    { text: 'Make a project, turn on Email/Password under Authentication, and make a Realtime Database.', link: { text: 'Open Firebase', href: 'https://console.firebase.google.com/' } },
+    { text: 'Publish the rules under the database. They decide who sees and changes what.', link: { text: 'Open the rules', href: 'https://github.com/RobbertGroenendijk/Solmu/blob/main/firebase/rules.json' } },
+    { text: 'Make the first manager by hand, as the guide explains.' },
+  ],
+  address: ({ options }) => options.projectId,
+  connect: firebaseConnection,
+  async test({ options }) {
+    const wrong = (text) => ({ isReady: false, hasManager: false, notes: [{ is: 'wrong', text }] });
+    // Nobody is signed in, so a database with the rules says 401.
+    const status = await fetch(`${options.databaseURL.replace(/\/$/, '')}/people.json?shallow=true`).then((r) => r.status).catch(() => 0);
+    if (status === 200) return wrong('Everyone can read this database. Publish the rules first.');
+    if (status !== 401) return wrong('The database can’t be reached. Check the databaseURL.');
+    return { isReady: true, hasManager: true, notes: [{ is: 'good', text: 'The database answers, and is closed to strangers.' }, { is: 'careful', text: 'This can’t check whether the rules are Solmu’s, and whether there is a manager.' }] };
+  },
+};

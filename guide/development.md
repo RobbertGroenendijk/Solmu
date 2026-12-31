@@ -77,8 +77,11 @@ In `src/lib/`, without React unless noted:
 | `team/rows.js` | Boards as rows, what changed between two, and putting the work of two people together |
 | `team/store.js` | Keeps everything in a database, and what waits to be sent |
 | `team/access.js` | Who sees which project. The server uses it too |
-| `team/server.js`, `team/firebase.js` | The two databases it can use |
-| `team/index.js` | Which of those is used, and the team that is open |
+| `team/kinds.js` | The list of databases it can use. See [Adding a database](adding-a-database.md) |
+| `team/supabase.js`, `team/firebase.js`, `team/server.js` | One of those each |
+| `team/supabase-setup.js` | What runs in Supabase's SQL editor |
+| `team/index.js` | Which one is used, links, and the team that is open |
+| `team/switch.js` | Going from one to another |
 | `storage.js` | Loading and saving the work of a project, also from earlier versions |
 | `history.js` | Comments, and what changed on a task |
 | `me.js` | Who you are |
@@ -99,6 +102,7 @@ In `src/components/`, the main ones:
 | `Combined.jsx` | The pins of a combine node |
 | `Gate.jsx` | Signing in, before the app opens. Only used when a team shares its projects |
 | `Team.jsx` | People, and the state of the connection |
+| `Database.jsx` | Choosing and testing a database |
 | `Root.jsx` | Shows the open project, or the page to manage them |
 | `Manage.jsx` | The page to manage projects and departments |
 | `Timeline.jsx` | The open board on a calendar |
@@ -228,7 +232,7 @@ A tab saves only when it has a change of its own, and takes over what other tabs
 
 ### Connecting a backend
 
-See [Sharing](sharing.md). It is built, and switched off.
+See [Sharing](sharing.md). The tests for Supabase need PostgreSQL on your computer, and are skipped without it.
 
 ## Changing things
 

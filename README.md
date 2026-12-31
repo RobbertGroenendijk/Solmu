@@ -28,7 +28,9 @@ A node-based dependency tracker for game development. It is inspired by Houdini'
 | --- | --- |
 | [User guide](guide/user-guide.md) | Nodes, statuses, wires, layout, shortcuts and where your data is |
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
-| [Sharing](guide/sharing.md) | How a team can share projects. Built, but switched off |
+| [Sharing](guide/sharing.md) | How a team shares projects, and choosing a database for it |
+| [Supabase](guide/supabase.md) | The quickest way to try sharing |
+| [Adding a database](guide/adding-a-database.md) | For developers: making Solmu work with another one |
 | [Your own server](guide/server.md) | Running Solmu for a team on your own computer or server |
 | [Firebase](guide/firebase.md) | Doing the same with Firebase |
 | [Contributing](CONTRIBUTING.md) | Setting up, checks before a change, and publishing |

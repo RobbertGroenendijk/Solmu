@@ -13,6 +13,7 @@ import { loadProjects, makeProject, nameOf, toggleDepartment } from '../lib/proj
 import { canChange, isTeam } from '../lib/shared.js';
 import { forget, load, save } from '../lib/storage.js';
 import { Icon } from './Icons.jsx';
+import { DatabaseNow, DatabaseSetup } from './Database.jsx';
 import { BringOver, People, ProjectAccess, useAccess, whoSees } from './Team.jsx';
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -311,7 +312,7 @@ function Departments({ all, stats, onMessage }) {
   );
 }
 
-const PAGES = [['projects', 'Projects'], ['departments', 'Departments'], ['people', 'People']];
+const PAGES = [['projects', 'Projects'], ['departments', 'Departments'], ['team', 'Team']];
 
 /** The page to manage projects and departments. The boards are closed while it is open, so what it changes shows everywhere. */
 export default function Manage({ page, onPage, all, onChange, onOpen, onClose }) {
@@ -335,21 +336,26 @@ export default function Manage({ page, onPage, all, onChange, onOpen, onClose })
     <div className="manage">
       <header className="bar">
         <button className="button" onClick={onClose}><Icon name="up" /><span className="wide-only">Back to {nameOf(open)}</span><span className="narrow-only">Back</span></button>
-        <nav className={`segments ${isTeam() ? 'is-three' : 'is-two'}`} aria-label="Manage">
-          {PAGES.filter(([id]) => id !== 'people' || isTeam()).map(([id, name]) => <button key={id} aria-pressed={page === id} onClick={() => onPage(id)}>{name}</button>)}
+        <nav className="segments is-three" aria-label="Manage">
+          {PAGES.map(([id, name]) => <button key={id} aria-pressed={page === id} onClick={() => onPage(id)}>{name}</button>)}
         </nav>
       </header>
       <main>
         <div className="manage-page">
           <h2>{PAGES.find(([id]) => id === page)[1]}</h2>
-          {page === 'people' ? <People onMessage={say} /> : (
+          {page === 'team' ? (isTeam() ? <><People onMessage={say} /><DatabaseNow /></> : (
+            <>
+              <p className="hint">Everything is in this browser only. With a database you work on the same projects with others. After connecting, you invite people here and choose what they may do.</p>
+              <DatabaseSetup />
+            </>
+          )) : (
             <div inert={!canChange()}>
               {page === 'projects'
                 ? <Projects all={all} stats={stats} onRefresh={() => setChanges((n) => n + 1)} onChange={onChange} onOpen={onOpen} onMessage={say} />
                 : <Departments all={all} stats={stats} onMessage={say} />}
             </div>
           )}
-          {page !== 'people' && <p className="hint">{!isTeam() ? 'Changes are saved right away, in this browser only.' : canChange() ? 'Changes are saved right away, for everyone who sees the project.' : 'You can view this, but not change it.'}</p>}
+          {page !== 'team' && <p className="hint">{!isTeam() ? 'Changes are saved right away, in this browser only.' : canChange() ? 'Changes are saved right away, for everyone who sees the project.' : 'You can view this, but not change it.'}</p>}
         </div>
       </main>
       {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { message.undo(); setMessage(null); }}>Undo</button>}</div>}

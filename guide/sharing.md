@@ -1,9 +1,10 @@
 # Sharing
 
-Solmu can keep projects in one browser, or share them with a team through a database. **Sharing is built, and switched off.** The published app does not use it and nobody signs in.
+Solmu can keep projects in one browser, or share them with a team through a database. It starts in the browser, where nobody signs in. **... > Share with a team** lets you choose a database, test it, and connect. After that the same page, **... > Team**, is where you invite people and choose their roles.
 
-| To turn it on with | |
+| | |
 | --- | --- |
+| [Supabase](supabase.md) | A service on the web, set up from the app. The quickest to try. Tested on PostgreSQL, not on a real project yet |
 | [Your own server](server.md) | Node.js and one SQLite file. Tested from end to end |
 | [Firebase](firebase.md) | A service from Google, without a server. Not tried on a real project yet |
 
@@ -15,6 +16,7 @@ flowchart LR
   door <-->|switched off| browser[This browser]
   door <-->|switched on| store[team/store.js<br/>rows, waiting changes]
   store <--> server[team/server.js] <--> node[server/<br/>Node.js, SQLite]
+  store <--> supabase[team/supabase.js] <--> postgres[Supabase]
   store <--> firebase[team/firebase.js] <--> google[Firebase]
 ```
 
@@ -27,27 +29,11 @@ flowchart LR
 - **Approvals** are a row for each person on each approval node, that only their own account can add to. If someone else brings one back, such as by undoing that a node was deleted, it is left out and has to be given again.
 - **Your own things stay yours.** Settings, collapsed cards and which board you have open are not shared.
 
-`CONNECTION` in `src/config.js` chooses. Solmu's own server puts a mark in the page it serves, so the same build works with and without one.
+**Which one is used:** Solmu's own server puts a mark in the page it serves, and that always wins. Then comes what was chosen in this browser, and then `CONNECTION` in `src/config.js`, which counts for everyone who opens the app. Links that are made in a browser with its own choice take that choice along, see `team/index.js`.
 
-## A connection
+## Another database
 
-Another database needs an object like the ones in `team/server.js` and `team/firebase.js`:
-
-| | |
-| --- | --- |
-| `account()` | Who is signed in, `{ id, name, email, role }`, or null |
-| `onAccount(fn)` | Calls back with null when someone is signed out, or with the account when their role changed |
-| `signIn`, `join`, `signOut`, `rename` | Accounts |
-| `start(onRows, onState)` | Gives `{ all: true, rows }` once, then `{ rows }` for everything that anyone changes, your own changes too. `{ rows: [], lost: [space] }` takes away what someone does not see any more. Goes on trying without a connection |
-| `send(changes)` | Carries out all changes, or none. They are explained at the top of `rows.js` |
-| `reload()`, `stop()` | |
-| `people`, `invite`, `setRole`, `removePerson` | The team |
-| `access`, `setProjectAccess`, `setPersonAccess` | Who sees which project |
-| `forgot` or `resetFor` | A new password, by email or with a link from a manager |
-
-A row is `{ space, id, fields }`, or `{ space, id, gone: true }`. The space is `team` for departments and templates, and `board-ID` for a project with its name and boards. Errors have a `kind`: `offline` to try again later, `refused` to take the change back, or `signed-out`.
-
-The database has to check who may do what, because anyone can change the app in their own browser.
+Every kind of database is one file and one line in a list. See [Adding a database](adding-a-database.md).
 
 ## Not there yet
 

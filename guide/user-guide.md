@@ -447,6 +447,12 @@ You start with four example tasks. *Make a character model* and *Make an attack*
 
 **Reset the examples** in the `...` menu makes the four example tasks new again, with dates that count from today. What you changed in them is replaced, and examples you deleted come back. Your other tasks stay as they are, and you can undo it.
 
+### Sharing with a team
+
+**... > Share with a team** connects Solmu to a database, so that several people work on the same projects. You choose which kind, follow the steps, and test the connection. [Supabase](supabase.md) is the quickest to try.
+
+After that the menu has **Team**, where a manager invites people, chooses whether someone is a manager, editor or viewer, and which projects they see. **Disconnect** brings back the projects in your own browser.
+
 ### Large projects
 
 Solmu works with more than 10,000 tasks in one project. It is quickest when they are spread over many boards, because a board only draws what is on it.

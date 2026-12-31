@@ -13,7 +13,7 @@ In the [Firebase console](https://console.firebase.google.com/):
 3. Make a **Realtime Database**, in locked mode. Not a Firestore database.
 4. Paste [`firebase/rules.json`](../firebase/rules.json) under its **Rules**, and publish them. They decide who can see and change what, so don't use it without them.
 5. Add a web app to the project. You get a list of options.
-6. Put those in `CONNECTION` in `src/config.js`. They are not secret: the rules protect the data.
+6. In Solmu, open **... > Share with a team**, choose **Firebase** and paste them. That is for your own browser, and goes along in the links you make. Or put them in `CONNECTION` in `src/config.js`, for everyone who opens the app. They are not secret: the rules protect the data.
 
    ```js
    export const CONNECTION = { kind: 'firebase', options: { apiKey: '...', authDomain: '...', databaseURL: '...', projectId: '...', appId: '...' } };
@@ -22,9 +22,9 @@ In the [Firebase console](https://console.firebase.google.com/):
    `databaseURL` has to be in there. It is at the top of the database's page.
 
 7. Make the first account yourself. Under **Authentication**, add a user and copy its user UID. In the database, add `people`, in it that UID, and in that `name`, `email`, and `role` with the text `admin`.
-8. Run `npm run build`, and push. Everyone who opens the site has to sign in from then on.
+8. If you changed `config.js`, run `npm run build`, and push. Everyone who opens the site has to sign in from then on.
 
-Invite others in Solmu, under **... > People**. Roles and access to projects work as on [your own server](server.md#who-may-do-what). One thing differs: everyone in the team could find out how many projects there are, and who has access to them, but not their names or what is in them.
+Invite others in Solmu, under **... > Team**. Roles and access to projects work as on [your own server](server.md#who-may-do-what). One thing differs: everyone in the team could find out how many projects there are, and who has access to them, but not their names or what is in them.
 
 ## Good to know
 

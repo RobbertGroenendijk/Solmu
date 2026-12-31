@@ -24,12 +24,11 @@ export function TeamState() {
 /** The part of the ... menu about the team. */
 export function TeamMenu({ onManage }) {
   const team = useTeam();
-  if (!team) return null;
   return (
     <>
       <hr />
-      <button onClick={() => onManage('people')}>People</button>
-      <button onClick={team.signOut}>Sign out</button>
+      <button onClick={() => onManage('team')}>{team ? 'Team' : 'Share with a team'}</button>
+      {team && <button onClick={team.signOut}>Sign out</button>}
     </>
   );
 }
@@ -163,6 +162,7 @@ export function People({ onMessage }) {
   if (!people) return <p className="hint">One moment…</p>;
   return (
     <>
+      <h3>People</h3>
       <p className="hint">{isAdmin ? 'Managers see every project. For the others you choose which.' : 'Who else is in the team.'}</p>
       <ul className="people-list">
         {people.map((p) => (
@@ -212,7 +212,7 @@ export function People({ onMessage }) {
             </select>
             <button className="button is-main" onClick={() => run(async () => setLink(linkTo('join', await connection.invite({ role, ...(role === 'admin' ? {} : choiceOf(given, access)) }))))}>Make a link</button>
           </div>
-          {link && <><LinkRow link={link} onMessage={onMessage} /><p className="hint">Send it to one person. It works once, for a week.</p></>}
+          {link && <><LinkRow link={link} onMessage={onMessage} /><p className="hint">Send it to one person. It works once, for a week. To try it yourself, open it in a private window.</p></>}
         </section>
       )}
     </>

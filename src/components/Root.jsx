@@ -8,7 +8,7 @@ import Manage from './Manage.jsx';
 /** Shows the boards of the open project, or the page to manage projects and departments. */
 export default function Root() {
   const [all, setAll] = useState(loadProjects);
-  const [page, setPage] = useState(null); // 'projects', 'departments', or null for the boards
+  const [page, setPage] = useState(null); // 'projects', 'departments', 'team', or null for the boards
   const [fromTimeline, setFromTimeline] = useState(false); // So that you come back to it.
   // Another tab can change the lists. The project that is open here stays open.
   useEffect(() => {

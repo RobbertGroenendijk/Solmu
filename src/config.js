@@ -1,7 +1,9 @@
 // Where a team shares its projects. With 'none', everything stays in the browser and nobody signs in.
 //   { kind: 'server', address: 'https://solmu.example.com' }   Solmu's own server, see guide/server.md. When that server
 //                                                              also serves the app, it says so itself: leave this at 'none'.
+//   { kind: 'supabase', url: 'https://...', key: '...' }       Supabase, see guide/supabase.md.
 //   { kind: 'firebase', options: { apiKey: '...' } }           Firebase, see guide/firebase.md.
+// Someone can choose another one for their own browser, under ... > Share with a team. That page also gives the text for here.
 export const CONNECTION = { kind: 'none' };
 
 export const APP_NAME = 'Solmu';

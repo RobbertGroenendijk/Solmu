@@ -22,7 +22,7 @@ node server/manage.js invite admin
 
 Open the link, choose a name and password, and pick which projects from this browser to share. Projects from the GitHub Pages site are in another place in your browser. Use **Back up everything** there, and import that file.
 
-Invite others under **... > People**.
+Invite others under **... > Team**.
 
 ## Put it online
 
@@ -98,7 +98,7 @@ One server is for one team.
 A new project is open to the team. A manager can limit access in two ways:
 
 - **For a project:** under **... > Manage projects**, click **Open to the team** and choose **Only chosen people**.
-- **For a person**, such as a freelancer: under **... > People**, click **Sees ... projects** and choose **Only chosen projects**. They don't see new projects either, unless you add them. You can also choose this before you make the link to invite them, so they never see anything else.
+- **For a person**, such as a freelancer: under **... > Team**, click **Sees ... projects** and choose **Only chosen projects**. They don't see new projects either, unless you add them. You can also choose this before you make the link to invite them, so they never see anything else.
 
 Someone who loses a project loses it right away, also when they have it open. Changes they had not sent yet are lost. What they exported or wrote down before stays with them.
 
