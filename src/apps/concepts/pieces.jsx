@@ -1,0 +1,61 @@
+// What the nodes with pictures are made of.
+import { useEffect, useState } from 'react';
+import { Dot } from '../../components/Approval.jsx';
+import { FlagMark, Icon } from '../../components/Icons.jsx';
+import { flagName } from '../../config.js';
+import { departmentOf } from '../../lib/departments.js';
+import { titleOf } from './cards.js';
+import { lettersOn, lineOf, pathOf } from './items.js';
+import { addressOf } from './store.js';
+
+export const Port = ({ id, side }) => <span className={`port port-${side || 'out'}`} data-port={`${id}|${side || ''}`} title="Pull a wire from here" />;
+
+export function Picture({ item }) {
+  const [address, setAddress] = useState(undefined);
+  useEffect(() => { let isGone = false; addressOf(item.src).then((a) => { if (!isGone) setAddress(a); }); return () => { isGone = true; }; }, [item.src]);
+  if (address === null) return <div className="concept-missing">This picture is not in this browser</div>;
+  return <img src={address} alt={titleOf(item)} draggable={false} />;
+}
+/** A stroke, with the colour and fill of the item it belongs to. In another colour behind it is what you can press. */
+export const Mark = ({ item, part = item, isDim }) => (
+  <g className={isDim ? 'is-dim' : ''}>
+    <path className="stroke-hit" data-item={item.id} d={pathOf(item)} strokeWidth={item.width + 12} />
+    <path d={pathOf(item)} stroke={part.color} strokeWidth={item.width} style={part.fill && item.shape !== 'line' ? { fill: part.color, fillOpacity: part.fill / 100 } : undefined} />
+  </g>
+);
+/** What is being drawn now: { points, isLoop } or { shape }. */
+export const Live = ({ live, pen }) => (
+  <>
+    <path d={live.shape ? pathOf(live.shape) : lineOf(live.points)} stroke={pen.color} strokeWidth={pen.width} />
+    {live.points?.length > 4 && pen.shape !== 'line' && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / 2} strokeDasharray={`${pen.width * 1.5} ${pen.width * 2}`} />}
+  </>
+);
+
+export const FlagButton = ({ item, flag, onFlag }) => (
+  <button type="button" className={`flag flag-${flag}`} data-draw="flag" aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`} aria-label={`${titleOf(item)}: ${flagName(flag)}. Change.`}
+    onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>
+);
+
+/** A row of the list in an image node: an item, with an output of its own, unless it is shown on another node. The pen draws on the picture for it. */
+export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, isElsewhere, onFlag, onDraw }) => (
+  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
+    <div className="task-row">
+      <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
+        <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
+        <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}</span>
+        {dot && <Dot isApproved={dot === 'approved'} />}
+        {department && <i className="department-dot" style={{ background: departmentOf(department).color }} title={departmentOf(department).name} />}
+      </button>
+      <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>
+      <FlagButton item={part} flag={flag} onFlag={onFlag} />
+      {!isElsewhere && <Port id={part.id} />}
+    </div>
+  </li>
+);
+
+/** The number of a picture in a collage. Pressing it adds an item for that picture. */
+export const PictureNumber = ({ on, pic, n, name }) => <button type="button" className="picture-number" data-list={on} data-pic={pic || undefined} data-draw="badge" title={`Add an item for image ${n}${name ? `, ${name}` : ''}`} aria-label={`Add an item for image ${n}`}>{n}</button>;
+/** Above the items of one picture in a list. */
+export const PictureHead = ({ on, pic, n, name }) => (
+  <li className="picture-head"><b data-draw="badge">{n}</b><span data-draw="text">{name || `Image ${n}`}</span><button type="button" className="row-pen" data-list={on} data-pic={pic || undefined} title="Add an item for this image" aria-label={`Add an item for image ${n}`}><Icon name="plus" /></button></li>
+);

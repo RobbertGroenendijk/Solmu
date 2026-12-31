@@ -4,6 +4,7 @@ import { formatDate, readDate, toDay } from '../../lib/dates.js';
 import { departmentOf, departmentRank } from '../../lib/departments.js';
 import { PRIORITIES, priorityName } from '../../config.js';
 import { nameOf } from './cards.js';
+import { startOfWire } from './sets.js';
 
 export const isRequest = (item) => item.kind === 'request';
 const ID = /^[\w-]{1,60}$/;
@@ -40,7 +41,7 @@ export function openPerDepartment(items) {
 /** The names of the concepts that are wired into a request. */
 export function conceptsBefore(items, id) {
   const known = new Map(items.map((i) => [i.id, i]));
-  return [...new Set(items.filter((i) => i.kind === 'wire' && i.to === id && i.from !== 'start').map((w) => known.get(w.fromPin || w.from)).filter(Boolean).map((i) => (i.kind === 'part' && known.has(i.on) ? `${nameOf(i)} (${nameOf(known.get(i.on))})` : nameOf(i))))];
+  return [...new Set(items.filter((i) => i.kind === 'wire' && i.to === id && i.from !== 'start').map((w) => startOfWire(known, w)).filter(({ item }) => item).map(({ item: i, name }) => name || (i.kind === 'part' && known.has(i.on) ? `${nameOf(i)} (${nameOf(known.get(i.on))})` : nameOf(i))))];
 }
 
 /** What a new task gets from a request, for a department. */

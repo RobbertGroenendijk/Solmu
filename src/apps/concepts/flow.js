@@ -6,7 +6,8 @@
 import { tidyApprovals } from '../../lib/approval-tasks.js';
 import { MAIN, addWires, emptyGraph, partsOf as splitInto, splitKey, wireProblem as graphProblem } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
-import { ENDS, ENDS_SIZE, HUB, cornerOf, insideOf, isEnd, isHub, isNode, partsOf, nameOf, widthOf } from './cards.js';
+import { ENDS, ENDS_SIZE, HUB, cornerOf, insideOf, isEnd, isHub, isNode, isSet, partsOf, nameOf, widthOf } from './cards.js';
+import { carries, leadsTo, picturesIn, startsAt } from './sets.js';
 import { makeHub, makeWire, withoutLoose } from './items.js';
 
 const ASIDE = 100; // Between the ends and the other nodes.
@@ -29,8 +30,9 @@ const nodeOf = (known, id) => known.get(id)?.on || id;
 /** Where an item is in the graph: a node by its id, and a part as a sub-task of its picture. */
 export const keyOf = (item) => (item.kind === 'part' ? `${item.on}/${item.id}` : item.on || item.id);
 
-/** Where a wire starts in the graph. */
-export const startOf = (wire, known) => (wire.fromPin ? `${wire.from}/${wire.fromPin}` : keyOf(known.get(wire.from)));
+/** Where a wire starts in the graph. That of a picture can start at each of its items. */
+export const startsOf = (wire, known) => (known.get(wire.from)?.kind === 'spread' && wire.fromPin ? startsAt(known, wire.from, wire.fromPin) : [startOf(wire, known)]);
+export const startOf = (wire, known) => (known.get(wire.from)?.kind === 'spread' && wire.fromPin ? startsAt(known, wire.from, wire.fromPin)[0] : wire.fromPin ? `${wire.from}/${wire.fromPin}` : keyOf(known.get(wire.from)));
 /** What a merge node is called without a name of its own. */
 const mergeName = ({ sources }, known) => (sources.length > 1 ? `Merge of ${sources.length} concepts` : (known.has(sources[0]) && nameOf(known.get(sources[0]))) || 'Merge');
 
@@ -42,16 +44,20 @@ export function flowOf(items) {
   const nodes = items.filter(isNode).map((i) => {
     if (isEnd(i)) return { ...taskOf(i, i.kind), ...(i.kind === 'start' ? { name: 'Concept graph' } : {}) }; // That is what the board goes by.
     if (isHub(i)) return { ...taskOf(i, i.kind), name: i.name || (i.kind === 'merge' ? mergeName(i, known) : ''), approvers: i.approvers, need: i.need, approvals: i.approvals, ...(i.sources ? { sources: i.sources } : {}) };
+    if (isSet(i)) return { ...taskOf(i, 'combine'), name: i.name || nameOf(i) };
     if (i.kind === 'request') return { ...taskOf(i), status: i.task ? 'done' : 'todo' }; // Whether there is a task is all that matters here.
     const inside = parts.has(i.id) && emptyGraph('', i.id);
     return { ...taskOf(i), ...(inside ? { inside: { ...inside, nodes: [...inside.nodes, ...parts.get(i.id).map((p) => taskOf(p))] } } : {}) };
   });
-  return addWires({ id: MAIN, nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).map((w) => ({ id: w.id, from: startOf(w, known), to: keyOf(known.get(w.to)) })));
+  return addWires({ id: MAIN, nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).flatMap((w) => startsOf(w, known).map((from, k) => ({ id: k ? `${w.id} ${k}` : w.id, from, to: keyOf(known.get(w.to)) })).filter((x) => x.from.split('/')[0] !== x.to.split('/')[0])));
 }
 
 /** Takes away what no longer holds, after a change: approvals of what was opened again, and wires from a split node for what it lost. */
 export function tidied(all) {
   const items = withoutLoose(all);
+  // Wires from pictures that are not in their collage any more.
+  const isGone = (i) => i.kind === 'wire' && i.fromPin && items.some((o) => o.id === i.from && o.kind === 'spread') && !picturesIn(items, i.from).some((p) => p.id === i.fromPin);
+  if (items.some(isGone)) return tidied(items.filter((i) => !isGone(i)));
   const [hasSplit, hasApproval] = [items.some((i) => i.kind === 'split'), items.some((i) => i.approvals || i.approved)];
   if (!hasSplit && !hasApproval) return items;
   const flow = flowOf(withEnds(items));
@@ -72,7 +78,7 @@ export function tidied(all) {
  */
 export function inOrder(known, a, b) {
   const kindOf = (end) => known.get(end.id)?.kind;
-  const isLast = (end) => kindOf(end) === 'done' || Boolean(end.isIn) || (kindOf(end) === 'split' && !end.pin);
+  const isLast = (end) => kindOf(end) === 'done' || Boolean(end.isIn) || (['split', 'spread'].includes(kindOf(end)) && !end.pin);
   const isFirst = (end) => ['start', 'part', 'merge'].includes(kindOf(end)) || (Boolean(end.pin) && !end.isIn);
   if (kindOf(a) === 'start' || kindOf(b) === 'done') return [a, b];
   if (kindOf(a) === 'done' || kindOf(b) === 'start') return [b, a];
@@ -91,8 +97,14 @@ export function wireProblem(items, first, last) {
   if (a === b) return 'That is the same node. Connect it to another one.';
   if (isEnd(known.get(a)) && isEnd(known.get(b))) return 'Put a concept in between.';
   if (known.get(from).kind === 'split' && !pin) return known.get(to).kind === 'split' ? 'Pull the wire from one of the pins in the list.' : 'Pull the wire from one of the pins in the list of the split node.';
+  if (known.get(from).kind === 'spread' && !pin) return 'Pull the wire from the pin of one of the images.';
+  if (isSet(known.get(to)) && !carries(known.get(from), pin)) return 'Only images and collages can go in here.';
+  if (known.get(to).kind === 'spread' && !['collage', 'gather'].includes(known.get(from).kind)) return 'Wire a collage into this node.';
   if (items.some((i) => i.kind === 'wire' && ((i.from === from && i.to === to && i.fromPin === pin) || (i.from === to && i.to === from)))) return 'These are connected already.';
-  return graphProblem(flowOf(items), startOf({ from, fromPin: pin }, known), keyOf(known.get(to)));
+  if (known.get(to).kind === 'spread' && items.some((i) => i.kind === 'wire' && i.to === to)) return 'It has a collage already. Remove that wire first.';
+  if (items.some(isSet) && leadsTo(items, b, a)) return 'That would make a loop.';
+  const flow = flowOf(items);
+  return startsOf({ from, fromPin: pin }, known).reduce((problem, start) => problem || (start.split('/')[0] === b ? 'That is the same node. Connect it to another one.' : graphProblem(flow, start, keyOf(known.get(to)))), null);
 }
 
 /** Leads all wires into a node through a new combine node. */
@@ -105,7 +117,7 @@ export function combined(items, id) {
 
 /** Connects what was on either side of combine and split nodes, for when those are deleted. */
 export function bridged(items, ids) {
-  const between = items.filter((i) => ids.has(i.id) && ['combine', 'split'].includes(i.kind));
+  const between = items.filter((i) => ids.has(i.id) && ['combine', 'split', 'gather', 'spread'].includes(i.kind));
   return between.reduce((all, hub) => {
     const [into, out] = [all.filter((i) => i.kind === 'wire' && i.to === hub.id), all.filter((i) => i.kind === 'wire' && i.from === hub.id)];
     const known = new Map(all.map((i) => [i.id, i]));

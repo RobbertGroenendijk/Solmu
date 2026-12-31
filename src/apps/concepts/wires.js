@@ -35,8 +35,8 @@ export function pinsOf(item, known, sizes) {
   if (!isNode(item)) return [];
   const spots = { left: [x, y + size.head], right: [x + size.w, y + size.head] };
   const all = SIDES.map((side) => ({ id: item.id, side, x: spots[side][0], y: spots[side][1], dir: DIRS[side] }));
-  if (!['merge', 'split', 'combine'].includes(item.kind)) return all;
-  const rows = Object.entries(size.rows).filter(([key]) => key !== 'more').map(([key, at]) => (key.startsWith('in ')
+  if (!['merge', 'split', 'combine', 'spread'].includes(item.kind)) return all;
+  const rows = Object.entries(size.rows).filter(([key]) => key !== 'more' && !(item.kind === 'spread' && !key.startsWith('pic '))).map(([key, at]) => [key.replace(/^pic /, ''), at]).map(([key, at]) => (key.startsWith('in ')
     ? { id: item.id, isIn: true, pin: key.slice(3), x, y: y + at, dir: DIRS.left } : { id: item.id, pin: key, x: x + size.w, y: y + at, dir: DIRS.right }));
   return [...all, ...rows];
 }

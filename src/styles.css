@@ -1129,3 +1129,24 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .requests strong { font-size: 17px; overflow-wrap: anywhere; }
 .request-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .requests-hint { margin-top: 14px; }
+
+/* Pictures of other nodes, on a collage combine or split node, and the numbers of pictures in a collage. */
+.concept-tile { position: absolute; background: #3a3a3a; overflow: hidden; }
+.concept-tile img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.concept-tile .concept-marks { overflow: hidden; }
+.tile { position: relative; border-top: 1px solid #383838; }
+.node-head + .port ~ .tile:first-of-type { border-top: 0; }
+.tile > .port { top: 50%; margin-top: -15px; z-index: 3; }
+.tile .concept-side { padding-right: 16px; }
+.tile-state { display: flex; align-items: center; gap: 8px; padding: 8px 9px; color: #d6d6d6; font-size: 14px; }
+.tile-state .dot { flex: none; }
+.picture-number { position: absolute; left: 6px; bottom: 6px; z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #1b1b1be0; color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; cursor: pointer; }
+.picture-number::after { content: ''; position: absolute; inset: -8px; }
+@media (hover: hover) { .picture-number:hover { background: var(--ready); color: var(--ink); } }
+.concept-list .picture-head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding-left: 9px; background: #3d3d3d; border-bottom: 1px solid #383838; font-size: 14px; }
+.picture-head b { flex: none; min-width: 22px; padding: 0 5px; border-radius: 11px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
+.picture-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picture-head .row-pen { align-self: stretch; }
+.number-badge { padding: 0 3px; }
+.collage-picture.is-off { opacity: .3; }
+.thumb-number { flex: none; min-width: 18px; font-weight: 600; text-align: center; color: var(--muted); }

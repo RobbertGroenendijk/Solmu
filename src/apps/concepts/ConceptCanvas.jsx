@@ -7,9 +7,11 @@ import { approvalState } from '../../lib/approval-tasks.js';
 import { cutReason, departmentIdsOf, flagOf, locate, needs, nodeOf } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { clamp, useCanvas } from '../../lib/useCanvas.js';
-import ConceptNode, { Mark } from './ConceptNode.jsx';
-import { connectedTo, cornerOf, hasList, isEnd, isHub, isNode, partsOf } from './cards.js';
-import { surfaceAt } from './collage.js';
+import ConceptNode from './ConceptNode.jsx';
+import { Mark } from './pieces.jsx';
+import { partsFor, setsIn } from './sets.js';
+import { connectedTo, cornerOf, hasList, isEnd, isHub, isNode, isSet, partsOf } from './cards.js';
+import { surfaceAt, surfaceOf } from './collage.js';
 import { inOrder, keyOf, looseIn, wireProblem } from './flow.js';
 import { LEAST, moved, outlineOf, rectBetween, resized } from './items.js';
 import { curveOf, isSamePin, pinsOf, readPin, wiresOf } from './wires.js';
@@ -19,6 +21,8 @@ const DRAG_START = 5; // Pixels before a press becomes a drag.
 const NODES = [
   { id: 'image', icon: 'picture', name: 'Image node', hint: 'A picture, with a list of items that you can draw for' },
   { id: 'collage', icon: 'collage', name: 'Collage node', hint: 'Several pictures, arranged for you, with one list' },
+  { id: 'gather', icon: 'gather', name: 'Collage combine node', hint: 'Shows all images you wire in as one collage' },
+  { id: 'spread', icon: 'spread', name: 'Collage split node', hint: 'Shows each image of a collage by itself, with its own pin', off: { before: 'Wire a collage into it first' } },
   { id: 'text', icon: 'text', name: 'Text node', hint: 'A title and text' },
   { id: 'approval', icon: 'approval', name: 'Approval node', hint: 'Waits until the right people approve' },
   { id: 'request', icon: 'request', name: 'Task request node', hint: 'Asks for a task in the task graph' },
@@ -48,12 +52,13 @@ const isSameSize = (a, b) => a && a.w === b.w && a.h === b.h && a.head === b.hea
 /**
  * The canvas: moving and zooming, moving nodes, pulling wires, and marking parts of a picture while isMarking.
  * items are with the start and done nodes, and flow is the graph that says how they stand.
- * pen: { color, width, shape } for that. markOn: the image that can be drawn on. focused: the item that is lit together with what it is connected to, or null.
+ * pen: { color, width, shape } for that. markOn: the image that can be drawn on, and markPic the only picture in it, if any. focused: the item that is lit together with what it is connected to, or null.
  * typing: the id of the text node that is being typed in, or null.
  */
-export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onAddItem, onDrawFor, onDrawn, onConnect, onAdd, onTyped, onType, onFlag, onDepartment, onApprove, onGo, onAddPictures, onNext, onFiles, tasks, onChooseTask }) {
+export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, markPic, pen, settings, selected, focused, typing, onSelect, onFocus, onRename, onMove, onResize, onMark, onAddItem, onDrawFor, onDrawn, onConnect, onAdd, onTyped, onType, onFlag, onDepartment, onApprove, onGo, onAddPictures, onNext, onFiles, tasks, onChooseTask }) {
   const { box, view, setView, pointers, local, toWorld, fit, pinch } = useCanvas({ limits: ZOOM, scrolling: settings.wheel });
   const press = useRef(null);
+  const isHandled = useRef(false); // Whether a tap opened something. The click that a phone sends after it would press what is there now.
   const [live, setLive] = useState(null); // { on, points } or { on, shape } while marking, { dx, dy } while moving, { id, w, h } while resizing
   const [wire, setWire] = useState(null); // { from, at, target, sticky } while a wire is pulled. from is a pin
   const [menu, setMenu] = useState(null); // { x, y, spot, wire }
@@ -77,13 +82,29 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
   }, []);
 
   const all = live?.id ? resized(items, live.id, live.w, live.h) : live && 'dx' in live ? moved(items, selected, live.dx, live.dy) : items;
-  const { parts } = useMemo(() => partsOf(all), [all]);
+  const { parts, numbers } = useMemo(() => partsOf(all), [all]);
   const marks = useMemo(() => { const on = new Map(); all.forEach((i) => { if (i.on) on.set(i.on, [...(on.get(i.on) || []), i]); }); return on; }, [all]);
   const known = useMemo(() => new Map(all.map((i) => [i.id, i])), [all]);
   const flags = useMemo(() => new Map(items.filter((i) => i.kind === 'part' || isNode(i)).map((i) => [i.id, flagOf(flow, keyOf(i))]).concat(items.filter((i) => i.fromPin).map((i) => [`${i.from}/${i.fromPin}`, nodeOf(flow, `${i.from}/${i.fromPin}`) ? flagOf(flow, `${i.from}/${i.fromPin}`) : 'todo']))), [items, flow]);
-  const loose = useMemo(() => looseIn(flow), [flow]);
-  const wires = useMemo(() => wiresOf(all, sizes, { flags, loose }), [all, sizes, flags, loose]);
+  const dotOf = (i) => { if (!i.forApproval && !i.approved) return null; const place = locate(flow, keyOf(i)); const state = place && approvalState(place.graph, place.id); return state && (state.isApproved ? 'approved' : 'open'); };
+  /** What the collage combine and split nodes show: the pictures of others, with what is marked on them there. */
+  const views = useMemo(() => new Map([...setsIn(all)].map(([id, pictures]) => {
+    const tiles = pictures.map((picture) => {
+      const owner = known.get(picture.owner);
+      const own = partsFor(all, picture);
+      const area = surfaceOf(owner, picture);
+      const rows = own.map((part, k) => ({ part, number: `${picture.n}.${k + 1}`, flag: flags.get(part.id) || 'todo', dot: flags.has(part.id) ? dotOf(part) : null, department: part.department && part.department !== owner.department ? part.department : null }));
+      const flag = !rows.length ? flags.get(owner.id) || 'todo' : rows.every((r) => r.flag === rows[0].flag) ? rows[0].flag : rows.some((r) => ['done', 'progress', 'review'].includes(r.flag)) ? 'progress' : 'todo';
+      return { picture, area, rows, flag, marks: (marks.get(owner.id) || NONE).filter((m) => m.kind === 'mark' && (!picture.pic || m.pic === picture.pic)) };
+    });
+    return [id, { tiles, collage: { ...known.get(id), pictures } }];
+  })), [all, known, marks, flags]);
+  const loose = useMemo(() => looseIn(flow).filter((l) => !(l.id.endsWith(' out') && all.some((w) => w.kind === 'wire' && w.from === l.from))), [flow, all]);
+  const pinFlags = useMemo(() => new Map([...flags, ...[...views].flatMap(([id, { tiles }]) => tiles.map((t) => [`${id}/${t.picture.id}`, t.flag]))]), [flags, views]);
+  const wires = useMemo(() => wiresOf(all, sizes, { flags: pinFlags, loose }), [all, sizes, pinFlags, loose]);
   const lit = useMemo(() => (focused ? connectedTo(items, focused) : null), [items, focused]);
+  const holds = (set, id) => Boolean(id) && views.get(set)?.tiles.some((t) => t.rows.some((r) => r.part.id === id) || t.marks.some((m) => m.id === id));
+  const showsLit = (id) => Boolean(focused) && Boolean(holds(id, focused));
   const now = useRef(null);
   now.current = { items, sizes, view };
 
@@ -115,14 +136,13 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
   }, []);
   const latest = useRef(null);
   latest.current = { onChooseTask, onRename, onDrawFor, onApprove, onGo, onAddPictures, onNext };
-  const drawFor = useCallback((id) => latest.current.onDrawFor(id), []);
+  const drawFor = useCallback((...said) => latest.current.onDrawFor(...said), []);
   const addPictures = useCallback((id) => latest.current.onAddPictures(id), []);
   const chooseTask = useCallback((...said) => latest.current.onChooseTask(...said), []);
   const renameIt = useCallback((id) => latest.current.onRename(id), []);
   const next = useCallback((id) => latest.current.onNext(id), []);
   const approve = useCallback((...said) => latest.current.onApprove(...said), []);
   const go = useCallback((place) => latest.current.onGo(place.id), []);
-  const dotOf = (i) => { if (!i.forApproval && !i.approved) return null; const place = locate(flow, keyOf(i)); const state = place && approvalState(place.graph, place.id); return state && (state.isApproved ? 'approved' : 'open'); };
   /** Its own department first, or null, and then those of its list. */
   const departmentsOf = (i) => { const own = i.department || null; return [own, ...departmentIdsOf(flow, i.id).filter((d) => d !== own)]; };
   const isThere = (i) => flags.has(i.id);
@@ -176,9 +196,9 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
   // ---- Pressing and dragging ----
 
   /** A pointer as a spot on a picture, in the same numbers as what is marked on it. */
-  const onPicture = (e, image) => {
-    const r = box.current.querySelector(`[data-picture="${image.id}"]`).getBoundingClientRect();
-    return { x: image.x + (e.clientX - r.left) / view.z, y: image.y + (e.clientY - r.top) / view.z };
+  const onPicture = (e, { el, area }) => {
+    const r = el.getBoundingClientRect();
+    return { x: area.x + ((e.clientX - r.left) * area.w) / r.width, y: area.y + ((e.clientY - r.top) * area.h) / r.height };
   };
   const begin = (e, p) => {
     const at = (name) => e.target.closest(`[data-${name}]`)?.dataset[name];
@@ -186,10 +206,14 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (isMarking) {
       const item = items.find((i) => i.id === at('picture'));
       if (!item || markOn !== item.id) return { type: 'pan', view, isAway: true };
-      const spot = onPicture(e, item);
-      const image = surfaceAt(item, spot); // A stroke stays on the picture where it began.
-      if (!image) return { type: 'pan', view };
-      return { type: 'mark', item, image, from: spot, points: [spot.x, spot.y] };
+      const el = e.target.closest('[data-picture]');
+      const pic = el.dataset.tile || null; // On a collage combine or split node, every picture is apart.
+      const on = { el, area: pic ? surfaceOf(item, { pic }) : item };
+      const spot = onPicture(e, on);
+      const isOnIt = (r) => spot.x >= r.x && spot.y >= r.y && spot.x <= r.x + r.w && spot.y <= r.y + r.h;
+      const image = pic ? on.area : markPic ? surfaceOf(item, { pic: markPic }) : surfaceAt(item, spot); // A stroke stays on the picture where it began.
+      if (!image || (markPic && (image.pic !== markPic || !isOnIt(image)))) return { type: 'pan', view };
+      return { type: 'mark', on, image, from: spot, points: [spot.x, spot.y] };
     }
     if (at('port')) {
       const pulled = readPin(at('port'));
@@ -202,12 +226,15 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     const id = at('item');
     if (!id) return { type: 'pan', view };
     const number = at('number');
-    const isAdd = Boolean(at('list'));
+    const isAdd = Boolean(at('list')) && { on: at('list'), pic: e.target.closest('[data-list]').dataset.pic };
+    const tile = e.target.closest('[data-tile]'); // What is marked there can have another size than where it is from.
+    const by = tile && items.find((i) => i.id === id)?.kind === 'mark' ? view.z * surfaceOf(items.find((i) => i.id === at('picture')), { pic: at('tile') }).w / tile.getBoundingClientRect().width : 1;
     if (!selected.has(id) && !e.shiftKey && !number && !isAdd) onSelect(new Set([id]));
-    return { type: 'move', id, number, isAdd, isAdding: e.shiftKey, was: selected.has(id) };
+    return { type: 'move', id, number, isAdd, scale: by, isAdding: e.shiftKey, was: selected.has(id) };
   };
 
   const onPointerDown = (e) => {
+    isHandled.current = false;
     if (e.target.closest('.menu, .scrim')) return;
     const p = local(e);
     pointers.current.set(e.pointerId, p);
@@ -238,11 +265,11 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (pr.type === 'mark') {
       if (isDrawn) {
         const steps = e.nativeEvent.getCoalescedEvents?.() || [];
-        (steps.length ? steps : [e]).forEach((s) => { const at = onPicture(s, pr.item); pr.points.push(at.x, at.y); });
-        setLive({ on: pr.image.id, points: pr.points.slice() });
+        (steps.length ? steps : [e]).forEach((s) => { const at = onPicture(s, pr.on); pr.points.push(at.x, at.y); });
+        setLive({ on: pr.image.id, pic: pr.image.pic, points: pr.points.slice() });
       } else {
-        pr.rect = rectBetween(pr.from, onPicture(e, pr.item), pr.image, e.shiftKey);
-        setLive({ on: pr.image.id, shape: { kind: 'mark', shape: pen.shape, points: outlineOf(pen.shape, pr.rect) } });
+        pr.rect = rectBetween(pr.from, onPicture(e, pr.on), pr.image, e.shiftKey);
+        setLive({ on: pr.image.id, pic: pr.image.pic, shape: { kind: 'mark', shape: pen.shape, points: outlineOf(pen.shape, pr.rect) } });
       }
     }
     if (pr.type === 'move') {
@@ -252,13 +279,13 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
       // The corner of the node goes to the grid. Alt moves freely.
       const land = step && !e.altKey && isNode(item) ? (v, by) => toGrid(v + by, step) - v : (v, by) => by;
       const corner = cornerOf(item);
-      pr.by = [land(corner.x, dx), land(corner.y, dy)];
+      pr.by = [land(corner.x, dx * pr.scale), land(corner.y, dy * pr.scale)];
       setLive({ dx: pr.by[0], dy: pr.by[1] });
     }
     if (pr.type === 'resize') {
       const { item } = pr;
       if (item.kind === 'mark') setLive({ id: item.id, w: Math.max(LEAST, item.w + dx), h: Math.max(LEAST, item.h + dy) });
-      else setLive({ id: item.id, w: Math.max(item.kind === 'collage' ? 200 : hasList(item) ? 120 : 140, hasList(item) ? item.w * Math.max((item.w + dx) / item.w, (item.h + dy) / item.h) : item.w + dx) });
+      else setLive({ id: item.id, w: Math.max(['collage', 'gather'].includes(item.kind) ? 200 : hasList(item) ? 120 : 140, hasList(item) ? item.w * Math.max((item.w + dx) / item.w, (item.h + dy) / item.h) : item.w + dx) });
     }
   };
   const onPointerUp = (e) => {
@@ -269,7 +296,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (!pr) return;
     setLive(null);
     if (e.type === 'pointercancel') { setWire(null); return; }
-    if (wire?.sticky) { if (!pr.isDrag) finishWire(e, wire); return; }
+    if (wire?.sticky) { isHandled.current = true; if (!pr.isDrag) finishWire(e, wire); return; }
     // A click on a pin, rather than a drag, leaves the wire hanging until the next click.
     if (pr.type === 'wire') { if (pr.isDrag) finishWire(e, wire); else setWire({ ...wire, sticky: true }); }
     if (pr.type === 'mark' && pr.isDrag) onDrawn(isDrawn ? pr.points : null, pr.rect, pr.image);
@@ -277,7 +304,7 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
     if (pr.type === 'move') {
       if (pr.by) onMove(...pr.by);
       else if (pr.number) show(pr.number);
-      else if (pr.isAdd) onAddItem(pr.id);
+      else if (pr.isAdd) { isHandled.current = true; onAddItem(pr.isAdd.on, pr.isAdd.pic); }
       else if (pr.isAdding) { const next = new Set(selected); if (pr.was) next.delete(pr.id); else next.add(pr.id); onSelect(next); } else onSelect(new Set([pr.id]));
     }
     if (pr.type === 'resize' && live?.id) onResize(live.id, live.w, live.h);
@@ -312,17 +339,17 @@ export default function ConceptCanvas({ ref, items, flow, isMarking, markOn, pen
   return (
     <div ref={box} className={`board concept grid-${settings.grid}${isMarking ? ' is-marking' : ''}${isOver ? ' is-over' : ''}${wire ? ' is-wiring' : ''}${live && 'dx' in live && step * view.z >= 5 ? ' is-snapping' : ''}`} role="application" aria-label="Concept graph" tabIndex={0}
       style={{ '--x': `${view.x}px`, '--y': `${view.y}px`, '--grid': `${120 * (view.z < 0.25 ? 5 : 1) * view.z}px`, '--step': `${step * view.z}px` }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { mouse.current = null; }} onDoubleClick={onDoubleClick} onTouchEnd={(e) => { if (isHandled.current && e.cancelable) e.preventDefault(); isHandled.current = false; }}
       onDragOver={(e) => { e.preventDefault(); if (!isOver) setOver(true); }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); const node = e.target.closest('[data-node]')?.dataset.item; onFiles([...e.dataTransfer.files], toWorld(local(e)), null, known.get(node)?.kind === 'collage' ? node : null); }}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         <Wires wires={wires} selected={selected} lit={lit} />
         {all.some((i) => i.kind === 'stroke' && !i.on) && <svg className="concept-marks is-loose" aria-hidden="true">{all.map((i) => i.kind === 'stroke' && !i.on && <Mark key={i.id} item={i} isDim={Boolean(lit)} />)}</svg>}
         {all.map((i) => isNode(i) && (
-          <ConceptNode key={i.id} item={i} marks={marks.get(i.id) || NONE} parts={parts.get(i.id) || NONE} isSelected={selected.has(i.id)} isDim={Boolean(lit) && !lit.has(i.id)}
+          <ConceptNode key={i.id} item={i} marks={marks.get(i.id) || NONE} parts={parts.get(i.id) || NONE} isSelected={selected.has(i.id)} isDim={Boolean(lit) && !lit.has(i.id) && !showsLit(i.id)}
             isTarget={wire?.target?.id === i.id} isRefused={wire?.target?.id === i.id && Boolean(refused)}
-            chosen={marks.get(i.id)?.some((m) => m.id === chosen) ? chosen : null} focused={marks.get(i.id)?.some((m) => m.id === focused) ? focused : null}
-            canResize={selected.size === 1 && !isMarking} live={live?.on === i.id ? live : null} pen={live?.on === i.id ? pen : null} isTyping={typing === i.id}
+            chosen={marks.get(i.id)?.some((m) => m.id === chosen) || (isSet(i) && holds(i.id, chosen)) ? chosen : null} focused={marks.get(i.id)?.some((m) => m.id === focused) || showsLit(i.id) ? focused : null}
+            canResize={selected.size === 1 && !isMarking} live={live && (live.on === i.id || views.get(i.id)?.tiles.some((t) => t.picture.owner === live.on)) ? live : null} pen={live?.on && (live.on === i.id || isSet(i)) ? pen : null} view={views.get(i.id)} showsLit={showsLit(i.id)} onlyPic={markOn === i.id ? markPic : null} partNumbers={(parts.get(i.id) || NONE).map((p) => numbers.get(p.id))} isTyping={typing === i.id}
             flag={flags.get(i.id) || 'todo'} partFlags={(parts.get(i.id) || NONE).map((p) => flags.get(p.id) || 'todo')} reason={isEnd(i) || !flags.has(i.id) ? null : cutReason(flow, i.id)} waiting={isEnd(i) || !flags.has(i.id) ? '' : needs(flow, i.id).join(', ')} dot={isThere(i) ? dotOf(i) : null} partDots={(parts.get(i.id) || NONE).map((p) => (isThere(p) ? dotOf(p) : null))} departments={(hasList(i) || i.kind === 'text') && isThere(i) ? departmentsOf(i) : NONE} partDepartments={(parts.get(i.id) || NONE).map((p) => (p.department && p.department !== i.department ? p.department : null))}
             flow={isHub(i) ? flow : null} pins={i.kind === 'combine' ? pinsInto(i.id) : ''} task={i.task ? tasks?.get(i.task) : undefined} onChooseTask={chooseTask} onRename={renameIt} onDepartment={openDepartments} onApprove={approve} onGo={go} onFlag={openFlags} onDraw={drawFor} onAddPictures={addPictures} onNext={next} onTyped={onTyped} onMeasure={onMeasure} />
         ))}

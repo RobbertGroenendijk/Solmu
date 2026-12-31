@@ -21,11 +21,12 @@ import { saveBackup, saveProject } from '../everything.js';
 import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
-import { ENDS, HUB, hasList, insideOf, isEnd, isNode, widthOf } from './cards.js';
+import { ENDS, HUB, hasList, insideOf, isEnd, isNode, isSet, widthOf } from './cards.js';
 import { withMore } from './collage.js';
 import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
+import { carries } from './sets.js';
 import { checked, messageOf } from './requests.js';
 import { useConcept } from './useConcept.js';
 import { tasksIn, useBoard } from './useRequests.js';
@@ -149,9 +150,12 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   /** Pulled from a node, a new merge node comes before that. */
   const canMerge = () => mergeSources(flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) });
   const addNode = (kind, spot, from) => {
-    if (kind === 'request') {
-      const made = c.makeRequest(insideOf(kind, cornerAt(spot, 300, from)), me().name);
-      change((all) => [...all, made, ...wireTo([...all, made], from, made.id)]);
+    if (kind === 'request' || isSet({ kind })) {
+      const made = kind === 'request' ? c.makeRequest(insideOf(kind, cornerAt(spot, 300, from)), me().name) : c.makeSet(kind, insideOf(kind, cornerAt(spot, kind === 'gather' ? 812 : 552, from)));
+      // Only pictures can go into those for collages.
+      const isFit = !from || !isSet(made) || from.side === 'left' || (carries(items.find((i) => i.id === from.id), from.pin) && (kind !== 'spread' || ['collage', 'gather'].includes(items.find((i) => i.id === from.id).kind)));
+      if (!isFit) say(kind === 'spread' ? 'Only a collage can go into this node, so there is no wire yet.' : 'Only images and collages can go into this node, so there is no wire yet.');
+      change((all) => [...all, made, ...(isFit ? wireTo([...all, made], from, made.id) : [])]);
       setSelected(new Set([made.id]));
       frameFirst();
       nameSoon();
@@ -178,9 +182,10 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (id) setTimeout(() => canvas.current?.frame(new Set([id])), 30);
   };
   /** Drawing for an item goes on until you stop. */
-  const drawForItem = (id) => { setSelected(new Set([id])); setMarking(id); frameFor(items.find((i) => i.id === id)?.on); };
-  const addItem = (id) => {
-    const part = c.makePart({ id }, c.nextColor(items, id));
+  const drawForItem = (id, node = null) => { setSelected(new Set([id])); setMarking(id); frameFor(node || items.find((i) => i.id === id)?.on); };
+  /** pic is the picture in a collage that it is for, or nothing. */
+  const addItem = (id, pic) => {
+    const part = c.makePart({ id }, c.nextColor(items, id), pic);
     change((all) => c.settled([...all, part]));
     rename(part.id);
   };
@@ -212,7 +217,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
     change((all) => c.removed(bridged(all, own), own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', request: 'the task request', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', request: 'the task request', gather: 'the collage combine node', spread: 'the collage split node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
@@ -327,7 +332,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
+          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} markPic={forItem?.pic} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
             onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onNext={(id) => change((all) => { const [top, ...others] = all.find((i) => i.id === id).pictures; return c.rearranged(all, id, { pictures: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
@@ -343,7 +348,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => c.rearranged(all, id, patch), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
+        <ConceptPanel tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => (all.find((i) => i.id === id)?.kind === 'gather' ? c.patched(all, new Set([id]), patch.pictures ? { order: patch.pictures.map((p) => p.id) } : patch) : c.rearranged(all, id, patch)), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={go} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}

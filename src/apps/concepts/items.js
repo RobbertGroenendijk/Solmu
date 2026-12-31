@@ -6,6 +6,9 @@
 //   kind 'collage' a collage node: name, about, and what is in collage.js. w is how wide the pictures are together, and h follows
 //   kind 'part'    an item in the list of an image node: on (the id of its image), name, about, color, and fill (how much of the colour
 //                  is in its strokes, in %). It can be only text, so it has no place of its own
+//                  In a collage, pic is the id of the picture that it is for, when it is not for the whole
+//   kind 'gather' and 'spread'  collage combine and collage split nodes, see sets.js: name, w, and for the first how its pictures are
+//                  arranged as in a collage, with order (the ids of its pictures, those that were moved)
 //   kind 'mark'    a stroke on a picture: of (the id of the item that it belongs to), on (the id of its image), width, and points
 //                  [x, y, x, y, ...] in the same numbers as the picture. shape is 'ellipse' or 'rect', 'line' for one that is open, or
 //                  nothing when it was drawn around something. The last point of all but a line is the first one again. x, y, w and h
@@ -26,7 +29,7 @@
 import { FLAGS } from '../../config.js';
 import { readApproval, readApproved } from '../../lib/approval.js';
 import { newId } from '../../lib/graph.js';
-import { ENDS, ENDS_SIZE, HUB, HUBS, hasList } from './cards.js';
+import { ENDS, ENDS_SIZE, HUB, HUBS, hasList, isSet } from './cards.js';
 import { readRequest } from './requests.js';
 import { SHAPES as OUTLINES, LARGEST_GAP, LAYOUTS, MOST, SIZES, alignsFor, arrange, surfaceOf, withMore } from './collage.js';
 
@@ -56,8 +59,9 @@ export function boundsOf(points, width = 0) {
 export const makeImage = (src, name, rect) => ({ id: newId(), kind: 'image', src, name, ...rect });
 export const makeHub = (kind, spot, sources = []) => ({ id: newId(), kind, ...spot, w: HUB, h: 90, ...(kind === 'approval' ? { approvers: [], need: null } : {}), ...(kind === 'merge' ? { sources } : {}) });
 export const makeRequest = (spot, askedBy = '') => ({ id: newId(), kind: 'request', ...spot, w: 300, h: 110, departments: [], ...(askedBy ? { askedBy } : {}) });
+export const makeSet = (kind, spot) => ({ id: newId(), kind, ...spot, ...(kind === 'gather' ? { w: 560, h: 200, layout: 'optimal', size: 'height', shape: 'wide', per: 0, gap: 8, align: 'top', order: [] } : { w: 300, h: 200 }) });
 /** An item for the list of an image node. */
-export const makePart = (image, color) => ({ id: newId(), kind: 'part', on: image.id, color });
+export const makePart = (image, color, pic = null) => ({ id: newId(), kind: 'part', on: image.id, color, ...(pic ? { pic } : {}) });
 export const pictureOf = ({ src, w, h, name }) => ({ id: newId(), src, w, h, ...(name ? { name } : {}) });
 export const makeCollage = (pictures, w = 560) => { const made = { id: newId(), kind: 'collage', name: '', x: 0, y: 0, w, pictures: withMore([], pictures), layout: 'optimal', size: 'height', shape: 'wide', per: 0, gap: 8, align: 'top' }; return { ...made, h: arrange(made).h }; };
 export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', ...rect, ...look });
@@ -182,8 +186,8 @@ export const withoutLoose = (all) => {
   const items = all.some((i) => i.sources && !i.sources.every(isTask)) ? all.map((i) => (i.sources ? { ...i, sources: i.sources.filter(isTask) } : i)) : all;
   const sources = new Map(items.filter((i) => i.sources).map((i) => [i.id, i.sources]));
   // Only a merge or split node has pins in its list, and a split node has no other way out.
-  const isPin = (i) => (there.get(i.from) === 'split' ? Boolean(i.fromPin) : !i.fromPin || Boolean(sources.get(i.from)?.includes(i.fromPin)));
-  const canWire = (id) => ENDS.includes(id) || ['image', 'collage', 'text', 'part', 'request', ...HUBS].includes(there.get(id));
+  const isPin = (i) => (['split', 'spread'].includes(there.get(i.from)) ? Boolean(i.fromPin) : !i.fromPin || Boolean(sources.get(i.from)?.includes(i.fromPin)));
+  const canWire = (id) => ENDS.includes(id) || ['image', 'collage', 'text', 'part', 'request', 'gather', 'spread', ...HUBS].includes(there.get(id));
   const isLoose = (i) => (i.kind === 'wire' && !(canWire(i.from) && canWire(i.to) && isPin(i))) || (i.kind === 'mark' && there.get(i.of) !== 'part');
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
@@ -207,7 +211,7 @@ export function resized(items, id, w, h = null) {
   const item = items.find((i) => i.id === id);
   if (!item || !(w >= 1)) return items;
   if (item.kind === 'collage') return rearranged(items, id, { w: round(w) });
-  if (item.kind === 'text') return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
+  if (item.kind === 'text' || isSet(item)) return items.map((i) => (i === item ? { ...i, w: round(w) } : i));
   if (item.kind === 'mark') {
     const image = surfaceOf(items.find((i) => i.id === item.on), item);
     const was = boundsOf(item.points);
@@ -235,7 +239,7 @@ export function rearranged(items, id, patch) {
   return items.filter((i) => i.on !== id || !i.pic || after.has(i.pic)).map((i) => {
     if (i.id === id) return now;
     const [a, b] = [before.get(i.pic), after.get(i.pic)];
-    if (i.on !== id || !a || !b || (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)) return i;
+    if (i.on !== id || !i.points || !a || !b || (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)) return i;
     const points = i.points.map((v, k) => round(k % 2 ? now.y + b.y + ((v - was.y - a.y) * b.h) / a.h : now.x + b.x + ((v - was.x - a.x) * b.w) / a.w));
     return { ...i, points, ...boundsOf(points, i.width) };
   });
@@ -269,7 +273,9 @@ export function copied(items, ids, by = 24) {
   // A wire is copied when both of its ends are.
   items.forEach((i) => { if (i.kind === 'wire') { if (all.has(i.from) && all.has(i.to)) all.add(i.id); else all.delete(i.id); } });
   const names = new Map([...all].map((id) => [id, newId()]));
-  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.approved || i.approvals ? { approved: undefined, approvals: undefined } : {}), ...(i.task ? { task: undefined } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to), ...(i.fromPin ? { fromPin: names.get(i.fromPin) || i.fromPin } : {}) } : {}), ...(i.sources ? { sources: i.sources.map((id) => names.get(id) || id) } : {}) }));
+  // The pin of a picture on a collage split node begins with the id of the node that the picture is from.
+  const pinOf = (pin) => { const own = [...names].find(([id]) => pin === id || pin.startsWith(`${id}-`)); return own ? own[1] + pin.slice(own[0].length) : pin; };
+  const copies = items.filter((i) => all.has(i.id)).map((i) => ({ ...moveOne(items, all, i, by, by), id: names.get(i.id), ...(i.on ? { on: names.get(i.on) || i.on } : {}), ...(i.approved || i.approvals ? { approved: undefined, approvals: undefined } : {}), ...(i.task ? { task: undefined } : {}), ...(i.of ? { of: names.get(i.of) || i.of } : {}), ...(i.kind === 'wire' ? { from: names.get(i.from), to: names.get(i.to), ...(i.fromPin ? { fromPin: pinOf(i.fromPin) } : {}) } : {}), ...(i.order ? { order: i.order.map(pinOf) } : {}), ...(i.sources ? { sources: i.sources.map((id) => names.get(id) || id) } : {}) }));
   return { items: [...items, ...copies], ids: new Set([...ids].map((id) => names.get(id)).filter(Boolean)) };
 }
 
@@ -310,17 +316,24 @@ const careIn = (i) => ({
   ...(i.forApproval === true ? { forApproval: true } : {}),
   ...readApproved(i),
 });
+const PIN = /^[\w-]{1,130}$/; // Of a picture, with the id of its node.
+/** How a collage is arranged. Before there was a choice, pictures in a row were equally high, and those below each other equally wide. */
+function readLook(i) {
+  const oneOf = (list, v, other) => (list.some(([id]) => id === v) ? v : other);
+  const layout = oneOf(LAYOUTS, i.layout, 'rows');
+  return { layout, size: oneOf(SIZES, i.size, layout === 'stack' ? 'width' : 'height'), shape: oneOf(OUTLINES, i.shape, 'wide'), per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: oneOf(alignsFor(layout), i.align, 'top') };
+}
 /** Items from a file or the browser. A file can come from anywhere, so nothing in it is trusted. */
 export function readItems(raw) {
   const ids = new Set();
   const read = (Array.isArray(raw) ? raw : []).flatMap((i) => {
     if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id) || ENDS.includes(i.id) !== ENDS.includes(i.kind)) return null;
-    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(typeof i.fromPin === 'string' && ID.test(i.fromPin) ? { fromPin: i.fromPin } : {}), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
+    if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(typeof i.fromPin === 'string' && PIN.test(i.fromPin) ? { fromPin: i.fromPin } : {}), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
     if (ENDS.includes(i.kind)) { if (i.id !== i.kind || !isNumber(i.x) || !isNumber(i.y)) return null; ids.add(i.id); return { id: i.id, kind: i.kind, x: i.x, y: i.y, ...ENDS_SIZE }; }
     if (i.kind === 'part') {
       if (typeof i.on !== 'string' || (i.points !== undefined && !arePoints(i.points, 8))) return null;
       ids.add(i.id);
-      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...careIn(i) };
+      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...(typeof i.pic === 'string' && ID.test(i.pic) ? { pic: i.pic } : {}), ...careIn(i) };
       if (!i.points || ids.has(`${i.id}-1`)) return part;
       ids.add(`${i.id}-1`);
       const width = isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1];
@@ -333,16 +346,14 @@ export function readItems(raw) {
     if (i.kind === 'collage' && Array.isArray(i.pictures)) {
       const seen = new Set();
       const pictures = i.pictures.filter((p) => p && [p.id, p.src].every((v) => typeof v === 'string' && ID.test(v)) && [p.w, p.h].every((v) => isNumber(v) && v > 0) && !seen.has(p.id) && seen.add(p.id)).map(({ id, src, w, h, name, n }, k) => ({ id, src, w, h, ...(typeof name === 'string' && name ? { name } : {}), n: Number.isInteger(n) && n > 0 ? n : k + 1 }));
-      // Before there was a choice, pictures in a row were equally high, and those below each other equally wide.
-      const oneOf = (list, v, other) => (list.some(([id]) => id === v) ? v : other);
-      const layout = oneOf(LAYOUTS, i.layout, 'rows');
-      const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, layout, size: oneOf(SIZES, i.size, layout === 'stack' ? 'width' : 'height'), shape: oneOf(OUTLINES, i.shape, 'wide'), per: Number.isInteger(i.per) ? Math.min(MOST, Math.max(0, i.per)) : 0, gap: isNumber(i.gap) ? Math.min(LARGEST_GAP, Math.max(0, i.gap)) : 8, align: oneOf(alignsFor(layout), i.align, 'top') };
+      const made = { ...base, name: i.name || '', w: Math.max(20, i.w), pictures, ...readLook(i) };
       return { ...made, h: arrange(made).h };
     }
     if (i.kind === 'request') return { ...base, ...readRequest(i) };
     if (i.kind === 'approval') return { ...base, ...readApproval(i, (id) => ID.test(id)) };
     if (i.kind === 'merge') return { ...base, sources: [...new Set((Array.isArray(i.sources) ? i.sources : []).filter((id) => typeof id === 'string' && ID.test(id)))] };
-    if (i.kind === 'combine' || i.kind === 'split') return base;
+    if (i.kind === 'gather') { const { layout, size, shape, per, gap, align } = readLook(i); return { ...base, w: Math.max(20, i.w), layout, size, shape, per, gap, align, order: (Array.isArray(i.order) ? i.order : []).filter((k) => typeof k === 'string' && PIN.test(k)) }; }
+    if (i.kind === 'combine' || i.kind === 'split' || i.kind === 'spread') return base;
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };
     if (i.kind === 'stroke' && arePoints(i.points, 2)) return { ...base, points: i.points, color: colorOr(i.color, COLORS[0][1]), width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1] };
     if (i.kind === 'mark' && typeof i.of === 'string' && arePoints(i.points, i.shape === 'line' ? 4 : 8)) return { ...base, of: i.of, points: i.points, width: isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[1][1], ...(['ellipse', 'rect', 'line'].includes(i.shape) ? { shape: i.shape } : {}), ...(typeof i.pic === 'string' && ID.test(i.pic) ? { pic: i.pic } : {}) };
@@ -350,7 +361,7 @@ export function readItems(raw) {
   }).filter(Boolean);
   const images = new Set(read.filter(hasList).map((i) => i.id));
   const pictures = new Map(read.filter((i) => i.kind === 'collage').map((i) => [i.id, new Set(i.pictures.map((p) => p.id))])); // A stroke on a collage is on one of its pictures.
-  return settled(withoutLoose(read.filter((i) => !['part', 'mark'].includes(i.kind) || images.has(i.on)).filter((i) => i.kind !== 'mark' || !pictures.has(i.on) || pictures.get(i.on).has(i.pic)).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
+  return settled(withoutLoose(read.filter((i) => !['part', 'mark'].includes(i.kind) || images.has(i.on)).filter((i) => i.kind !== 'mark' || !pictures.has(i.on) || pictures.get(i.on).has(i.pic)).map((i) => { if (i.kind !== 'part' || !i.pic || pictures.get(i.on)?.has(i.pic)) return i; const { pic, ...rest } = i; return rest; }).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i))));
 }
 export const picturesIn = (items) => [...new Set(items.flatMap((i) => (i.kind === 'image' ? [i.src] : i.kind === 'collage' ? i.pictures.map((p) => p.src) : [])))];
 /** The same items with other pictures: names has the new id of each. */

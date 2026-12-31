@@ -10,6 +10,7 @@ import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
 import { withApproval } from '../src/lib/approval.js';
 import { cutReason, departmentIdOf, locate, mergeSources, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
+import { partsFor, picturesIn } from '../src/apps/concepts/sets.js';
 import { checked, matching, messageOf, openIn, openPerDepartment, taskFor } from '../src/apps/concepts/requests.js';
 import { addTask, makeTask, removeTask, tasksByKey, updateNode } from '../src/lib/graph.js';
 import { emptyMain } from '../src/lib/board.js';
@@ -451,4 +452,41 @@ test('Open requests are listed per department, and give a task what it needs', (
   const tasks = tasksByKey(['Sky', 'Paint the tower', 'Tower'].reduce((b, name) => addTask(b, makeTask(name)), emptyMain()));
   assert.equal(matching(tasks, '', 'Tower').at(-1).name, 'Sky');
   assert.deepEqual(matching(tasks, 'pain').map((t) => t.name), ['Paint the tower']);
+});
+
+const nth = (id, n, w = 100, h = 100) => ({ id, src: `s${id}`, w, h, n, name: `Shot ${n}` });
+const album = (id, ...pictures) => ({ ...c.makeCollage([]), id, pictures, layout: 'side', w: 400, gap: 0 });
+test('A collage can be taken apart and put together again, and every picture keeps its marks', () => {
+  const k = album('k', nth('1', 1), nth('2', 2));
+  const set = (kind, id) => ({ ...c.makeSet(kind, { x: 0, y: 0 }), id });
+  const p = { ...part('p', { id: 'k' }), pic: '2' };
+  const whole = part('q', { id: 'k' });
+  const items = [k, image('a', 0, 0), whole, p, { ...mark('m', 'q', { ...image('k', 0, 0), pic: '1' }), pic: '1' }, set('spread', 's'), set('gather', 'g'), text('t', 0, 0), text('u', 0, 0),
+    wire('1', 'k', 's'), wire('2', 's', 'g', { fromPin: 'k-2' }), wire('3', 'a', 'g'), wire('4', 's', 't', { fromPin: 'k-2' }), wire('5', 's', 'u', { fromPin: 'k-1' })];
+  const shown = (id, all = items) => picturesIn(all, id).map((o) => [o.id, o.n]);
+  assert.deepEqual([shown('s'), shown('g')], [[['k-1', 1], ['k-2', 2]], [['k-2', 1], ['a', 2]]]);
+  assert.deepEqual(shown('g', items.map((i) => (i.id === 'g' ? { ...i, order: ['a'] } : i))), [['a', 2], ['k-2', 1]]);
+  assert.deepEqual(['1', '2'].map((pic) => partsFor(items, { owner: 'k', pic }).map((i) => i.id).join('')), ['q', 'p']); // Also what is only drawn on it.
+  assert.deepEqual([...partsOf(items).numbers], [['q', 1], ['p', '2.1']]);
+  // What comes after a picture waits for the items of that one.
+  const done = items.map((i) => (i.id === 'p' ? { ...i, status: 'done' } : i));
+  const flow = flowOf(withEnds(done));
+  assert.deepEqual(['t', 'u', 's'].map((id) => flagOf(flow, id)), ['ready', 'todo', 'progress']);
+  assert.deepEqual(tidied(items), items);
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))).map((i) => ({ ...i, h: 0 })), items.map((i) => ({ ...i, h: 0 })));
+  // Without the picture, its item and the wires from its pin go too.
+  const less = tidied(c.rearranged(items, 'k', { pictures: [nth('1', 1)] }));
+  assert.deepEqual([find(less, 'p'), find(less, '2'), find(less, '4')], [undefined, undefined, undefined]);
+  assert.ok(find(less, 'q') && find(less, '5'));
+  // Copies show the pictures of the copy.
+  const twice = c.copied(items, ids('k', 's', 'g')).items;
+  const [k2, s2, g2] = ['collage', 'spread', 'gather'].map((kind) => twice.findLast((i) => i.kind === kind).id);
+  assert.deepEqual([shown(s2, twice), shown(g2, twice)], [[[`${k2}-1`, 1], [`${k2}-2`, 2]], [[`${k2}-2`, 1]]]);
+  // What can go where.
+  const bare = withEnds(items.filter((i) => i.kind !== 'wire'));
+  const problem = (from, to, pin, all = bare) => wireProblem(all, { id: from, pin }, { id: to });
+  assert.deepEqual([problem('t', 'g'), problem('p', 'g'), problem('a', 's'), problem('s', 'g')].map(Boolean), [true, true, true, true]);
+  assert.deepEqual([problem('k', 'g'), problem('a', 'g'), problem('k', 's'), problem('g', 's'), problem('g', 't')], [null, null, null, null, null]);
+  assert.match(problem('g', 's', undefined, withEnds(items)), /already/);
+  assert.match(problem('g2', 'g', undefined, withEnds([...items.filter((i) => i.id !== '1' && i.id !== '2'), set('gather', 'g2'), wire('8', 's', 'g2', { fromPin: 'a' }), wire('9', 'g', 's')])), /loop/);
 });
