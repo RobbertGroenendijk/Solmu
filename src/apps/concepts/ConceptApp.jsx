@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackupReminder, MoreMenu, ProjectMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
 import { Icon } from '../../components/Icons.jsx';
+import ProgressBar from '../../components/ProgressBar.jsx';
 import SettingsDialog from '../../components/SettingsDialog.jsx';
 import { downloadBlob } from '../../lib/files.js';
+import { setFlag } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { nameOf } from '../../lib/projects.js';
 import { isTeam } from '../../lib/shared.js';
@@ -12,11 +14,11 @@ import { saveBackup, saveProject } from '../everything.js';
 import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
-import { insideOf, isNode, widthOf } from './cards.js';
+import { ENDS, insideOf, isEnd, isNode, widthOf } from './cards.js';
+import { flowOf, inOrder, keepingEnds, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { asPicture, takeIn } from './pictures.js';
 import { useConcept } from './useConcept.js';
-import { wireProblem } from './wires.js';
 
 const USES = ['snap', 'grid-size', 'grid', 'reach', 'wheel', 'panel', 'remind']; // The settings that this app has something to do with.
 const TEXT = 260; // The width of a new text node.
@@ -24,9 +26,13 @@ const OPPOSITE = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const isTyping = (el) => el?.closest?.('input, textarea, select');
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** Nodes with images and text, and wires that show how they relate. */
+/** Nodes with images and text from a start to a done node, and wires that show how they relate. */
 export default function ConceptApp({ app, onApp, project, projects, onOpenProject, onManage }) {
-  const { items, change, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
+  const { items: kept, change, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
+  const items = useMemo(() => kept && withEnds(kept), [kept]);
+  const flow = useMemo(() => items && flowOf(items), [items]);
+  const isEmpty = !kept?.some((i) => !isEnd(i));
+  const [barsOpen, setBarsOpen] = useState(false);
   const [settings, setSetting] = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selected, choose] = useState(() => new Set());
@@ -35,7 +41,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const focused = items?.some((i) => i.id === lit) ? lit : null;
   const focus = (id) => { choose(new Set([id])); setLit(focused === id ? null : id); };
   const [isMarking, setMarking] = useState(false);
-  const [pen, setPen] = useState({ color: c.COLORS[2][1], width: c.WIDTHS[1][1], shape: 'free' });
+  const [pen, setPen] = useState({ color: null, width: c.WIDTHS[1][1], shape: 'free' });
   const [typing, setTyping] = useState(null); // The id of the text node that is being typed in.
   const [message, setMessage] = useMessage();
   const [pane, setPane] = useState(() => window.innerWidth > 760 && settings.panel === 'on');
@@ -47,6 +53,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   const chosen = (items || []).filter((i) => selected.has(i.id));
   const ids = new Set(chosen.map((i) => i.id));
+  const own = new Set(chosen.filter((i) => !isEnd(i)).map((i) => i.id)); // The ends always stay, and there is one of each.
   const focusSoon = (id) => setTimeout(() => { const el = document.getElementById(id); el?.focus(); el?.select(); }, 30);
   const nameSoon = () => { if (pane && window.innerWidth > 760) focusSoon('concept-name'); };
 
@@ -58,8 +65,10 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const at = !from ? spot : { x: spot.x - (dx < 0 ? w : dx ? 0 : w / 2), y: spot.y - (dy < 0 ? h : dy ? 0 : 22) };
     return { x: land(at.x), y: land(at.y) };
   };
-  /** The wire to a new node from the pin that it was pulled from, if any. */
-  const wireTo = (all, from, id) => (from && all.some((i) => i.id === from.id) ? [c.makeWire(from, { id, side: OPPOSITE[from.side || 'right'] })] : []);
+  /** The wire between a new node and the pin that it was pulled from, if any. */
+  const wireTo = (all, from, id) => (from && (ENDS.includes(from.id) || all.some((i) => i.id === from.id)) ? [c.makeWire(...inOrder(new Map(withEnds(all).map((i) => [i.id, i])), from, { id, side: OPPOSITE[from.side || 'right'] }))] : []);
+  /** The first node makes the ends go aside, so they have to come in view. */
+  const frameFirst = () => { if (isEmpty) setTimeout(() => canvas.current?.frame(), 80); };
 
   const waiting = useRef([]); // Where the pictures go that you are choosing now, and the pin they are for.
   const addFiles = async (files, spot = null, from = null) => {
@@ -85,6 +94,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
       });
       change((all) => [...all, ...placed, ...placed.flatMap((i) => wireTo(all, from, i.id))]);
       setSelected(new Set(placed.map((i) => i.id)));
+      frameFirst();
       if (placed.length === 1) nameSoon();
     }
     const lost = pictures.length - made.length;
@@ -94,6 +104,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     const made = { ...c.makeText({ ...insideOf('text', cornerAt(spot, TEXT, 90, from)), w: TEXT, h: 40 }, { size: 16, color: c.COLORS[0][1], fill: null }), text };
     change((all) => [...all, made, ...wireTo(all, from, made.id)]);
     setSelected(new Set([made.id]));
+    frameFirst();
     if (!text) setTyping(made.id);
   };
   const addNode = (kind, spot, from) => {
@@ -108,17 +119,24 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
   // ---- Parts and wires ----
 
-  const startMark = () => { setSelected(new Set()); setMarking(true); };
+  const startMark = (id) => {
+    setSelected(new Set());
+    setMarking(true);
+    if (id && window.innerWidth <= 760) canvas.current.frame(new Set([id])); // A finger needs the picture as large as it can be.
+  };
   /** A marked part, from a line that was drawn or the rectangle of a shape. */
   const addPart = (points, rect, image) => {
-    const part = points ? c.makePart(points, image, pen.color, pen.width) : rect && c.makeShape(pen.shape, rect, image, pen.color, pen.width);
+    const color = pen.color || c.nextColor(items, image.id);
+    const part = points ? c.makePart(points, image, color, pen.width) : rect && c.makeShape(pen.shape, rect, image, color, pen.width);
     if (!part) return;
     change((all) => [...all, part]);
     setMarking(false);
+    setPen({ ...pen, color: null }); // The next one gets a colour of its own again.
     setSelected(new Set([part.id]));
     nameSoon();
   };
-  const connect = (from, to) => {
+  const connect = (a, b) => {
+    const [from, to] = inOrder(new Map(items.map((i) => [i.id, i])), a, b);
     const problem = wireProblem(items, from.id, to.id);
     if (problem) { say(problem); return; }
     change((all) => [...all, c.makeWire(from, to)]);
@@ -134,21 +152,28 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     return Object.fromEntries(Object.entries({ ...i, ...patch }).filter(([, v]) => v !== undefined));
   }), true, group ? `${[...ids].join()} ${group}` : null);
   const remove = () => {
-    const marks = (items || []).filter((i) => ids.has(i.on) && !ids.has(i.id)).length;
-    change((all) => c.removed(all, ids));
+    if (!own.size) { say('The start and done nodes always stay.'); return; }
+    const gone = chosen.filter((i) => own.has(i.id));
+    const marks = items.filter((i) => own.has(i.on) && !own.has(i.id)).length;
+    change((all) => c.removed(all, own));
     setSelected(new Set());
-    say(`Deleted ${chosen.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', part: 'the part', wire: 'the wire' }[chosen[0].kind] : count(chosen.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', stroke: 'the line', text: 'the text node', part: 'the part', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
     front: () => change((all) => c.toFront(all, ids)),
     back: () => change((all) => c.toBack(all, ids)),
-    copy: () => { const made = c.copied(items, ids, 40); change(() => made.items); setSelected(made.ids); },
+    copy: () => { if (!own.size) return; const made = c.copied(kept, own, 40); change(() => made.items); setSelected(made.ids); },
   })[what]();
+  const mark = (id, flag) => change((all) => {
+    const { status } = setFlag(flowOf(withEnds(all)), id, flag).nodes.find((n) => n.id === id);
+    return all.map((i) => { if (i.id !== id) return i; const { status: was, ...rest } = i; return status === 'todo' ? rest : { ...rest, status }; });
+  });
+  const move = (dx, dy, group) => change((all) => c.moved(keepingEnds(all, withEnds(all), ids), ids, dx, dy), true, group);
   const rename = (id) => { setSelected(new Set([id])); setPane(true); focusSoon('concept-name'); };
 
   const savePicture = async () => {
-    if (!items?.length) { say('There is nothing here yet.'); return; }
+    if (isEmpty) { say('There is nothing here yet.'); return; }
     setSelected(new Set());
     await new Promise((done) => { setTimeout(done, 200); }); // Until it is drawn without a selection.
     try { downloadBlob(await asPicture(canvas.current.snapshot(), items), nameOf(project), 'png'); } catch { say('This could not be made into one picture.'); }
@@ -180,7 +205,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (key === ']') act('front');
     if (key === '[') act('back');
     const by = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
-    if (by) { e.preventDefault(); const far = e.shiftKey ? 20 : 2; change((all) => c.moved(all, ids, by[0] * far, by[1] * far)); }
+    if (by) { e.preventDefault(); const far = e.shiftKey ? 20 : 2; move(by[0] * far, by[1] * far); }
   };
   const paste = useRef(null);
   paste.current = (e) => {
@@ -227,17 +252,23 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas ref={canvas} items={items} isMarking={isMarking} pen={pen} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
-            onSelect={setSelected} onFocus={focus} onRename={rename} onMove={(dx, dy) => change((all) => c.moved(all, ids, dx, dy))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
+          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} pen={pen} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
+            onSelect={setSelected} onFocus={focus} onRename={rename} onMove={move} onFlag={mark} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={setMarking} onStartMark={startMark} onPart={addPart} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
-        {items?.length === 0 && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
+        {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
         {isMarking && !pane && <ConceptOptions pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} onStop={() => setMarking(false)} />}
-        <BackupReminder every={settings.remind} work={items} isHidden={Boolean(message)} onBackUp={backUp} />
+        <BackupReminder every={settings.remind} work={kept} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
       </main>
+      {items && (
+        <div className={`bars${barsOpen ? ' is-open' : ''}`} onClick={() => { if (window.innerWidth <= 760) setBarsOpen(!barsOpen); }}>
+          <button className="bars-toggle" aria-expanded={barsOpen} aria-label={barsOpen ? 'Make the bar thin' : 'Show progress in full'}><Icon name="down" /></button>
+          <ProgressBar graph={flow} one="concept" />
+        </div>
+      )}
       {pane && items && (
-        <ConceptPanel items={items} chosen={chosen} isMarking={isMarking} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} onStartMark={startMark} set={set} onAct={act} onClose={() => setPane(false)}
+        <ConceptPanel items={items} flow={flow} onFlag={mark} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} onStartMark={startMark} set={set} onAct={act} onClose={() => setPane(false)}
           onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'part' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
           onGo={(id) => { setSelected(new Set([id])); canvas.current.frame(new Set([id])); }} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
       )}

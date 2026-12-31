@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
-import { GREY, pinsOf, wireProblem, wiresOf } from '../src/apps/concepts/wires.js';
+import { flowOf, inOrder, keepingEnds, looseIn, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
+import { GREY, pinsOf, wiresOf } from '../src/apps/concepts/wires.js';
+import { cutReason, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
 
 const RED = '#ff5247';
@@ -92,7 +94,6 @@ test('A node has four pins, and a marked part has one behind its row', () => {
   assert.deepEqual([below.a.side, below.b.side], ['bottom', 'top']);
   assert.deepEqual([line('a', 't').color, line('p', 't').color, line('p', 't', { color: '#4fd16b' }).color], [GREY, RED, '#4fd16b']);
   assert.deepEqual([['a', 't'], ['t', 'a'], ['p', 't'], ['p', 'a'], ['a', 'a'], ['a', 'gone']].map(([from, to]) => Boolean(wireProblem(items, from, to))), [false, false, false, true, true, true]);
-  assert.ok(wireProblem([...items, wire('w', 'a', 't')], 't', 'a')); // The other way around is the same.
 });
 
 test('A part lights up with what it is connected to', () => {
@@ -139,4 +140,66 @@ test('Text breaks into lines as it does on screen', () => {
   const measure = (s) => s.length;
   assert.deepEqual(linesOf('one two three\n\nfour', 8, measure).map((l) => l.trimEnd()), ['one two', 'three', '', 'four']);
   assert.deepEqual(linesOf('abcdefghij kl', 4, measure).map((l) => l.trimEnd()), ['abcd', 'efgh', 'ij', 'kl']);
+});
+
+test('Every part of a picture gets a colour of its own', () => {
+  const [a, b] = [image('a', 0, 0), image('b', 900, 0)];
+  let items = [a, b];
+  for (let i = 0; i < 6; i += 1) items = [...items, { ...part(`p${i}`, a), color: c.nextColor(items, 'a') }];
+  const colors = items.slice(2).map((i) => i.color);
+  assert.equal(new Set(colors).size, 6);
+  assert.equal(c.nextColor(items, 'a'), colors[0]); // Around again.
+  assert.equal(c.nextColor(items, 'b'), colors[0]); // Another picture starts over.
+  assert.equal(c.nextColor(items.filter((i) => i.id !== 'p3'), 'a'), colors[3]); // One that is free again.
+});
+
+test('A board runs from a start to a done node, on either side of the rest', () => {
+  const kept = [image('a', 0, 0), text('t', 1000, 44)];
+  const all = withEnds(kept);
+  const [start, done] = ['start', 'done'].map((id) => find(all, id));
+  assert.ok(start.x + start.w < 0 && done.x > 1200);
+  assert.equal(withEnds([]).length, 2);
+  // They keep themselves aside until you move one, and only that one is kept.
+  assert.deepEqual(keepingEnds(kept, all, ids('a')), kept);
+  const moved = c.moved(keepingEnds(kept, all, ids('done')), ids('done'), 100, 0);
+  assert.deepEqual([moved.length, find(moved, 'done').x], [3, done.x + 100]);
+  const wired = [...moved, wire('1', 'start', 'a'), wire('2', 't', 'done')];
+  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(wired))), wired);
+  assert.equal(order(c.removed(wired, ids('a'))), 'tdone2');
+  assert.deepEqual(c.readItems([{ ...done, id: 'x' }, { ...image('start', 0, 0) }]), []);
+  assert.deepEqual(looseIn(flowOf(withEnds(wired))).map((l) => l.id), ['a out', 't in']);
+});
+
+test('Concepts have the same statuses as tasks', () => {
+  const a = image('a', 0, 0);
+  const flags = (items) => { const flow = flowOf(withEnds(items)); return ['a', 'b', 't', 'done'].map((id) => flagOf(flow, id)); };
+  const board = (...status) => [...[a, image('b', 900, 0), text('t', 1800, 0)].map((i, k) => (status[k] ? { ...i, status: status[k] } : i)), part('p', a), wire('1', 'p', 'b'), wire('2', 'b', 't')];
+  assert.deepEqual(flags(board()), ['ready', 'todo', 'todo', 'todo']);
+  assert.deepEqual(flags(board('done')), ['done', 'ready', 'todo', 'progress']);
+  assert.deepEqual(flags(board('cut')), ['cut', 'blocked', 'blocked', 'blocked']);
+  assert.deepEqual(flags(board('done', 'done', 'done')), ['done', 'done', 'done', 'done']);
+  assert.equal(cutReason(flowOf(withEnds(board('cut'))), 't'), '“a” was cut');
+  assert.deepEqual(needs(flowOf(withEnds(board())), 'b'), ['a']);
+  assert.deepEqual(c.readItems(board('review', 'cut')), board('review', 'cut'));
+  assert.equal(c.readItems([{ ...a, status: 'gone' }])[0].status, undefined);
+  // A wire has the colour of done work, unless it has one from its part.
+  const sizes = Object.fromEntries(['a', 'b', 't'].map((id) => [id, { w: 200, h: 90, head: 22, rows: { p: 60 } }]));
+  assert.deepEqual(wiresOf(board(), sizes, { flags: new Map([['a', 'done'], ['b', 'done']]) }).map((w) => w.color), [RED, '#62b86f']);
+});
+
+test('A wire goes from what comes first to what comes after', () => {
+  const [a, b] = [image('a', 0, 0), image('b', 900, 0)];
+  const items = withEnds([a, b, part('p', a), part('q', b)]);
+  const known = new Map(items.map((i) => [i.id, i]));
+  const first = (from, fromSide, to, toSide) => inOrder(known, { id: from, side: fromSide }, { id: to, side: toSide })[0].id;
+  assert.deepEqual([first('a', 'right', 'b', 'left'), first('b', 'left', 'a', 'right'), first('b', 'left', 'a'), first('a', 'top', 'b', 'top'), first('b', 'right', 'p'), first('p', undefined, 'q'), first('a', 'left', 'start', 'right'), first('done', 'left', 'a', 'right'), first('a', 'left', 'done', 'left')],
+    ['a', 'a', 'a', 'a', 'p', 'p', 'start', 'a', 'a']);
+  const wired = [...items, wire('1', 'p', 'b')];
+  assert.match(wireProblem(wired, 'q', 'a'), /loop/);
+  assert.ok(wireProblem(items, 'start', 'done') && wireProblem(items, 'a', 'start') && wireProblem(items, 'done', 'a') && !wireProblem(items, 'start', 'a'));
+  // A circle from before there were statuses stays, but doesn't count.
+  const flow = flowOf([...wired, wire('2', 'q', 'a')]);
+  assert.deepEqual(flow.wires.map((w) => w.id), ['1']);
+  assert.deepEqual([flagOf(flow, 'a'), flagOf(flow, 'b')], ['ready', 'todo']);
+  assert.deepEqual(turned(wire('1', 'a', 'b', { fromSide: 'top', color: RED })), { id: '1', kind: 'wire', from: 'b', to: 'a', toSide: 'top', color: RED });
 });

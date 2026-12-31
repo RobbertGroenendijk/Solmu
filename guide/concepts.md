@@ -1,10 +1,10 @@
 # Concept graph
 
-Image and text nodes, and wires that show how they relate. Open it with the menu at the top left. Every project has one, next to its task graph.
+Image and text nodes between a start and a done node, and wires that show how they relate. Open it with the menu at the top left. Every project has one, next to its task graph.
 
 This is a first version. Video, sharing with a team, and links to tasks are not there yet.
 
-![An image node with two marked parts, wired to another image node and to text nodes](images/concepts.png)
+![An image node with two marked parts, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
 
 ## Adding nodes
 
@@ -26,7 +26,7 @@ Click a node to give it a title and description in Parameters. They are shown at
 **Mark a part** to say something about one piece of the picture:
 
 1. Press **Mark a part** at the right of the picture, or press `C`.
-2. Choose **freehand**, **ellipse** or **rectangle**, with a colour and line width.
+2. Choose **freehand**, **ellipse** or **rectangle**, and a line width. Every new part gets a colour that the picture doesn't have yet. Pick one yourself if you want another.
 3. Draw around something. A freehand line closes by itself when you let go. For a shape, drag from one corner to the other. Hold `Shift` for a circle or square.
 
 The part gets the next number, on the picture and in the list at the right. Give it a title and description in Parameters.
@@ -37,7 +37,7 @@ Click the part again later to change its shape, colour, line width and fill, or 
 
 ## Text nodes
 
-A new text node is ready to type in. Click somewhere else when you are done, and double-click the text to change it. Parameters has the title, the font size and a colour for the whole node, like a sticky note.
+A new text node is ready to type in. Click somewhere else when you are done, and double-click the text to change it. Parameters has the status, the title, the font size and a colour for the whole node, like a sticky note.
 
 ## Wires
 
@@ -49,13 +49,34 @@ Pull a wire from any pin:
 - onto the middle of a node, to connect it at the side that fits best, also after you move things;
 - onto an empty spot, to add a node there that is connected right away.
 
-You can also click a pin and then click where the wire should go. A pin can have as many wires as you like. Wires have no direction, so it doesn't matter where you start.
+You can also click a pin and then click where the wire should go. A pin can have as many wires as you like.
 
-Wires from a part have the colour of that part. The others are grey. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or a part, its wires go too.
+**The arrow on a wire points at what comes after.** That is the node you pull the wire to. There are three exceptions: a wire from the left or top of a node leads to what comes *before* it, a marked part always comes first, and so does the start node. Click a wire and press **Turn around** if it should be the other way. Wires can't go around in a circle.
+
+Wires from a part have the colour of that part. The others are grey, green when they come from something done, and purple when it was cut. Click a wire to give it a colour or width of its own, and press `Delete` to remove it. When you delete a node or a part, its wires go too.
+
+## Statuses
+
+Image and text nodes have the same [statuses](user-guide.md#statuses) as tasks: to do, awaiting, in progress, in review, blocked, done and cut. Click the coloured square on a node to change it, or use Parameters.
+
+They follow the wires in the same way:
+
+- **Awaiting** comes by itself, when everything before a node is done. Until then the node says what it needs.
+- **Cutting** a node blocks everything after it that is not done.
+
+A marked part has no status of its own. What you wire to it waits for the whole node.
+
+The bar at the bottom shows how many concepts have each status. On a phone, tap it to see the numbers.
+
+## Start and done
+
+Every graph runs from a **start** node to a **done** node. Everything you add goes in between, and a faint line shows what has no wire on that side yet. The done node shows how all concepts together stand, just like on a task board.
+
+They move aside by themselves when you add or move nodes. Drag one, and it stays where you put it. They can't be deleted.
 
 ## Parameters
 
-The panel at the right shows what you clicked and everything you can change about it, as in the task graph. For nodes and parts it also lists what they are connected to. Click a name to go there.
+The panel at the right shows what you clicked and everything you can change about it, as in the task graph. For nodes and parts it also lists what they come after and what they lead to, with the status of each. Click a name to go there.
 
 Press `P` or the button at the top right to open or close it.
 

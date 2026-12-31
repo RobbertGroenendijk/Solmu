@@ -1,31 +1,37 @@
 import { Choice, ColorField, Slider } from '../../components/Fields.jsx';
-import { Icon } from '../../components/Icons.jsx';
+import { FlagMark, Icon } from '../../components/Icons.jsx';
+import { FlagChoices } from '../../components/FlagPicker.jsx';
 import Typed from '../../components/Typed.jsx';
-import { partsOf, titleOf } from './cards.js';
+import { flagName } from '../../config.js';
+import { cutReason, flagOf } from '../../lib/graph.js';
+import { isEnd, partsOf, titleOf } from './cards.js';
+import { turned, wireProblem } from './flow.js';
 import { COLORS, SHAPES, lettersOn } from './items.js';
 import { lookOf } from './wires.js';
 
-const NAMES = { image: 'Image node', part: 'Part', stroke: 'Line', text: 'Text node', wire: 'Wire' };
+const NAMES = { image: 'Image node', part: 'Part', stroke: 'Line', text: 'Text node', start: 'Start', done: 'Done', wire: 'Wire' };
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const Badge = ({ n, color }) => <i className="number-badge" style={{ background: color, color: lettersOn(color) }}>{n}</i>;
 
-/** What a node or part is wired to. */
-function Connected({ item, items, numbers, onGo, onRemove }) {
+const Standing = ({ flag }) => <i className={`dot flag-${flag}`} title={flagName(flag)}><FlagMark status={flag} /></i>;
+
+/** What a node or part is wired to: what it comes after, or what comes after it. */
+function Connected({ item, items, flow, numbers, isBefore, onGo, onRemove }) {
   const known = new Map(items.map((i) => [i.id, i]));
   // Of a picture, also what its parts go to.
   const isOwn = (id) => id === item.id || known.get(id)?.on === item.id;
-  const wires = items.filter((i) => i.kind === 'wire' && (isOwn(i.from) || isOwn(i.to)));
+  const wires = items.filter((i) => i.kind === 'wire' && isOwn(isBefore ? i.to : i.from));
   /** A text without a title goes by its first line, and a part by its picture as well. */
   const labelOf = (o) => (o.kind === 'text' && !o.name && o.text.trim().split('\n')[0]) || titleOf(o);
   return (
-    <div className="field"><span>Connected to</span>
-      {wires.length === 0 ? <p className="hint">Nothing yet. Pull a wire from {item.kind === 'part' ? 'the pin behind this part in the list' : 'one of the pins of this node'}.</p> : (
+    <div className="field"><span>{isBefore ? 'Comes after' : 'Leads to'}</span>
+      {wires.length === 0 ? <p className="hint">{isBefore ? 'Nothing. It can start right away.' : `Nothing yet. Pull a wire from ${item.kind === 'part' ? 'the pin behind this part in the list' : 'a pin of this node'}.`}</p> : (
         <ul className="box-nodes">
           {wires.map((w) => {
-            const other = known.get(isOwn(w.from) ? w.to : w.from);
+            const other = known.get(isBefore ? w.from : w.to);
             return other && (
               <li key={w.id}>
-                <button onClick={() => onGo(other.id)}>{other.kind === 'part' && <Badge n={numbers.get(other.id)} color={other.color} />}{labelOf(other)}</button>
+                <button onClick={() => onGo(other.id)}>{other.kind !== 'start' && <Standing flag={flagOf(flow, other.on || other.id)} />}{other.kind === 'part' && <Badge n={numbers.get(other.id)} color={other.color} />}{labelOf(other)}</button>
                 <button className="icon-button" title="Remove the wire" aria-label={`Remove the wire to ${labelOf(other)}`} onClick={() => onRemove(w.id)}><Icon name="close" /></button>
               </li>
             );
@@ -81,10 +87,15 @@ function TextFields({ item, set }) {
   );
 }
 
-function WireFields({ item, items, set }) {
-  const { color, width } = lookOf(item, new Map(items.map((i) => [i.id, i])));
+function WireFields({ item, items, flow, set, onTurn }) {
+  const known = new Map(items.map((i) => [i.id, i]));
+  const [from, to] = [known.get(item.from), known.get(item.to)];
+  const { color, width } = lookOf(item, known, flagOf(flow, from.on || from.id));
+  const problem = wireProblem(items.filter((i) => i !== item), item.to, item.from);
   return (
     <>
+      <p>“{titleOf(to)}” comes after “{titleOf(from)}”.</p>
+      <button className="button turn-wire" disabled={Boolean(problem) || from.kind === 'part'} title={from.kind === 'part' ? 'A wire always comes from a part, never to it' : problem || undefined} onClick={() => onTurn(turned(item))}>Turn around</button>
       <ColorField id={item.id} colors={COLORS} value={color} onChange={(c, isSliding) => set({ color: c }, isSliding && 'color')} />
       <Slider id={item.id} name="Line width" unit=" px" min={1} max={20} value={width} onChange={(w) => set({ width: w }, 'width')} />
       <button className="button" disabled={!item.color && !item.width} onClick={() => set({ color: undefined, width: undefined })}>As usual</button>
@@ -93,10 +104,11 @@ function WireFields({ item, items, set }) {
 }
 
 /** The panel at the side: what is selected, or how to mark a part while you do that. */
-export default function ConceptPanel({ items, chosen, isMarking, pen, onPen, focused, onFocus, onStartMark, set, onShape, onSize, onGo, onRemoveWire, onAct, onClose }) {
+export default function ConceptPanel({ items, flow, chosen, isMarking, pen, onPen, focused, onFocus, onStartMark, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onAct, onClose }) {
   const { parts, numbers } = partsOf(items);
   const item = !isMarking && chosen.length === 1 ? chosen[0] : null;
   const title = isMarking ? 'Mark a part' : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
+  const reason = item && !item.on && ['image', 'text', 'done'].includes(item.kind) ? cutReason(flow, item.id) : null;
   const total = (kind) => items.filter((i) => i.kind === kind).length;
   const colored = chosen.filter((i) => i.points || i.kind === 'wire');
   return (
@@ -107,7 +119,8 @@ export default function ConceptPanel({ items, chosen, isMarking, pen, onPen, foc
           <>
             <p className="hint">{pen.shape === 'free' ? 'Draw around something on a picture. The line closes by itself.' : 'Drag over something on a picture. Hold Shift for a square or circle.'}</p>
             <Choice name="Shape" options={SHAPES} value={pen.shape} onChange={(shape) => onPen({ shape })} />
-            <ColorField colors={COLORS} value={pen.color} onChange={(color) => onPen({ color })} />
+            <ColorField colors={COLORS} value={pen.color || ''} onChange={(color) => onPen({ color: pen.color === color ? null : color })} />
+            {!pen.color && <p className="hint">Every part gets a new colour by itself. Pick one to decide for this part.</p>}
             <Slider name="Line width" unit=" px" min={1} max={30} value={pen.width} onChange={(width) => onPen({ width })} />
           </>
         )}
@@ -117,13 +130,21 @@ export default function ConceptPanel({ items, chosen, isMarking, pen, onPen, foc
             <p className="hint">Click a node, a part or a wire to change it. Pull wires from the pins to show how things relate.</p>
           </>
         )}
+        {item && ['image', 'text'].includes(item.kind) && !item.on && (
+          <div className="field"><span>Status</span>
+            <div className="segments" role="group" aria-label="Status"><FlagChoices graph={flow} id={item.id} onPick={(flag) => onFlag(item.id, flag)} /></div>
+          </div>
+        )}
+        {reason && <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the wire.</p>}
+        {item?.kind === 'start' && <p className="hint">Everything begins here. A faint line shows what has nothing else before it.</p>}
+        {item?.kind === 'done' && <><div className="field"><span>Status</span><p className="merge-status"><Standing flag={flagOf(flow, 'done')} />{flagName(flagOf(flow, 'done'))}</p></div><p className="hint">Shows how all concepts together stand.</p></>}
         {item?.kind === 'image' && <ImageFields item={item} parts={parts.get(item.id) || []} {...{ set, focused, onFocus, onStartMark, onSize }} />}
         {item?.kind === 'part' && <PartFields item={item} isFocused={focused === item.id} {...{ set, onFocus, onShape }} />}
         {item?.kind === 'text' && <TextFields {...{ item, set }} />}
-        {item?.kind === 'wire' && <WireFields {...{ item, items, set }} />}
+        {item?.kind === 'wire' && <WireFields {...{ item, items, flow, set, onTurn }} />}
         {!isMarking && (item?.kind === 'stroke' || (!item && colored.length > 0)) && <ColorField colors={COLORS} value={colored[0].color || ''} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />}
-        {item && ['image', 'part', 'text'].includes(item.kind) && !(item.kind === 'text' && item.on) && <Connected item={item} items={items} numbers={numbers} onGo={onGo} onRemove={onRemoveWire} />}
-        {!isMarking && chosen.length > 0 && (
+        {item && ['image', 'part', 'text', 'start', 'done'].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'part')).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, numbers, isBefore, onGo }} onRemove={onRemoveWire} />)}
+        {!isMarking && chosen.some((i) => !isEnd(i)) && (
           <div className="concept-acts">
             {chosen.some((i) => !['wire', 'part'].includes(i.kind)) && <><button className="button" onClick={() => onAct('front')}><Icon name="front" />To front</button><button className="button" onClick={() => onAct('back')}><Icon name="back" />To back</button></>}
             {chosen.some((i) => i.kind !== 'wire') && <button className="button" onClick={() => onAct('copy')}><Icon name="copy" />Duplicate</button>}

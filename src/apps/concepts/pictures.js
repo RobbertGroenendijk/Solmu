@@ -89,7 +89,7 @@ export async function asPicture({ box, view, wires }, items) {
     linesOf(el.textContent, r.w - padX * 2 + 0.5, (s) => c.measureText(s).width).forEach((part, k) => c.fillText(part, r.x + padX, r.y + padY + (k + 0.5) * high));
   };
 
-  wires.forEach((i) => line(i.d, i.color, i.width));
+  wires.forEach((i) => { line(i.d, i.color, i.width); if (i.arrow) { c.fillStyle = i.color; c.fill(new Path2D(i.arrow)); } });
   loose.forEach(mark);
   for (const node of nodes) {
     Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
@@ -104,6 +104,18 @@ export async function asPicture({ box, view, wires }, items) {
         c.save();
         c.translate(r.x - image.x, r.y - image.y);
         items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
+        c.restore();
+      } else if (el.dataset.draw === 'flag') {
+        block(r, style);
+        c.save();
+        c.translate(r.x + r.w / 2 - 8.5, r.y + r.h / 2 - 8.5);
+        c.scale(17 / 16, 17 / 16);
+        for (const part of el.querySelectorAll('path, circle')) {
+          const shape = part.tagName === 'path' ? new Path2D(part.getAttribute('d')) : new Path2D();
+          if (part.tagName === 'circle') shape.arc(...['cx', 'cy', 'r'].map((a) => Number(part.getAttribute(a))), 0, Math.PI * 2);
+          if (part.getAttribute('fill') !== 'none') { c.fillStyle = style.color; c.fill(shape); }
+          if (part.getAttribute('stroke')) { Object.assign(c, { strokeStyle: style.color, lineWidth: Number(part.getAttribute('stroke-width')) || 1, lineCap: 'butt', lineJoin: 'miter' }); c.stroke(shape); }
+        }
         c.restore();
       } else if (el.dataset.draw === 'text') text(el, r, style);
       else { block(r, style); if (el.dataset.draw === 'badge') text(el, r, style, true); }

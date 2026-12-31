@@ -7,13 +7,13 @@ export const ShapeButtons = ({ value, onPick }) => (
   </div>
 );
 
-/** While you mark parts of a picture: how the next one looks. */
+/** While you mark parts of a picture: how the next one looks. Without a colour it gets a new one. */
 export default function ConceptOptions({ pen, onPen, onStop }) {
   return (
     <div className="concept-options" role="toolbar" aria-label="Mark a part">
       <ShapeButtons value={pen.shape} onPick={(shape) => onPen({ shape })} />
       <div className="option-colors" role="group" aria-label="Colour">
-        {COLORS.map(([name, color]) => <button key={color} style={{ '--color': color }} title={name} aria-label={name} aria-pressed={pen.color === color} onClick={() => onPen({ color })} />)}
+        {COLORS.map(([name, color]) => <button key={color} style={{ '--color': color }} title={name} aria-label={name} aria-pressed={pen.color === color} onClick={() => onPen({ color: pen.color === color ? null : color })} />)}
       </div>
       <div className="option-steps" role="group" aria-label="Line width">
         {WIDTHS.map(([name, width], i) => <button key={name} title={name} aria-label={`Line width: ${name}`} aria-pressed={pen.width === width} onClick={() => onPen({ width })}><i style={{ '--dot': `${[5, 9, 15][i]}px` }} /></button>)}

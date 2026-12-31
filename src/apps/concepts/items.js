@@ -7,13 +7,24 @@
 //                  is the first one again, color, width, name, about, and on (the id of its image). shape is 'ellipse' or 'rect', or
 //                  nothing when it was drawn by hand. fill is how much of the colour is in it, in %. x, y, w and h are around it
 //   kind 'text'    a text node: name, text, color, size, and fill (the colour of the node, or null)
-//   kind 'wire'    from and to (the ids of nodes or parts), with fromSide and toSide when it is on a pin that was chosen. color and
+//   kind 'start' and 'done', with that as their id: the ends of the board, once you moved them. See flow.js
+//   kind 'wire'    from and to (the ids of nodes or parts, or of the ends; to comes after from), with fromSide and toSide when it is on a pin that was chosen. color and
 //                  width are only there when they differ from the usual ones. It has no place of its own, see wires.js
+// Image and text nodes have a status like tasks do. Nothing means to do.
 // From before there were nodes, these can still be there: kind 'stroke', a line that was drawn on a picture or next to it, and texts
 // with on, that were written on a picture.
+import { FLAGS } from '../../config.js';
 import { newId } from '../../lib/graph.js';
+import { ENDS, ENDS_SIZE } from './cards.js';
 
 export const COLORS = [['White', '#ffffff'], ['Black', '#1b1b1b'], ['Red', '#ff5247'], ['Orange', '#ff9d2e'], ['Yellow', '#ffe14d'], ['Green', '#4fd16b'], ['Blue', '#4aa8ff'], ['Violet', '#b58cff']];
+const FRESH = ['Red', 'Blue', 'Yellow', 'Green', 'Violet', 'Orange'].map((name) => COLORS.find(([n]) => n === name)[1]); // Those that stand out from each other come first.
+/** The colour for the next part of a picture: one that it doesn't have yet, or else the one it has the least. */
+export function nextColor(items, image) {
+  const used = items.filter((i) => i.kind === 'part' && i.on === image).map((i) => i.color);
+  const times = FRESH.map((color) => used.filter((u) => u === color).length);
+  return FRESH[times.indexOf(Math.min(...times))];
+}
 export const WIDTHS = [['Thin', 2], ['Medium', 4], ['Thick', 9]];
 export const SHAPES = [['free', 'Freehand'], ['ellipse', 'Ellipse'], ['rect', 'Rectangle']];
 /** Black or white letters, whichever can be read best on a colour. */
@@ -142,8 +153,8 @@ export const withMarks = (items, ids) => new Set(items.filter((i) => ids.has(i.i
 /** Without wires that lost what they were connected to. */
 const withoutLoose = (items) => {
   const there = new Map(items.map((i) => [i.id, i.kind]));
-  const isEnd = (id) => ['image', 'text', 'part'].includes(there.get(id));
-  const isLoose = (i) => i.kind === 'wire' && !(isEnd(i.from) && isEnd(i.to));
+  const canWire = (id) => ENDS.includes(id) || ['image', 'text', 'part'].includes(there.get(id));
+  const isLoose = (i) => i.kind === 'wire' && !(canWire(i.from) && canWire(i.to));
   return items.some(isLoose) ? items.filter((i) => !isLoose(i)) : items;
 };
 
@@ -231,10 +242,11 @@ const colorOr = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 export function readItems(raw) {
   const ids = new Set();
   const read = (Array.isArray(raw) ? raw : []).map((i) => {
-    if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id)) return null;
+    if (!i || typeof i.id !== 'string' || !ID.test(i.id) || ids.has(i.id) || ENDS.includes(i.id) !== ENDS.includes(i.kind)) return null;
     if (i.kind === 'wire') { if (!ID.test(i.from) || !ID.test(i.to)) return null; ids.add(i.id); return { id: i.id, kind: 'wire', from: String(i.from), to: String(i.to), ...(SIDES.includes(i.fromSide) ? { fromSide: i.fromSide } : {}), ...(SIDES.includes(i.toSide) ? { toSide: i.toSide } : {}), ...(colorOr(i.color, null) ? { color: i.color } : {}), ...(isNumber(i.width) && i.width > 0 ? { width: i.width } : {}) }; }
+    if (ENDS.includes(i.kind)) { if (i.id !== i.kind || !isNumber(i.x) || !isNumber(i.y)) return null; ids.add(i.id); return { id: i.id, kind: i.kind, x: i.x, y: i.y, ...ENDS_SIZE }; }
     if (![i.x, i.y, i.w, i.h].every(isNumber) || i.w < 0 || i.h < 0) return null;
-    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}) };
+    const base = { id: i.id, kind: i.kind, x: i.x, y: i.y, w: i.w, h: i.h, ...(typeof i.on === 'string' && i.kind !== 'image' ? { on: i.on } : {}), ...(typeof i.name === 'string' && i.name && i.kind !== 'stroke' ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about && ['image', 'part'].includes(i.kind) ? { about: i.about } : {}), ...(['image', 'text'].includes(i.kind) && i.status !== 'todo' && FLAGS.some((f) => f.id === i.status) ? { status: i.status } : {}) };
     ids.add(i.id);
     if (i.kind === 'image' && typeof i.src === 'string' && /^[\w-]{1,60}$/.test(i.src)) return { ...base, src: i.src, name: i.name || '' };
     if (i.kind === 'text' && typeof i.text === 'string') return { ...base, text: i.text, color: colorOr(i.color, COLORS[0][1]), fill: i.fill ? colorOr(i.fill, null) : null, size: isNumber(i.size) && i.size > 0 ? i.size : 16 };

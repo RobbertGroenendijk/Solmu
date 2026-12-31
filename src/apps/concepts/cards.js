@@ -6,13 +6,16 @@
 export const EDGE = 8; // Around a picture.
 export const LIST = 236; // The width of the list next to it.
 const HEAD = 44;
+export const ENDS = ['start', 'done']; // The ids and kinds of the two ends of a board.
+export const ENDS_SIZE = { w: 140, h: HEAD };
 const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp)$/i;
 
 /** The title of a node, or what something is called in a list. */
-export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled part', stroke: 'Line', wire: 'Wire' }[item.kind];
-export const isNode = (item) => item.kind === 'image' || (item.kind === 'text' && !item.on);
+export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', text: 'Text', part: 'Untitled part', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
+export const isEnd = (item) => ENDS.includes(item.kind);
+export const isNode = (item) => item.kind === 'image' || isEnd(item) || (item.kind === 'text' && !item.on);
 /** The corner of a node, and the other way around: where its picture or text is kept when the node is at a spot. */
-export const cornerOf = (item) => ({ x: item.x - (item.kind === 'image' ? EDGE : 0), y: item.y - HEAD });
+export const cornerOf = (item) => ({ x: item.x - (item.kind === 'image' ? EDGE : 0), y: item.y - (isEnd(item) ? 0 : HEAD) });
 export const insideOf = (kind, { x, y }) => ({ x: x + (kind === 'image' ? EDGE : 0), y: y + HEAD });
 export const widthOf = (item) => (item.kind === 'image' ? item.w + 2 * EDGE + LIST : item.w);
 

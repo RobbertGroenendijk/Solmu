@@ -1,5 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { cornerOf, titleOf, widthOf } from './cards.js';
+import { FlagMark } from '../../components/Icons.jsx';
+import { flagName } from '../../config.js';
+import { cornerOf, isEnd, titleOf, widthOf } from './cards.js';
 import { lettersOn, lineOf, loopOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
 import { SIDES } from './wires.js';
@@ -60,9 +62,10 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
 
 /**
  * An image node or text node. marks is everything on the picture, and parts those of it that are in the list. chosen is the part or
- * line that is selected, and focused the part that is lit. live is what is drawn on it now, with pen.
+ * line that is selected, and focused the part that is lit. live is what is drawn on it now, with pen. flag is how it stands, reason why it
+ * is blocked, and waiting the names of what it needs first.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, reason, waiting, onFlag, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -77,17 +80,23 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
     return () => watch.disconnect();
   });
   const isImage = item.kind === 'image';
+  const isText = item.kind === 'text';
   const { x, y } = cornerOf(item);
   const lit = focused && marks.find((m) => m.id === focused);
-  const filled = !isImage && item.fill;
+  const filled = isText && item.fill;
+  const onColor = filled ? { color: lettersOn(filled) } : undefined;
   return (
-    <article ref={ref} className={`node concept-node${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
+    <article ref={ref} className={`node concept-node${isEnd(item) ? ` node-${item.kind}` : ''}${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isTarget ? ' is-target' : ''}${isRefused ? ' is-refused' : ''}`} data-item={item.id} data-node data-draw="card"
       style={{ left: x, top: y, width: widthOf(item), background: filled || undefined }}>
       <header className="node-head" data-title data-draw="box" style={filled ? { background: darker(filled), color: lettersOn(filled) } : undefined}>
-        <div className="node-title"><strong data-draw="text" className={item.name ? '' : 'is-unnamed'}>{titleOf(item)}</strong></div>
+        <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) ? '' : 'is-unnamed'}>{titleOf(item)}</strong></div>
+        {(isImage || isText) && <button type="button" className={`flag flag-${flag}`} data-draw="flag" aria-haspopup="menu" title={`${flagName(flag)}. Click to change.`} aria-label={`${titleOf(item)}: ${flagName(flag)}. Change.`} onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>}
+        {item.kind === 'done' && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
       {isImage && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
+      {reason && <p className="node-text stopped" data-draw="text" style={onColor}>Blocked: {reason}</p>}
+      {waiting && <p className="node-text waiting" data-draw="text" style={onColor}>Needs {waiting}</p>}
       {isImage && (
         <div className="concept-body">
           <div className="concept-picture" data-picture={item.id} data-draw="picture" style={{ width: item.w, height: item.h }}>
@@ -111,9 +120,9 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
           </div>
         </div>
       )}
-      {!isImage && (isTyping ? <TextField item={item} onDone={onTyped} />
+      {isText && (isTyping ? <TextField item={item} onDone={onTyped} />
         : <div className={`concept-text${item.text ? '' : ' is-unnamed'}`} data-draw="text" style={{ fontSize: item.size, color: item.color }}>{item.text || 'Double-click to type'}{item.text.endsWith('\n') && ' '}</div>)}
-      {!isImage && isSelected && canResize && <i className="concept-corner is-wide" data-handle={item.id} title="Make it wider" />}
+      {isText && isSelected && canResize && <i className="concept-corner is-wide" data-handle={item.id} title="Make it wider" />}
     </article>
   );
 }, isSame);
