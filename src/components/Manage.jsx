@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '../config.js';
 import { COLORS, allDepartments, currentDepartments, departmentOf, learnDepartments, makeDepartment, nameOf as departmentName, setDepartments } from '../lib/departments.js';
-import { copyExtras, forgetExtras, putExtras, saveBackup, saveProject } from '../apps/everything.js';
+import { copyExtras, forgetExtras, putExtras, putTemplates, saveBackup, saveProject } from '../apps/everything.js';
 import { browserBackup, isBackup, readBackup } from '../lib/backups.js';
 import { loadTemplates, saveTemplates } from '../lib/templates.js';
 import { momentOf } from './Talk.jsx';
@@ -59,7 +59,7 @@ function Project({ project, stats, isOpen, isOnly, team, onOpen, onChange, onDup
         <span className="project-tools">
           {/* A copy is open to the team until a manager limits it, so only they copy a limited project. */}
           {(!isLimited || team.isAdmin) && <button className="button is-quiet" onClick={onDuplicate}>Duplicate</button>}
-          <button className="button is-quiet" onClick={() => saveProject(project, load(project.id).board)}>Export</button>
+          <button className="button is-quiet" onClick={async () => { const lacks = await saveProject(project, load(project.id).board); if (lacks) onMessage(lacks); }}>Export</button>
           <button className="button is-quiet" disabled={isOnly} title={isOnly ? 'There is always one project' : undefined} onClick={() => setAsking(true)}>Delete</button>
         </span>
       </div>
@@ -115,12 +115,13 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
         ...list.filter((p) => !a.projects.some((o) => o.id === p.id)).map((p) => ({ id: p.id, name: p.name, departments: p.uses }))],
     }));
     const failed = list.filter((p) => !save({ board: p.board, path: [] }, p.id));
+    putTemplates(restoring).catch(() => {});
     list.forEach((p) => putExtras(p.id, p).catch(() => onMessage('There was no room in this browser for the concept graphs.')));
     setRestoring(null);
     onRefresh();
     onMessage(failed.length ? `There was no room in this browser for ${failed.map((p) => `“${nameOf(p)}”`).join(', ')}.` : `Restored ${count(list.length, 'project')}.`);
   };
-  const backUp = async () => { if (!await saveBackup()) onMessage('The concept graphs could not be read, so they are not in this backup.'); };
+  const backUp = async () => { const lacks = await saveBackup(); if (lacks) onMessage(lacks); };
   const focusName = (id) => setTimeout(() => { const el = document.getElementById(`name-${id}`); el?.focus(); el?.select(); }, 30);
   const add = (project, board) => {
     onChange((a) => ({ ...a, projects: [...a.projects, project] }));

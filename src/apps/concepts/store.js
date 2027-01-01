@@ -3,7 +3,8 @@
 //   canvases   by the id of the project: { items, rev }
 //   pictures   by their own id: { blob, w, h, at }
 //   earlier    canvases as they were before collages had a board inside
-// Version 2 has those. A tab that is still open with an older Solmu can't save any more then, so it can't take that away either.
+// Version 2 has those, and 3 is from when there were palettes, links, videos, boxes and comments. A tab that is still open with an older
+// Solmu can't save any more then, so it can't take away what it doesn't know.
 import { departmentsFor, learnDepartments } from '../../lib/departments.js';
 import { newId } from '../../lib/graph.js';
 import { everyOf } from './nest.js';
@@ -14,9 +15,10 @@ let opened = null;
 function open() {
   opened ||= new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) { reject(new Error('No storage')); return; }
-    const ask = indexedDB.open('solmu-concepts', 2);
+    const ask = indexedDB.open('solmu-concepts', 3);
     ask.onupgradeneeded = ({ oldVersion }) => {
       if (!oldVersion) { ask.result.createObjectStore('canvases'); ask.result.createObjectStore('pictures'); }
+      if (oldVersion >= 2) return;
       const earlier = ask.result.createObjectStore('earlier');
       if (oldVersion) ask.transaction.objectStore('canvases').openCursor().onsuccess = ({ target: { result: at } }) => { if (!at) return; earlier.put(at.value, at.key); at.continue(); };
     };
@@ -112,22 +114,27 @@ export async function tidyPictures(now = Date.now()) {
 // ---- In a file, with the pictures as text ----
 
 const asText = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
-const PICTURE = /^data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/;
+const PICTURE = /^data:(image\/(png|jpeg|webp|gif|avif)|video\/(mp4|webm|quicktime|ogg|x-m4v));base64,/;
+const ROOM = 200e6; // Bytes of videos in one file. A browser can't make one that is much larger.
+export const roomForVideos = () => ({ left: ROOM, isLacking: false });
 
-/** { items, pictures: { id: { data, w, h } }, departments }, or null when there is nothing on the canvas. */
-export async function canvasFile(project) {
+/** { items, pictures: { id: { data, w, h } }, departments }, or null when there is nothing on the canvas. Videos that there is no room for are left out, and room says so. */
+export async function canvasFile(project, room = roomForVideos()) {
   const { items } = await loadCanvas(project);
   if (!items.length) return null;
   const pictures = {};
   for (const id of picturesIn(items)) {
     const p = await loadPicture(id); // eslint-disable-line no-await-in-loop
+    const isVideo = p?.blob.type.startsWith('video/');
+    if (isVideo && p.blob.size > room.left) { room.isLacking = true; continue; }
+    if (isVideo) room.left -= p.blob.size;
     if (p) pictures[id] = { data: await asText(p.blob), w: p.w, h: p.h }; // eslint-disable-line no-await-in-loop
   }
   // With the departments in it, for a browser that doesn't have those.
   return { items, pictures, departments: departmentsFor({ nodes: everyOf(items).flatMap((i) => [i.department, ...(i.departments || [])]).filter(Boolean).map((department) => ({ department })) }) };
 }
-/** Puts such a canvas in a project, in place of what is there. */
-export async function putCanvas(project, file) {
+/** Puts such a canvas in a project, in place of what is there. With put, that says what becomes of the items and what is there. */
+export async function putCanvas(project, file, put = (items) => items) {
   const items = readItems(file?.items);
   if (!items.length) return;
   learnDepartments(file.departments);
@@ -136,9 +143,11 @@ export async function putCanvas(project, file) {
     const p = file.pictures?.[id];
     if (!PICTURE.test(p?.data)) continue;
     const [head, body] = p.data.split(',');
-    const blob = new Blob([Uint8Array.from(atob(body), (c) => c.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) });
+    let bytes;
+    try { bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0)); } catch { continue; }
+    const blob = new Blob([bytes], { type: head.slice(5, head.indexOf(';')) });
     names.set(id, await addPicture({ blob, w: Number(p.w) || 0, h: Number(p.h) || 0 })); // eslint-disable-line no-await-in-loop
   }
   const now = await loadCanvas(project);
-  await saveCanvas(project, withPictures(items, names), now);
+  await saveCanvas(project, put(withPictures(items, names), now.items), now);
 }

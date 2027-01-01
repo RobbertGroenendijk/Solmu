@@ -38,12 +38,37 @@ const PARTS = [
   ]],
 ];
 
+const CONCEPTS = [
+  ['Text and patterns', [
+    ['tower', 'Text anywhere in a name, description, text or department'],
+    ['"low sun"', 'Words that belong together'],
+    ['night*', 'Names that start with “night”. The * is any text'],
+    ['?ight', 'The ? is exactly one character'],
+  ]],
+  ['Where it is', [
+    ['depth:1', 'Only on the main board'],
+    ['depth:2+', 'In lists of items and inside collages'],
+    ['in:moods', 'Everything in a collage or list, however deep'],
+  ]],
+  ['What it is', [
+    ['dept:concept', `Department: ${departments().map((d) => d.name).join(', ')}`],
+    ['status:review', `Status: ${FLAGS.map((f) => f.name).join(', ')}`],
+    ['has:comments', 'Something was said about it. Also has:description, has:department and has:items'],
+    ['desc:river', 'Only in the description or text. Also name:'],
+  ]],
+  ['Putting it together', [
+    ['dept:concept,vfx', 'A comma means one or the other'],
+    ['depth:2 status:done', 'A space means both'],
+    ['depth:1 -status:done', 'A minus means not'],
+  ]],
+];
+
 /** Explains what can be typed in the search bar. The rules themselves are in lib/search.js. */
-export default function SearchHelp({ onTry }) {
+export default function SearchHelp({ one, onTry }) {
   return (
     <div className="search-results search-help" role="region" aria-label="How to search">
-      <p>Press an example to try it. Matching tasks stay bright on the board while the rest fades. Press outside the list to see it, and the cross to stop.</p>
-      {PARTS.map(([title, examples]) => (
+      <p>Press an example to try it. Matching {one}s stay bright on the board while the rest fades. Press outside the list to see it, and the cross to stop.</p>
+      {(one === 'concept' ? CONCEPTS : PARTS).map(([title, examples]) => (
         <section key={title}>
           <h3>{title}</h3>
           <ul>

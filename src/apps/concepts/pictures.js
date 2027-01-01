@@ -1,12 +1,12 @@
 // Pictures going in, from files, and the whole canvas going out as one.
 import { titleOf } from './cards.js';
-import { pathOf } from './items.js';
-import { SCENES, pictureId, svgOf } from './scenes.js';
+import { FONT, isClosed, pathOf } from './items.js';
+import { CLIP, SCENES, pictureId, svgOf } from './scenes.js';
 import { addPicture, addressOf, loadPicture } from './store.js';
 
 const LARGEST = 2560; // Pixels on the longest side. Larger pictures are made smaller, so that a canvas stays quick.
 const KEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
-export const FONT = "'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif";
+
 export const LINE = 1.3; // The height of a line of text, times its size.
 
 const asBlob = (canvas, type, quality) => new Promise((resolve, reject) => { canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Too large'))), type, quality); });
@@ -30,8 +30,29 @@ export async function takeIn(file, id = undefined) {
   } finally { URL.revokeObjectURL(address); }
 }
 
-/** Draws the pictures of the example, those that are not there yet. */
+export const LARGEST_VIDEO = 50; // MB. Everything also has to fit in a backup.
+/** The same for a video. */
+export async function takeVideo(file, id = undefined) {
+  if (file.size > LARGEST_VIDEO * 1024 * 1024) throw Object.assign(new Error('Too large'), { isLarge: true });
+  const address = URL.createObjectURL(file);
+  try {
+    const video = Object.assign(document.createElement('video'), { muted: true, preload: 'metadata' });
+    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = () => reject(new Error('Not a video')); setTimeout(() => reject(new Error('Not a video')), 15000); video.src = address; });
+    const [w, h] = [video.videoWidth, video.videoHeight];
+    if (!w || !h) throw new Error('Nothing to see');
+    const blob = new Blob([file], { type: VIDEO.test(file.type) ? file.type : 'video/mp4' });
+    return { src: await addPicture({ blob, w, h }, id), w, h, name: titleOf({ kind: 'video', name: file.name }) };
+  } finally { URL.revokeObjectURL(address); }
+}
+const VIDEO = /^video\/(mp4|webm|quicktime|ogg|x-m4v)$/;
+export const isVideo = (file) => file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
+
+/** Draws the pictures of the example, and keeps its video, when they are not there yet. */
 export async function drawExample() {
+  if (!await loadPicture(CLIP)) {
+    const { default: clip } = await import('./clip.js');
+    await addPicture({ blob: new Blob([Uint8Array.from(atob(clip.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'video/mp4' }), w: 480, h: 300 }, CLIP);
+  }
   for (const [scene, drawing] of Object.entries(SCENES)) {
     const id = pictureId(scene);
     if (!await loadPicture(id)) await takeIn(new File([svgOf(drawing)], `${drawing.name}.svg`, { type: 'image/svg+xml' }), id); // eslint-disable-line no-await-in-loop
@@ -75,7 +96,8 @@ export async function asPicture({ box, view, wires }, items) {
   const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: (r.left - from.left - view.x) / view.z, y: (r.top - from.top - view.y) / view.z, w: r.width / view.z, h: r.height / view.z }; };
   const nodes = [...box.querySelectorAll('[data-draw="card"]')];
   const loose = items.filter((i) => i.kind === 'stroke' && !i.on);
-  const rects = [...nodes.map(rectOf), ...loose];
+  const boxes = [...box.querySelectorAll('[data-box]')];
+  const rects = [...nodes.map(rectOf), ...boxes.map(rectOf), ...loose];
   const [l, t] = [Math.min(...rects.map((i) => i.x)) - 60, Math.min(...rects.map((i) => i.y)) - 60];
   const [w, h] = [Math.max(...rects.map((i) => i.x + i.w)) + 60 - l, Math.max(...rects.map((i) => i.y + i.h)) + 60 - t];
   const f = Math.min(2, 6000 / Math.max(w, h));
@@ -91,7 +113,12 @@ export async function asPicture({ box, view, wires }, items) {
   const mark = (i) => {
     const { color, fill } = i.of ? items.find((o) => o.id === i.of) || {} : i;
     if (!color) return;
-    if (fill && i.shape !== 'line') { Object.assign(c, { fillStyle: color, globalAlpha: fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
+    if (i.shape === 'text') {
+      Object.assign(c, { font: `600 ${i.size}px ${FONT}`, textBaseline: 'middle', textAlign: 'left', lineJoin: 'round', strokeStyle: '#000a', lineWidth: i.size * 0.2, fillStyle: color });
+      i.text.split('\n').forEach((part, k) => { const at = [i.points[0], i.points[1] + (k + 0.5) * i.size * 1.2]; c.strokeText(part, ...at); c.fillText(part, ...at); });
+      return;
+    }
+    if (fill && isClosed(i)) { Object.assign(c, { fillStyle: color, globalAlpha: fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
     line(pathOf(i), color, i.width);
   };
   const outline = (r, style) => {
@@ -103,14 +130,23 @@ export async function asPicture({ box, view, wires }, items) {
     c.fillStyle = style.backgroundColor;
     c.fill();
   };
-  const text = (el, r, style, isMiddle) => {
+  const text = (el, r, style, isMiddle, side = 'left') => {
     const [size, padX, padY] = [parseFloat(style.fontSize), parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingTop) || 0];
     const high = parseFloat(style.lineHeight) || size * LINE;
-    Object.assign(c, { font: `${style.fontWeight} ${size}px ${FONT}`, fillStyle: style.color, textBaseline: 'middle', textAlign: isMiddle ? 'center' : 'left' });
+    Object.assign(c, { font: `${style.fontWeight} ${size}px ${FONT}`, fillStyle: style.color, textBaseline: 'middle', textAlign: isMiddle ? 'center' : ['center', 'right'].includes(side) ? side : 'left' });
+    const from = { center: r.x + r.w / 2, right: r.x + r.w - padX }[side] ?? r.x + padX;
     if (isMiddle) { c.fillText(el.textContent, r.x + r.w / 2, r.y + r.h / 2); return; }
-    linesOf(el.textContent, r.w - padX * 2 + 0.5, (s) => c.measureText(s).width).forEach((part, k) => c.fillText(part, r.x + padX, r.y + padY + (k + 0.5) * high));
+    linesOf(el.textContent, r.w - padX * 2 + 0.5, (s) => c.measureText(s).width).forEach((part, k) => c.fillText(part, from, r.y + padY + (k + 0.5) * high));
   };
 
+  for (const el of boxes) {
+    const frame = el.querySelector('.box-frame');
+    const [r, style] = [rectOf(frame), getComputedStyle(frame)];
+    block(r, style);
+    const width = parseFloat(style.borderTopWidth) || 0;
+    if (width) { const half = width / 2; outline({ x: r.x + half, y: r.y + half, w: r.w - width, h: r.h - width }, style); Object.assign(c, { strokeStyle: style.borderTopColor, lineWidth: width }); c.stroke(); }
+    for (const part of el.querySelectorAll('.box-title:not(.is-empty), .box-text')) { const own = getComputedStyle(part); text(part, rectOf(part), own, false, own.textAlign); }
+  }
   wires.forEach((i) => { line(i.d, i.color, i.width); if (i.arrow) { c.fillStyle = i.color; c.fill(new Path2D(i.arrow)); } });
   loose.forEach(mark);
   for (const node of nodes) {
@@ -131,6 +167,11 @@ export async function asPicture({ box, view, wires }, items) {
         c.translate(-owner.x, -owner.y);
         items.forEach((i) => { if (i.kind === 'mark' && i.on === owner.id) mark(i); });
         c.restore();
+      } else if (el.dataset.draw === 'video') {
+        const video = el.querySelector('video');
+        c.fillStyle = '#1b1b1b';
+        c.fillRect(r.x, r.y, r.w, r.h);
+        if (video?.readyState > 1) c.drawImage(video, r.x, r.y, r.w, r.h);
       } else if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
         const address = await addressOf(image.src); // eslint-disable-line no-await-in-loop

@@ -30,3 +30,5 @@ export const SCENES = {
 };
 export const pictureId = (scene) => `example-picture-${scene}`;
 export const svgOf = ({ w, h, draw }) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${draw}</svg>`;
+/** The id of the video, see clip.js. */
+export const CLIP = 'example-video';

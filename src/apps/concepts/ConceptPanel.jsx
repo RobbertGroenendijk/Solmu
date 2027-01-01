@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Choice, ColorField, Slider } from '../../components/Fields.jsx';
-import { FlagMark, Icon } from '../../components/Icons.jsx';
+import { Check, FlagMark, Icon } from '../../components/Icons.jsx';
+import BoxPanel from '../../components/BoxPanel.jsx';
+import Talk, { momentOf, nameOf as personOf } from '../../components/Talk.jsx';
 import { ApprovalField, ApprovalFields } from '../../components/Approval.jsx';
 import { DepartmentField } from '../../components/Department.jsx';
 import { FlagChoices } from '../../components/FlagPicker.jsx';
@@ -12,15 +14,15 @@ import { departmentOf, departments } from '../../lib/departments.js';
 import { readDate } from '../../lib/dates.js';
 import { cutReason, flagOf, labelOf as nameIn, locate, partsOf as splitInto, sourcesOf } from '../../lib/graph.js';
 import { picturesIn, startOfWire } from './sets.js';
-import { HUBS, hasList, isEnd, isSet, isHub, nameOf, partsOf, titleOf } from './cards.js';
+import { HUBS, hasList, isBox, isCard, isEnd, isNode, isSet, isHub, isWork as canStand, nameOf, partsOf, titleOf } from './cards.js';
 import { HINTS, LARGEST_GAP, LAYOUTS, MOST, SHAPES as OUTLINES, SIZES, alignsFor, hasAlign, hasOrder, hasPer, hasSize, inOrder, perOf } from './collage.js';
 import { startOf, turned, wireProblem } from './flow.js';
-import { COLORS, SHAPES, lettersOn } from './items.js';
+import { COLORS, MOST_COLORS, SHAPES, addressIn, isClosed, lettersOn, playerOf, versionsOf } from './items.js';
 import { everyOf, keyOf } from './nest.js';
 import { addressOf } from './store.js';
 import { lookOf } from './wires.js';
 
-const NAMES = { image: 'Image node', collage: 'Collage node', approval: 'Approval node', merge: 'Merge node', combine: 'Combine node', split: 'Split node', part: 'Item', mark: 'Stroke', stroke: 'Line', text: 'Text node', request: 'Task request node', gather: 'Collage combine node', spread: 'Collage split node', start: 'Start', done: 'Done', wire: 'Wire' };
+const NAMES = { image: 'Image node', collage: 'Collage node', approval: 'Approval node', merge: 'Merge node', combine: 'Combine node', split: 'Split node', part: 'Item', mark: 'Stroke', stroke: 'Line', text: 'Text node', palette: 'Palette node', link: 'Link node', video: 'Video node', group: 'Group box', note: 'Comment box', remark: 'Comment on a picture', request: 'Task request node', gather: 'Collage combine node', spread: 'Collage split node', start: 'Start', done: 'Done', wire: 'Wire' };
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const Badge = ({ n, color }) => <i className="number-badge" style={{ background: color, color: lettersOn(color) }}>{n}</i>;
 
@@ -58,7 +60,7 @@ function Connected({ item, items, flow, outer, numbers, isBefore, onGo, onRemove
 const Title = ({ item, set, placeholder }) => <label className="field"><span>Title</span><Typed key={item.id} id="concept-name" value={item.name || ''} placeholder={placeholder} onType={(name) => set({ name }, 'name')} /></label>;
 const About = ({ item, set }) => <label className="field"><span>Description</span><Typed key={item.id} as="textarea" rows="3" value={item.about || ''} onType={(about) => set({ about }, 'about')} /></label>;
 
-function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut }) {
+function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut, onVersions, onPaletteOf, onRemark }) {
   return (
     <>
       <Title item={item} set={set} placeholder={titleOf({ kind: item.kind })} />
@@ -68,6 +70,8 @@ function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddI
         {parts.length > 0 && <ul className="box-nodes">{parts.map((p) => <li key={p.id}><button aria-pressed={focused === p.id} onClick={() => onFocus(p.id)}><Standing flag={flagOf(flow, keyOf(p))} /><Badge n={numbers.get(p.id)} color={p.color} />{titleOf(p)}</button></li>)}</ul>}
         <button className="button" onClick={() => onAddItem(item.id)}><Icon name="plus" />Add item</button>
       </div>
+      {item.kind === 'image' && <VersionFields key={item.id} item={item} {...onVersions} />}
+      {item.kind === 'image' && <div className="concept-acts is-first"><button className="button" title="Comment on a spot (M)" onClick={onRemark}><Icon name="comment" />Comment on a spot</button><button className="button" onClick={() => onPaletteOf(item.id)}><Icon name="palette" />Make a palette</button></div>}
       {item.kind === 'collage' && <CollageFields item={{ ...item, pictures: picturesIn([item], item.id) }} {...{ onArrange, onAddPictures, onTakeOut }} />}
       <Slider id={item.id} name={item.kind === 'collage' ? 'Width of the collage' : 'Width of the picture'} unit=" px" min={item.kind === 'collage' ? 200 : 120} max={item.kind === 'collage' ? 2000 : 1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} />
     </>
@@ -79,6 +83,97 @@ function Thumb({ src }) {
   useEffect(() => { let isGone = false; addressOf(src).then((a) => { if (!isGone) setAddress(a); }); return () => { isGone = true; }; }, [src]);
   return <span className="thumb">{address && <img src={address} alt="" />}</span>;
 }
+/** The versions of a picture. What is marked stays the same for all of them. */
+function VersionFields({ item, onAdd, onShow, onRemove, onRename, onCompare }) {
+  const all = versionsOf(item);
+  const isMore = all.length > 1;
+  return (
+    <div className="field"><span>Versions</span>
+      {isMore && (
+        <ol className="thumbs versions">
+          {all.map((v, i) => (
+            <li key={v.src} className={v.src === item.src ? 'is-shown' : ''}>
+              <button type="button" aria-pressed={v.src === item.src} title="Show this version" aria-label={`Show version ${i + 1}`} onClick={() => onShow(item.id, v.src)}><b className="thumb-number">{i + 1}</b><Thumb src={v.src} /></button>
+              <Typed key={v.src} value={v.name} placeholder={`Version ${i + 1}`} aria-label={`Name of version ${i + 1}`} onType={(name) => onRename(item.id, v.src, name)} />
+              <button className="icon-button" title="Remove this version" aria-label={`Remove version ${i + 1}`} onClick={() => onRemove(item.id, v.src)}><Icon name="close" /></button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="concept-acts"><button className="button" onClick={() => onAdd(item.id)}><Icon name="versions" />Add a version</button>{isMore && <button className="button" onClick={() => { const at = all.findIndex((v) => v.src === item.src); onCompare(all.map((v, i) => ({ src: v.src, name: v.name || `Version ${i + 1}` })), [all[at ? at - 1 : 1].src, item.src]); }}><Icon name="compare" />Compare</button>}</div>
+      {!isMore && <p className="hint">Keep a new take on this picture in the same node, with the same list and wires.</p>}
+    </div>
+  );
+}
+
+function PaletteFields({ item, items, set, isPicking, onPick, onMainColors }) {
+  const { colors } = item;
+  const put = (next, group) => set({ colors: next }, group);
+  const change = (k, patch, group) => put(colors.map((c, i) => (i === k ? { ...c, ...patch } : c)), group && `${group} ${k}`);
+  const isFull = colors.length >= MOST_COLORS;
+  const hasImages = picturesIn(items.map((i) => (i.id === item.id ? { ...i, kind: 'gather', order: [] } : i)), item.id).length > 0;
+  return (
+    <>
+      <Title item={item} set={set} placeholder="Palette" />
+      <About item={item} set={set} />
+      <div className="field"><span>Colours</span>
+        {colors.length > 0 && (
+          <ul className="palette-list">
+            {colors.map((c, k) => (
+              <li key={k}>
+                <Typed key={`${item.id} ${k} ${colors.length}`} type="color" aria-label={`Colour ${k + 1}`} value={c.color} onType={(color) => change(k, { color }, 'color')} />
+                <Typed key={`${item.id} ${k} ${colors.length} name`} value={c.name || ''} placeholder={c.color} aria-label={`Name of colour ${k + 1}`} onType={(name) => change(k, { name }, 'name')} />
+                <button className="icon-button" title="Earlier" aria-label={`Move colour ${k + 1} earlier`} disabled={!k} onClick={() => put(colors.map((o, i) => (i === k - 1 ? c : i === k ? colors[k - 1] : o)))}><Icon name="up" /></button>
+                <button className="icon-button" title="Remove" aria-label={`Remove colour ${k + 1}`} onClick={() => put(colors.filter((_, i) => i !== k))}><Icon name="close" /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="concept-acts">
+          <button className="button" disabled={isFull} onClick={() => put([...colors, { color: colors.at(-1)?.color || '#4aa8ff' }])}><Icon name="plus" />Add a colour</button>
+          <button className="button" disabled={isFull} aria-pressed={isPicking} onClick={() => onPick(item.id)}><Icon name="dropper" />Pick from a picture</button>
+          <button className="button" disabled={!hasImages || isFull} title={hasImages ? undefined : 'Wire an image or collage into this node first'} onClick={() => onMainColors(item.id)}><Icon name="palette" />Main colours of what is wired in</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function LinkFields({ item, set }) {
+  const [text, setText] = useState(item.url);
+  const address = addressIn(text);
+  return (
+    <>
+      <label className="field"><span>Address</span><input id="concept-url" inputMode="url" value={text} placeholder="https://" spellCheck={false} autoCapitalize="none" onChange={(e) => { setText(e.target.value); set({ url: addressIn(e.target.value) }, 'url'); }} />
+        {text.trim() && !address && <small className="hint">This is not the address of a website.</small>}
+      </label>
+      <Title item={item} set={set} placeholder={titleOf({ kind: 'link', url: item.url })} />
+      <About item={item} set={set} />
+      {playerOf(item.url) && <p className="hint">It can play on the node. That website only hears of you once you press Play here.</p>}
+    </>
+  );
+}
+
+function RemarkFields({ item, image, set, onGo }) {
+  return (
+    <>
+      {image && <div className="field"><span>On</span><ul className="box-nodes"><li><button onClick={() => onGo(image.id)}>{titleOf(image)}</button></li></ul></div>}
+      <button type="button" role="checkbox" aria-checked={Boolean(item.isResolved)} className={`tick${item.isResolved ? ' is-on' : ''}`} onClick={() => set({ isResolved: item.isResolved ? undefined : true })}><Check on={Boolean(item.isResolved)} />Resolved</button>
+    </>
+  );
+}
+
+/** The comments on this board and in its collages that are not resolved, the newest first. */
+function Latest({ items, onGo }) {
+  const all = everyOf(items).filter((i) => i.comments && !i.isResolved).map((i) => ({ item: i, last: i.comments.at(-1) })).sort((a, b) => Date.parse(b.last.at) - Date.parse(a.last.at)).slice(0, 8);
+  if (!all.length) return null;
+  return (
+    <div className="field"><span>Latest comments</span>
+      <ul className="ready latest">{all.map(({ item, last }) => <li key={item.id}><button onClick={() => onGo(item.id)}><b>{personOf(last.by)}</b> <small>{momentOf(last.at)}</small><span>{last.text}</span></button></li>)}</ul>
+    </div>
+  );
+}
+
 /** The pictures of a collage in their order, and how they are arranged. isWired is for a collage combine node, where they come in by wire. */
 function CollageFields({ item, isWired, onArrange, onAddPictures, onTakeOut }) {
   const { pictures, layout, size, shape, per, gap, align } = item;
@@ -151,17 +246,18 @@ function PartFields({ item, isForAll, marks, set, isFocused, onFocus, onDrawFor 
       </div>
       <ColorField id={item.id} colors={COLORS} value={item.color} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />
       {marks.length > 0 && <Slider id={item.id} name="Line width" unit=" px" min={1} max={30} value={marks[0].width} onChange={(width) => set({ width }, 'width')} />}
-      {marks.some((m) => m.shape !== 'line') && <Slider id={item.id} name="Fill" unit="%" min={0} max={100} value={item.fill || 0} onChange={(fill) => set({ fill }, 'fill')} />}
+      {marks.some(isClosed) && <Slider id={item.id} name="Fill" unit="%" min={0} max={100} value={item.fill || 0} onChange={(fill) => set({ fill }, 'fill')} />}
     </>
   );
 }
 
-function MarkFields({ item, part, n, set, onGo, onShape }) {
+function MarkFields({ item, part, n, set, onGo, onShape, onWords }) {
   return (
     <>
       {part && <div className="field"><span>Belongs to</span><ul className="box-nodes"><li><button onClick={() => onGo(part.id)}><Badge n={n} color={part.color} />{titleOf(part)}</button></li></ul></div>}
-      {item.shape !== 'line' && <Choice name="Shape" options={SHAPES.filter(([id]) => id !== 'line').map(([id, name]) => [id, name, id === 'free' && Boolean(item.shape)])} value={item.shape || 'free'} onChange={onShape} />}
-      <Slider id={item.id} name="Line width" unit=" px" min={1} max={30} value={item.width} onChange={(width) => set({ width }, 'width')} />
+      {item.shape === 'text' && <><label className="field"><span>Text</span><Typed key={item.id} as="textarea" rows="2" value={item.text} onType={(text) => { if (text.trim()) onWords({ text }); }} /></label><Slider id={item.id} name="Font size" unit=" px" min={8} max={120} value={item.size} onChange={(size) => onWords({ size })} /></>}
+      {isClosed(item) && <Choice name="Shape" options={SHAPES.filter(([id]) => isClosed({ shape: id })).map(([id, name]) => [id, name, id === 'free' && Boolean(item.shape)])} value={item.shape || 'free'} onChange={onShape} />}
+      {item.shape !== 'text' && <Slider id={item.id} name="Line width" unit=" px" min={1} max={30} value={item.width} onChange={(width) => set({ width }, 'width')} />}
     </>
   );
 }
@@ -263,31 +359,35 @@ function WireFields({ item, items, flow, set, onTurn }) {
 }
 
 /** The panel at the side: what is selected, or how to draw while you do that. */
-export default function ConceptPanel({ outer, onOpen, onTakeOut, tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
+export default function ConceptPanel({ tool, picker, onTool, onPickColors, onMainColors, onVersions, onPaletteOf, onCompareNodes, onSaveTemplate, onEditBoxes, onWords, onComment, outer, onOpen, onTakeOut, tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
   const { parts, numbers } = partsOf(items);
   const item = !isMarking && chosen.length === 1 ? chosen[0] : null;
-  const title = isMarking ? `Draw for item ${numbers.get(forItem.id)}` : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
-  const isWork = item && (item.kind === 'part' || ((hasList(item) || item.kind === 'text') && !item.on));
+  const title = tool ? (tool === 'pick' ? 'Pick a colour' : 'Comment on a spot') : isMarking ? `Draw for item ${numbers.get(forItem.id)}` : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
+  const isWork = item && (item.kind === 'part' || canStand(item));
+  const box = item && isBox(item) ? item : null;
+  const images = chosen.filter((i) => i.kind === 'image');
   const place = isWork && locate(flow, keyOf(item));
-  const reason = item && (!item.on || item.kind === 'part') && ['image', 'collage', 'text', 'request', 'gather', 'spread', 'done', 'part'].concat(HUBS).includes(item.kind) ? cutReason(flow, keyOf(item)) : null;
+  const reason = item && (!item.on || item.kind === 'part') && ['image', 'collage', 'text', 'palette', 'link', 'video', 'request', 'gather', 'spread', 'done', 'part'].concat(HUBS).includes(item.kind) ? cutReason(flow, keyOf(item)) : null;
   const total = (kind) => items.filter((i) => i.kind === kind).length;
   const colored = chosen.filter((i) => ['stroke', 'part', 'wire'].includes(i.kind));
   return (
     <aside className="parameters" aria-label="Parameters">
       <div className="pane-head"><h2>{title}</h2><button className="icon-button" title="Close (P)" aria-label="Close parameters" onClick={onClose}><Icon name="close" /></button></div>
       <div className="pane-body">
+        {tool && <><p className="hint">{tool === 'pick' ? 'Press a spot on any picture. Its colour goes into the palette. You can take more than one.' : 'Press a spot on any picture, and type what you want to say about it.'}</p><button className="button" onClick={() => onTool(null)}>{tool === 'pick' ? 'Done' : 'Cancel'}</button></>}
         {isMarking && (
           <>
-            <p className="hint">{pen.shape === 'free' ? 'Draw around something on the picture. The line closes by itself.' : pen.shape === 'line' ? 'Draw a line on the picture. It stays open.' : 'Drag over something on the picture. Hold Shift for a square or circle.'}</p>
+            <p className="hint">{pen.shape === 'arrow' ? 'Drag from where the arrow starts to what it points at.' : pen.shape === 'text' ? 'Press a spot on the picture and type. Shift+Enter goes to the next line.' : pen.shape === 'free' ? 'Draw around something on the picture. The line closes by itself.' : pen.shape === 'line' ? 'Draw a line on the picture. It stays open.' : 'Drag over something on the picture. Hold Shift for a square or circle.'}</p>
             <Choice name="Shape" columns={2} options={SHAPES} value={pen.shape} onChange={(shape) => onPen({ shape })} />
-            <Slider name="Line width" unit=" px" min={1} max={30} value={pen.width} onChange={(width) => onPen({ width })} />
+            <Slider name={pen.shape === 'text' ? 'Size of the letters' : 'Line width'} unit={pen.shape === 'text' ? '' : ' px'} min={1} max={30} value={pen.width} onChange={(width) => onPen({ width })} />
             <button className="button" onClick={onStop}>Done</button>
           </>
         )}
-        {!isMarking && !chosen.length && (
+        {!isMarking && !tool && !chosen.length && (
           <>
-            <p>{[count(total('image'), 'image'), ...(total('collage') ? [count(total('collage'), 'collage')] : []), count(total('part'), 'list item'), count(items.filter((i) => i.kind === 'text').length, 'text'), ...(total('request') ? [count(total('request'), 'task request')] : []), count(total('wire'), 'wire')].join(', ')}.</p>
+            <p>{[['image', 'image'], ['collage', 'collage'], ['part', 'list item'], ['text', 'text'], ['palette', 'palette'], ['link', 'link'], ['video', 'video'], ['request', 'task request'], ['wire', 'wire']].filter(([kind]) => total(kind)).map(([kind, name]) => count(total(kind), name)).join(', ') || 'Nothing here yet'}.</p>
             <p className="hint">Click a node, a list item or a wire to change it. Pull wires from the pins to show how things relate.</p>
+            <Latest items={items} onGo={onGo} />
           </>
         )}
         {isWork && (
@@ -299,9 +399,14 @@ export default function ConceptPanel({ outer, onOpen, onTakeOut, tasks, onChoose
         {reason && <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the wire.</p>}
         {item?.kind === 'start' && <p className="hint">Everything begins here. A faint line shows what has nothing else before it.</p>}
         {item?.kind === 'done' && <><div className="field"><span>Status</span><p className="merge-status"><Standing flag={flagOf(flow, 'done')} />{flagName(flagOf(flow, 'done'))}</p></div><p className="hint">Shows how all concepts together stand.</p></>}
-        {item && hasList(item) && <ImageFields numbers={numbers} item={item} parts={parts.get(item.id) || []} {...{ flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut }} />}
+        {item && hasList(item) && <ImageFields numbers={numbers} item={item} parts={parts.get(item.id) || []} {...{ flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut, onVersions, onPaletteOf }} onRemark={() => onTool('remark')} />}
         {item?.kind === 'part' && <PartFields item={item} isForAll={items.some((i) => i.id === item.on && i.kind === 'collage')} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
-        {item?.kind === 'mark' && <MarkFields item={item} part={items.find((i) => i.id === item.of)} n={numbers.get(item.of)} {...{ set, onGo, onShape }} />}
+        {item?.kind === 'mark' && <MarkFields item={item} part={items.find((i) => i.id === item.of)} n={numbers.get(item.of)} {...{ set, onGo, onShape, onWords }} />}
+        {item?.kind === 'palette' && <PaletteFields {...{ item, items, set }} isPicking={picker === item.id} onPick={onPickColors} onMainColors={onMainColors} />}
+        {item?.kind === 'link' && <LinkFields key={`link ${item.id}`} {...{ item, set }} />}
+        {item?.kind === 'video' && <><Title item={item} set={set} placeholder="Video" /><About item={item} set={set} /><Slider id={item.id} name="Width of the video" unit=" px" min={140} max={1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} /></>}
+        {item?.kind === 'remark' && <RemarkFields {...{ item, set, onGo }} image={items.find((i) => i.id === item.on)} />}
+        {box && <><BoxPanel graph={{ ...flow, boxes: items.filter(isBox) }} box={box} path={[]} onRemove={() => onAct('trash')} onOpen={(path, id) => onGo(id)} editAt={(path, fn, group) => onEditBoxes(fn, group)} /><div className="concept-acts"><button className="button" onClick={() => onAct('copy')}><Icon name="copy" />Duplicate</button><button className="button" onClick={onSaveTemplate}><Icon name="template" />Save as template</button></div></>}
         {item?.kind === 'text' && <TextFields {...{ item, set }} />}
         {item && isSet(item) && <SetFields {...{ item, items, set, onSize, onArrange }} />}
         {item?.kind === 'request' && <RequestFields {...{ item, set, tasks, onChooseTask, onOpenTask, onTell }} />}
@@ -315,11 +420,14 @@ export default function ConceptPanel({ outer, onOpen, onTakeOut, tasks, onChoose
         )}
         {item?.kind === 'wire' && <WireFields {...{ item, items, flow, set, onTurn }} />}
         {!isMarking && (item?.kind === 'stroke' || (!item && colored.length > 0)) && <ColorField colors={COLORS} value={colored[0].color || ''} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />}
-        {item && ['image', 'collage', 'part', 'text', 'request', 'gather', 'spread', 'start', 'done', ...HUBS].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, outer, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'gather', 'spread', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
-        {!isMarking && chosen.some((i) => !isEnd(i)) && (
+        {item && (['part', 'start', 'done'].includes(item.kind) || isNode(item)) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, outer, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'gather', 'spread', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
+        {item && (item.kind === 'part' || item.kind === 'remark' || (isNode(item) && !isEnd(item))) && <Talk key={`talk ${item.id}`} node={item} onChange={(patch) => onComment(item.id, patch)} />}
+        {!isMarking && !box && chosen.some((i) => !isEnd(i)) && (
           <div className="concept-acts">
-            {chosen.some((i) => !['wire', 'part', 'mark'].includes(i.kind)) && <><button className="button" onClick={() => onAct('front')}><Icon name="front" />To front</button><button className="button" onClick={() => onAct('back')}><Icon name="back" />To back</button></>}
-            {chosen.some((i) => i.kind !== 'wire') && <button className="button" onClick={() => onAct('copy')}><Icon name="copy" />Duplicate</button>}
+            {chosen.some((i) => !['wire', 'part', 'mark', 'remark'].includes(i.kind)) && <><button className="button" onClick={() => onAct('front')}><Icon name="front" />To front</button><button className="button" onClick={() => onAct('back')}><Icon name="back" />To back</button></>}
+            {images.length === 2 && <button className="button" onClick={() => onCompareNodes(images)}><Icon name="compare" />Compare</button>}
+            {chosen.some((i) => !['wire', 'remark'].includes(i.kind)) && <button className="button" onClick={() => onAct('copy')}><Icon name="copy" />Duplicate</button>}
+            {chosen.some((i) => isNode(i) && !isEnd(i)) && <button className="button" onClick={onSaveTemplate}><Icon name="template" />Save as template</button>}
             <button className="button is-quiet" onClick={() => onAct('trash')}><Icon name="trash" />Delete</button>
           </div>
         )}

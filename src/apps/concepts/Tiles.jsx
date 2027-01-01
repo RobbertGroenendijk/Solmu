@@ -1,10 +1,10 @@
 import { arrange } from './collage.js';
-import { lettersOn } from './items.js';
-import { Live, Mark, Picture, PictureHead, PictureNumber, Port, Row } from './pieces.jsx';
+import { badgeAt, lettersOn } from './items.js';
+import { Live, Mark, Picture, PictureHead, PictureNumber, Port, Remark, Row } from './pieces.jsx';
 
 /** One picture of an image node somewhere else, with what is marked on it there. Everything is drawn in the numbers of that node. w and h are how large it is here. */
 function Tile({ tile, x, y, w, h, z, focused, chosen, live, pen, isOff }) {
-  const { picture: { owner, src, name, n }, marks, rows } = tile;
+  const { picture: { owner, src, name, n }, marks, remarks, rows } = tile;
   const rowOf = (m) => rows.find((r) => r.part.id === m.of);
   const f = w / owner.w;
   return (
@@ -14,8 +14,9 @@ function Tile({ tile, x, y, w, h, z, focused, chosen, live, pen, isOff }) {
         {marks.map((m) => rowOf(m) && <Mark key={m.id} item={m} part={rowOf(m).part} isDim={Boolean(focused) && m.of !== focused} />)}
         {live && <Live live={live} pen={pen} />}
       </svg>
-      {marks.map((m) => { const r = rowOf(m); return r && <b key={m.id} className={`part-number${focused && m.of !== focused ? ' is-dim' : ''}`} data-draw="badge" style={{ left: (m.x - owner.x) * f, top: (m.y - owner.y) * f, background: r.part.color, color: lettersOn(r.part.color) }}>{r.number}</b>; })}
+      {marks.map((m) => { const r = rowOf(m); return r && <b key={m.id} className={`part-number${focused && m.of !== focused ? ' is-dim' : ''}`} data-draw="badge" style={{ left: (badgeAt(m)[0] - owner.x) * f, top: (badgeAt(m)[1] - owner.y) * f, background: r.part.color, color: lettersOn(r.part.color) }}>{r.number}</b>; })}
       {marks.map((m) => m.id === chosen && <div key={m.id} className="concept-chosen" style={{ left: (m.x - owner.x) * f, top: (m.y - owner.y) * f, width: m.w * f, height: m.h * f }} />)}
+      {remarks.map((m) => <Remark key={m.id} item={m} x={(m.x - owner.x) * f} y={(m.y - owner.y) * f} isChosen={chosen === m.id} isDim={Boolean(focused)} />)}
       <PictureNumber on={owner.id} n={n} name={name} />
     </div>
   );
@@ -36,7 +37,7 @@ export default function Tiles({ item, view, focused, chosen, live, pen, drawingO
   const pinFor = (id) => (isCollage ? `${item.id}/${id}` : null);
   const listOf = (t) => [
     <PictureHead key={t.picture.id} image={t.picture.owner} n={t.picture.n} name={t.picture.name} flag={t.flag} pin={pinFor(t.picture.id)} isSelected={chosen === t.picture.id} isDim={Boolean(focused) && !t.rows.some((r) => r.part.id === focused)} onFlag={onFlag} />,
-    ...t.rows.map((r) => <Row key={r.part.id} part={r.part} n={r.number} flag={r.flag} dot={r.dot} department={r.department} isFocused={focused === r.part.id} isSelected={chosen === r.part.id || t.marks.some((m) => m.id === chosen && m.of === r.part.id)} isDim={Boolean(focused) && focused !== r.part.id} isWithin pin={pinFor(r.part.id)} onFlag={onFlag} onDraw={(id) => onDraw(id, item.id)} />),
+    ...t.rows.map((r) => <Row key={r.part.id} part={r.part} n={r.number} flag={r.flag} dot={r.dot} department={r.department} isFocused={focused === r.part.id} isSelected={chosen === r.part.id || t.marks.some((m) => m.id === chosen && m.of === r.part.id)} isDim={(Boolean(focused) && focused !== r.part.id) || r.isMissed} isWithin pin={pinFor(r.part.id)} onFlag={onFlag} onDraw={(id) => onDraw(id, item.id)} />),
   ];
   if (item.kind === 'spread') {
     return tiles.map((t) => {

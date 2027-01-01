@@ -31,7 +31,7 @@ export function readBackup(file) {
     ...(p.concepts ? { concepts: p.concepts } : {}), // Read by the app it is from.
   }));
   if (!projects.length) throw new Error('Nothing in it');
-  return { at: Number.isNaN(Date.parse(file.at)) ? null : file.at, projects, departments: file.departments, templates: readTemplates(file.templates) };
+  return { at: Number.isNaN(Date.parse(file.at)) ? null : file.at, projects, departments: file.departments, templates: readTemplates(file.templates), ...(file.conceptTemplates ? { conceptTemplates: file.conceptTemplates } : {}) };
 }
 
 /** The same as a backup, of what is kept in this browser while a team is open. */

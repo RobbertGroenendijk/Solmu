@@ -6,7 +6,7 @@
 import { tidyApprovals } from '../../lib/approval-tasks.js';
 import { MAIN, addWires, partsOf as splitInto, splitKey, wireProblem as graphProblem } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
-import { ENDS, ENDS_SIZE, HUB, cornerOf, insideOf, isEnd, isHub, isNode, isSet, partsOf, nameOf, widthOf } from './cards.js';
+import { ENDS, ENDS_SIZE, HUB, cornerOf, insideOf, isBox, isEnd, isHub, isNode, isSet, partsOf, nameOf, widthOf } from './cards.js';
 import { changeAt, keyIn, keyOf } from './nest.js';
 import { carries, leadsTo, picturesIn } from './sets.js';
 import { fitted, makeHub, makeWire, withoutLoose } from './items.js';
@@ -17,7 +17,7 @@ const ASIDE = 100; // Between the ends and the other nodes.
 export function withEnds(items) {
   const lacking = ENDS.filter((id) => !items.some((i) => i.id === id));
   if (!lacking.length) return items;
-  const rects = items.filter((i) => isNode(i) && !isEnd(i)).map((i) => ({ ...cornerOf(i), w: widthOf(i), h: i.h + 60 }));
+  const rects = items.filter((i) => (isNode(i) && !isEnd(i)) || isBox(i)).map((i) => ({ ...cornerOf(i), w: widthOf(i), h: i.h + 60 }));
   const [l, r] = rects.length ? [Math.min(...rects.map((i) => i.x)), Math.max(...rects.map((i) => i.x + i.w))] : [-200, 200];
   const [t, b] = rects.length ? [Math.min(...rects.map((i) => i.y)), Math.max(...rects.map((i) => i.y + i.h))] : [0, 0];
   const y = toGrid((t + b - ENDS_SIZE.h) / 2);
@@ -45,7 +45,8 @@ const mergeName = ({ sources }, known) => (sources.length > 1 ? `Merge of ${sour
 export function flowOf(items, id = MAIN) {
   const known = new Map(items.map((i) => [i.id, i]));
   const { parts } = partsOf(items);
-  const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: nameOf(i), status: i.status || 'todo', department: i.department || null, forApproval: i.forApproval, approved: i.approved });
+  const remarks = new Map(items.filter((i) => i.kind === 'remark' && i.comments).map((i) => [i.on, i.comments]));
+  const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: nameOf(i), status: i.status || 'todo', department: i.department || null, description: [i.about, i.text, i.url, ...(i.colors || []).map((c) => `${c.name || ''} ${c.color}`)].filter(Boolean).join(' '), comments: i.comments || remarks.get(i.id), forApproval: i.forApproval, approved: i.approved });
   const nodes = items.filter(isNode).map((i) => {
     if (isEnd(i)) return { ...taskOf(i, i.kind), ...(i.kind === 'start' ? { name: 'Concept graph' } : {}) }; // That is what the board goes by.
     if (isHub(i)) return { ...taskOf(i, i.kind), name: i.name || (i.kind === 'merge' ? mergeName(i, known) : ''), approvers: i.approvers, need: i.need, approvals: i.approvals, ...(i.sources ? { sources: i.sources } : {}) };

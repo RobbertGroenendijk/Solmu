@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HUBS } from '../src/apps/concepts/cards.js';
+import { CARDS, HUBS } from '../src/apps/concepts/cards.js';
 import { exampleItems, hasExample, withExample } from '../src/apps/concepts/example.js';
 import { flowOf, tidied, withEnds } from '../src/apps/concepts/flow.js';
 import { SHAPES, patched, picturesIn, readItems } from '../src/apps/concepts/items.js';
 import { everyOf, keyIn } from '../src/apps/concepts/nest.js';
-import { SCENES, pictureId } from '../src/apps/concepts/scenes.js';
+import { CLIP, SCENES, pictureId } from '../src/apps/concepts/scenes.js';
 import { picturesIn as shownOn } from '../src/apps/concepts/sets.js';
 import { FLAGS } from '../src/config.js';
 import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
@@ -21,14 +21,15 @@ const has = (what, list, wanted) => wanted.forEach((w) => assert.ok(list.include
 test('The example concept graph shows every feature', () => {
   const flow = flowOf(withEnds(items));
   const kinds = all.map((i) => i.kind);
-  has('the node', kinds, ['image', 'collage', 'gather', 'spread', 'text', 'request', 'part', 'mark', 'wire', ...HUBS]);
+  has('the node', kinds, ['image', 'collage', 'gather', 'spread', 'text', 'request', 'part', 'mark', 'wire', 'group', 'note', 'remark', ...CARDS, ...HUBS]);
   has('the shape', all.filter((i) => i.kind === 'mark').map((i) => i.shape || 'free'), SHAPES.map(([id]) => id));
   const parts = all.filter((i) => i.kind === 'part' || ['image', 'collage', 'text', 'request'].includes(i.kind));
   has('the status', parts.map((i) => flagOf(flow, keyIn(items, i.id))), FLAGS.map((f) => f.id));
-  has('the field', all.flatMap((i) => Object.keys(i).filter((k) => i[k] && !(Array.isArray(i[k]) && !i[k].length))), ['about', 'fill', 'department', 'departments', 'forApproval', 'approved', 'approvals', 'order', 'priority', 'due', 'doneWhen', 'askedBy', 'task', 'sources', 'fromPin', 'color', 'width', 'inside']);
+  has('the field', all.flatMap((i) => Object.keys(i).filter((k) => i[k] && !(Array.isArray(i[k]) && !i[k].length))), ['about', 'fill', 'department', 'departments', 'forApproval', 'approved', 'approvals', 'order', 'priority', 'due', 'doneWhen', 'askedBy', 'task', 'sources', 'fromPin', 'color', 'width', 'inside', 'versions', 'colors', 'url', 'nodes', 'comments', 'isResolved', 'size']);
   has('the layout', all.map((i) => i.layout), ['optimal', 'side', 'stack', 'pile']);
   assert.ok(items.some((i) => i.inside?.some((o) => o.inside)), 'No collage is in another one');
   assert.ok(all.some((i) => i.kind === 'part' && !all.some((m) => m.of === i.id)), 'No item is only text');
+  ['part', 'remark', 'video'].forEach((kind) => assert.ok(all.some((i) => i.kind === kind && i.comments), `No ${kind} has a comment`));
   const fulfilled = all.filter((i) => i.kind === 'request').map((i) => tasks.has(i.task));
   assert.deepEqual(fulfilled.sort(), [false, true]);
   const dots = parts.filter((i) => i.forApproval || i.approved).map((i) => { const at = locate(flow, keyIn(items, i.id)); return approvalState(at.graph, at.id)?.isApproved; });
@@ -46,7 +47,7 @@ test('What the example says is so', () => {
   assert.deepEqual(tidied(items), items);
   assert.deepEqual(JSON.parse(JSON.stringify(readItems(JSON.parse(JSON.stringify(items))))), JSON.parse(JSON.stringify(items)));
   assert.equal(new Set(all.map((i) => i.id)).size, all.length);
-  assert.deepEqual(picturesIn(items).sort(), Object.keys(SCENES).map(pictureId).sort());
+  assert.deepEqual(picturesIn(items).sort(), [CLIP, ...Object.keys(SCENES).map(pictureId)].sort());
 });
 
 test('The example can be added to your own work, and made new again', () => {

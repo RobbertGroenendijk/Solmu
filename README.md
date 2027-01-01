@@ -47,7 +47,7 @@ A suite of tools for making games. The menu at the top left switches between the
 | | |
 | --- | --- |
 | [User guide](guide/user-guide.md) | Everything the app can do, with a list of shortcuts and search filters |
-| [Concept graph](guide/concepts.md) | Image and text nodes, marked parts and wires |
+| [Concept graph](guide/concepts.md) | Images, collages, palettes, links and videos, with drawing, comments and wires |
 | [Developer guide](guide/development.md) | How the code works, the data format, and how to add to it |
 | [Sharing](guide/sharing.md) | Choosing a database for a team, and how sharing works |
 | [Supabase](guide/supabase.md) | The quickest way to try sharing |

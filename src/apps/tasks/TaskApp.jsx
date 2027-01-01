@@ -266,7 +266,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     const template = makeTemplate(g.nodeOf(g.graphsAlong(board, at).at(-1), id));
     say(saveTemplates([...loadTemplates(), template]) ? `Saved “${template.name}” as a template. Find it under Add node.` : 'There is no room left in this browser for a template.');
   };
-  const backUp = () => saveBackup({ id: project.id, board });
+  const backUp = async () => { const lacks = await saveBackup({ id: project.id, board }); if (lacks) say(lacks); };
 
   const placeNew = (made, at, wire) => {
     const [x0, y0] = [wire?.side === 'in' ? at.x - 270 : at.x, at.y - 22].map(land);
@@ -482,7 +482,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
   };
 
   const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download({ ...file, departments: departmentsFor(file) }, g.titleOf(file)); };
-  const exportAll = () => saveProject(project, board);
+  const exportAll = async () => { const lacks = await saveProject(project, board); if (lacks) say(lacks); };
 
   const fillEstimates = () => {
     const count = withoutTime(graph).length;

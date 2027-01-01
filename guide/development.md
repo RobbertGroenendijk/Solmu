@@ -251,7 +251,7 @@ Cards measure themselves after they are drawn. Their sizes go back into `buildSc
 
 ## Storage
 
-The task graph is in the browser's `localStorage`. The concept graph is in IndexedDB, see `src/apps/concepts/store.js`. A collage in it has a board inside, see `nest.js` there.
+The task graph is in the browser's `localStorage`. The concept graph is in IndexedDB, see `src/apps/concepts/store.js`. A collage in it has a board inside, see `nest.js` there. Your own templates are a canvas too, in which every template is a collage, see `templates.js`. Boxes, search, layout and comments come from `src/lib`, and both apps use them.
 
 | Name | What is in it |
 | --- | --- |
@@ -329,7 +329,7 @@ People may have changed the examples they got. An example is only replaced when 
 
 `REPLACED` and `fingerprint()` in `storage.js` do the same for saves from before the main board.
 
-The concept graph has an example of its own, in `src/apps/concepts/example.js`, with pictures that are drawn in `scenes.js`. Show every new feature there too. `test/concept-example.test.js` checks that it has every kind of node, shape, status and field. Keep the ids the same there as well, because wires that people made lead to them.
+The concept graph has an example of its own, in `src/apps/concepts/example.js`, with pictures that are drawn in `scenes.js` and a clip in `sunrise.mp4`. Show every new feature there too. `test/concept-example.test.js` checks that it has every kind of node, shape, status and field. Keep the ids the same there as well, because wires that people made lead to them.
 
 ## Speed
 

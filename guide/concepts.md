@@ -2,7 +2,7 @@
 
 Image and text nodes between a start and a done node, and wires that show how they relate. Open it with the menu at the top left. Every project has one, next to its task graph.
 
-This is a first version. Video and sharing with a team are not there yet.
+Sharing concept graphs with a team is not there yet.
 
 ![An image node with a list of three items, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
 
@@ -24,11 +24,13 @@ Press **Add node**, double-click an empty spot, or press `Tab` with the mouse ov
 - **Collage node**: a board with image nodes inside, that shows all of their pictures together. See [Collage nodes](#collage-nodes).
 - **Collage combine and collage split nodes**: put images together and take them apart. See [Combining and splitting collages](#combining-and-splitting-collages).
 - **Text node**: a title and text.
+- **Palette, link and video nodes**: colours, websites and clips. See [Palettes, links and videos](#palettes-links-and-videos).
 - **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
 - **Task request node**: asks for a task in the task graph. See [Task requests](#task-requests).
 - **Merge, combine and split nodes**: see [Merging, combining and splitting](#merging-combining-and-splitting).
+- **Group box and comment box**: see [Boxes](#boxes).
 
-You can also drop pictures on the canvas, or paste a picture or text. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
+You can also drop pictures and videos on the canvas, or paste a picture, text or the address of a website. Several pictures at once become a node each. A picture can't be dragged in from another website. Copy it there and paste it here, or save it first.
 
 Pictures larger than 2560 pixels are made smaller, to keep the canvas quick. Animated GIFs stay as they are.
 
@@ -42,17 +44,37 @@ The list at the right of the picture has numbered items. Each has a title, a des
 
 **Draw on the picture for an item** with the pen in its row, with **Draw on the picture** in Parameters, or with `C` when it is selected. You can add as many strokes as you like, all with the number and colour of the item. Press **Done** or `Escape` to stop.
 
-There are four ways to draw:
+There are six ways to draw:
 
 - **Freehand** goes around something, and closes by itself when you let go.
 - **Ellipse** and **rectangle** go from one corner to the other. Hold `Shift` for a circle or square.
-- **Line** stays open, for example to show a direction or an edge.
+- **Line** stays open, for example to follow an edge.
+- **Arrow** goes from where you press to what it points at.
+- **Text** puts words on the picture. Press a spot, type, and press `Enter`. `Shift+Enter` goes to the next line. Click the words later to change them or their size.
 
 Every new item gets a colour that the picture doesn't have yet. You can change it in Parameters, with the line width and fill of all its strokes.
 
 **Click an item in the list** to light up its strokes. The nodes it is wired to stay as they are, and everything else fades. If one of them is out of view, the canvas moves to show them all. Click it again, or an empty spot, to see everything.
 
 **Click a stroke on the picture** to change only that one: drag it or its handle, choose another shape or line width, or press `Delete`. Its item stays, also when it was the last one. Deleting an item takes its strokes with it.
+
+### Versions
+
+![A picture with three versions, comments, an arrow and words, next to a palette, and a video and link in a group box](images/concept-extras.png)
+
+**Add a version** in Parameters keeps a new take on a picture in the same node, with the same list, wires, strokes and comments. Press the number on the picture, such as **2 of 3**, to see the next one, or choose one in Parameters. There you can also give versions a name and remove them.
+
+**Compare** shows two versions side by side, or over each other with a slider. To compare two image nodes, select both (`Shift` and click) and press **Compare** in Parameters.
+
+## Comments
+
+Every node and every item in a list has **Comments** at the bottom of Parameters. An icon shows how many there are.
+
+**To comment on a spot of a picture**, press `M`, or **Comment on a spot** in the Parameters of an image. Then press the spot, and type. This works on the pictures of a collage too. You can drag the comment somewhere else. Tick **Resolved** when it is dealt with: it stays there in grey. A comment in which you type nothing goes away by itself.
+
+With nothing selected, Parameters lists the latest comments that are not resolved. Searching for `has:comments` finds everything that something was said about.
+
+Comments have your name and the time. They are only in your own browser, like the rest of the concept graph, so others don't see them yet.
 
 ## Collage nodes
 
@@ -132,6 +154,42 @@ Collages that you made before they had a board are converted when you open them.
 ## Text nodes
 
 A new text node is ready to type in. Click somewhere else when you are done, and double-click the text to change it. Parameters has the status, the title, the font size and a colour for the whole node, like a sticky note.
+
+## Palettes, links and videos
+
+They have a status, a department, comments and pins, just like text nodes.
+
+**A palette node** holds up to 24 colours. Press one to copy it. In Parameters you can change, name and add them, and:
+
+- **Pick from a picture** takes the colour of each spot that you press, on any picture, until you press **Done**;
+- **Main colours of what is wired in** takes them from the images and collages that are wired into the palette.
+
+**Make a palette** in the Parameters of an image makes a palette with its main colours, wired to it.
+
+**A link node** opens a website in a new tab. Pasting an address on the canvas makes one too. A video on YouTube or Vimeo can also play on the node with **Play here**. Only then does your browser connect to that website.
+
+**A video node** plays a file of up to 50 MB. MP4 works in every browser. Put a longer video online and use a link node.
+
+## Boxes
+
+Boxes are the same as in the [task graph](user-guide.md#group-boxes-and-comment-boxes). They only organise the board, and have no wires or status.
+
+- **A group box** (`Shift+O`) goes around the nodes that you selected, and moves them along. Drag nodes into it or out of it.
+- **A comment box** (`Shift+P`) is text on the board itself.
+
+## Finding your way
+
+**Search** at the top right, or `/`, finds nodes and list items by what is written on them, also inside collages. What doesn't match fades. You can search by status, department and more, such as `status:review` or `dept:concept`. The **i** in the search bar explains it all.
+
+**The map** in the corner shows the whole board when part of it is out of view. Press or drag in it to go there. You can turn it off in Settings. A phone doesn't show it.
+
+**Layout**, or `L`, puts all nodes of the open board in order: what is wired goes in columns from left to right, and the rest in rows below that. Group boxes keep their nodes together. It does this once, so you can move things again afterwards, or undo it. The space between nodes is a setting.
+
+## Templates
+
+**Templates** in the `...` menu has boards to start from: a character, an environment, a moodboard and a storyboard. They come below what is there already. Drop your own pictures in their collages.
+
+To keep your own, select nodes or a group box and press **Save as template** in Parameters. All projects share those. They keep pictures and texts, but not statuses, approvals and comments. Rename or delete them in the same window.
 
 ## Wires
 
@@ -228,7 +286,11 @@ The first version had a pen, an eraser and texts that you could write on a pictu
 | --- | --- |
 | Add a node | `Tab`, or double-click |
 | Draw on the picture for the item you selected | `C` |
+| Comment on a spot of a picture | `M` |
 | Stop drawing, select nothing | `Escape` |
+| Search | `/` |
+| Put all nodes in order | `L` |
+| Group box / comment box | `Shift+O` / `Shift+P` |
 | Move the canvas | Drag an empty spot, or hold the space bar |
 | Zoom | Scroll, or pinch |
 | Parameters | `P` |
@@ -243,6 +305,6 @@ The first version had a pen, an eraser and texts that you could write on a pictu
 
 ## Where it is kept
 
-Everything is in your own browser. Clearing the browser's data for the site removes it. **Back up everything** and **Export this project** in the `...` menu include the graph and its pictures. **Save as one picture** makes a PNG of the whole graph.
+Everything is in your own browser. Clearing the browser's data for the site removes it. **Back up everything** and **Export this project** in the `...` menu include the graph with its pictures and videos, and a backup also has your own templates. A file holds up to 200 MB of videos. Solmu tells you when some are left out. **Save as one picture** makes a PNG of the whole graph.
 
 When a team shares its projects, concept graphs still stay in your browser, and your team doesn't see them.

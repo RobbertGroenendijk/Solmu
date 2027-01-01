@@ -9,9 +9,9 @@ const SHOWN = 40; // Enough to scroll through. Typing more finds the rest.
 
 /**
  * The search bar on a board. It finds tasks on every board, and `onPick` goes to one. `inputRef` is to focus it.
- * What was typed is kept outside, because the board shows it too.
+ * What was typed is kept outside, because the board shows it too. one is what it finds: a task or a concept.
  */
-export default function Search({ board, graph, text, onText: setText, inputRef, onPick }) {
+export default function Search({ board, graph, text, onText: setText, inputRef, onPick, one = 'task' }) {
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const [help, setHelp] = useState(false);
@@ -48,17 +48,17 @@ export default function Search({ board, graph, text, onText: setText, inputRef, 
   return (
     <div ref={box} className={`search${open || text || help ? ' is-open' : ''}`} role="search">
       <Icon name="search" />
-      <input ref={inputRef} value={text} placeholder="Search tasks" title="Search tasks (/)" aria-label="Search tasks" autoComplete="off" autoCapitalize="none" spellCheck={false}
+      <input ref={inputRef} value={text} placeholder={`Search ${one}s`} title={`Search ${one}s (/)`} aria-label={`Search ${one}s`} autoComplete="off" autoCapitalize="none" spellCheck={false}
         role="combobox" aria-expanded={isShown} aria-controls="search-results" aria-activedescendant={isShown && shown.length ? `search-${current}` : undefined}
         onChange={(e) => type(e.target.value)} onFocus={() => { setOpen(true); setHelp(false); }} onBlur={() => setOpen(false)} onKeyDown={onKeyDown} />
       {text && <button className="icon-button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { type(''); inputRef.current.focus(); }}><Icon name="close" /></button>}
       <button className="icon-button search-info" title="How to search" aria-label="How to search" aria-expanded={help} onMouseDown={(e) => e.preventDefault()}
         onClick={() => { setHelp(!help); if (!help) inputRef.current.blur(); }}><Icon name="info" /></button>
-      {help && <SearchHelp onTry={(example) => { type(example); inputRef.current.focus(); }} />}
+      {help && <SearchHelp one={one} onTry={(example) => { type(example); inputRef.current.focus(); }} />}
       {isShown && (
         // Pressing in the list keeps the focus in the field, so the list stays until something is picked.
         <div className="search-results" onMouseDown={(e) => e.preventDefault()}>
-          <ul ref={list} id="search-results" role="listbox" aria-label="Tasks found">
+          <ul ref={list} id="search-results" role="listbox" aria-label={`${one === 'task' ? 'Tasks' : 'Concepts'} found`}>
             {shown.map((task, i) => {
               const flag = flagOf(task.graph, task.id);
               return (
@@ -71,7 +71,7 @@ export default function Search({ board, graph, text, onText: setText, inputRef, 
             })}
           </ul>
           {problem && <p className="waiting">{problem}</p>}
-          {!found.length && !problem && <p>No tasks found.</p>}
+          {!found.length && !problem && <p>No {one}s found.</p>}
           {found.length > SHOWN && <p>{found.length - SHOWN} more. Keep typing to narrow it down.</p>}
         </div>
       )}

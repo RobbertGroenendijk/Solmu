@@ -52,7 +52,7 @@ const anyFits = (value, texts) => texts.some((t) => fits(value, t) || fits(value
 const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits(value, texts));
 
 const HAS = {
-  subtasks: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
+  subtasks: (e) => hasSubTasks(e.node), items: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
   description: (e) => Boolean(e.node.description), estimate: (e) => timeOf(e.graph, e.id).parts.length > 0, department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
   due: (e) => Boolean(e.node.due), comments: (e) => Boolean(e.node.comments?.length), spent: (e) => spentOn(e.node) > 0,
 };
@@ -162,7 +162,7 @@ const entries = (board) => once(board, 'search', () => boardsOf(board).flatMap((
     const departmentId = departmentIdOf(graph, node.id);
     const department = departmentId ? departmentOf(departmentId) : null;
     const owner = ownerOf(graph, node.id)?.name || null;
-    const own = plain([name, node.key, department?.name, owner, node.jira && issueKey(node.jira)].filter(Boolean).join(' '));
+    const own = plain([name, node.key !== node.id && node.key, department?.name, owner, node.jira && issueKey(node.jira)].filter(Boolean).join(' '));
     return { graph, id: node.id, node, name, trail, around, department, owner, title: plain(name), own, all: plain([own, node.description, ...trail].join(' ')) };
   });
 }));

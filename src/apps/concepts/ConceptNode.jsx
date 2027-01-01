@@ -8,9 +8,10 @@ import { RequestFacts } from '../../components/Requests.jsx';
 import { TaskButton } from '../../components/TaskMenu.jsx';
 import { flagName } from '../../config.js';
 import { mergedOf, nodeOf, partsOf, sourcesOf, statusOf } from '../../lib/graph.js';
-import { cornerOf, hasList, hasPictures, isEnd, isHub, isSet, titleOf, widthOf } from './cards.js';
-import { lettersOn, pathOf } from './items.js';
-import { FlagButton, Live, Mark, Picture, Port, Row } from './pieces.jsx';
+import { cornerOf, hasList, hasPictures, isCard, isEnd, isHub, isSet, isWork, titleOf, widthOf } from './cards.js';
+import { LinkBody, PaletteBody, VideoBody } from './Extras.jsx';
+import { badgeAt, isClosed, lettersOn, pathOf, versionsOf } from './items.js';
+import { FlagButton, Live, Mark, Picture, Port, Remark, Row, Said } from './pieces.jsx';
 import Tiles from './Tiles.jsx';
 import { SIDES, readPin } from './wires.js';
 
@@ -48,7 +49,7 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * only for nodes that list others. partNumbers are those of its items, drawingOn is the image that you draw on, and view is what a collage, collage combine or
  * collage split node shows (see Tiles.jsx). task is the one that fulfils a request, when it is known. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, task, partNumbers, drawingOn, view, showsLit, onChooseTask, onOpen, onRename, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, task, partNumbers, partMisses, drawingOn, view, showsLit, onChooseTask, onOpen, onRename, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onVersion, onCopy, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
@@ -76,6 +77,8 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const isUsed = hub && (isMerge ? hub.sources.length > 0 : isApproval || (item.kind === 'split' ? partsOf(flow, item.id) : sourcesOf(flow, item.id)).length > 0);
   const { x, y } = cornerOf(item);
   const lit = focused && parts.find((m) => m.id === focused);
+  const remarks = marks.filter((m) => m.kind === 'remark');
+  const said = (item.comments?.length || 0) + remarks.filter((m) => !m.isResolved).length;
   const strokes = marks.filter((m) => m.kind === 'mark' || m.kind === 'stroke');
   const partOf = (m) => parts.find((o) => o.id === m.of);
   const own = lit ? strokes.filter((m) => m.of === lit.id) : []; // Those of the item that is lit.
@@ -87,7 +90,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
       style={{ left: x, top: y, width: widthOf(item), background: filled || undefined }}>
       <header className="node-head" data-title data-draw="box" style={filled ? { background: darker(filled), color: lettersOn(filled) } : undefined}>
         <div className="node-title"><strong data-draw="text" className={item.name || isEnd(item) || isMerge ? '' : 'is-unnamed'}>{isImage && item.n && <b className="node-number" title={`Image ${item.n} of this collage`}>{item.n}</b>}{hub?.name || titleOf(item)}{dot && <Dot isApproved={dot === 'approved'} />}</strong>
-          {(hasList(item) || isText) && (
+          {isWork(item) && (
             <div className="labels">
               {(departments[0] || departments.length < 2) && <DepartmentLabel id={departments[0]} task={titleOf(item)} onOpen={(rect) => onDepartment(item.id, rect)} />}
               {departments.slice(1).map((d) => <DepartmentLabel key={d} id={d} />)}
@@ -102,13 +105,14 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
           {isSet(item) && <p><span>{view.tiles.length ? `${view.tiles.length} ${view.tiles.length === 1 ? 'image' : 'images'}` : 'Nothing wired in yet'}</span></p>}
           {hub && <p><span>{sumOf(flow, item)}</span></p>}
         </div>
+        {said > 0 && <Said n={said} />}
         {isCollage && <button type="button" className="icon-button open-inside" title="Open its board (I)" aria-label={`Open the board of ${titleOf(item)}`} onClick={() => onOpen(item.id)}><Icon name="enter" /></button>}
-        {(hasList(item) || isText) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
+        {isWork(item) && <FlagButton item={item} flag={flag} onFlag={onFlag} />}
         {isRequest && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={item.task ? 'Fulfilled' : 'Open: it has no task yet'} aria-label={item.task ? 'Fulfilled' : 'Open'}><FlagMark status={flag} /></span>}
         {(item.kind === 'done' || isUsed || (isSet(item) && view.tiles.length > 0)) && <span className={`flag flag-${flag}`} data-draw="flag" role="img" title={isApproval && flag === 'ready' ? 'Awaiting approval' : isApproval && flag === 'done' ? 'Approved' : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>}
       </header>
       {SIDES.map((side) => <Port key={side} id={item.id} side={side} />)}
-      {(hasList(item) || isRequest) && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
+      {(hasList(item) || isRequest || (isCard(item) && !isText)) && item.about && <p className="node-text" data-draw="text" data-title>{item.about}</p>}
       {reason && <p className="node-text stopped" data-draw="text" style={onColor}>Blocked: {reason}</p>}
       {waiting && <p className="node-text waiting" data-draw="text" style={onColor}>Needs {waiting}</p>}
       {isRequest && (
@@ -132,7 +136,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
                 <>
                   <mask id={`shade-${item.id}`} maskUnits="userSpaceOnUse" x={item.x} y={item.y} width={item.w} height={item.h}>
                     <rect x={item.x} y={item.y} width={item.w} height={item.h} fill="#fff" />
-                    {own.map((m) => m.shape !== 'line' && <path key={m.id} d={pathOf(m)} style={{ fill: '#000' }} />)}
+                    {own.map((m) => isClosed(m) && <path key={m.id} d={pathOf(m)} style={{ fill: '#000' }} />)}
                   </mask>
                   <rect className="shade" x={item.x} y={item.y} width={item.w} height={item.h} mask={`url(#shade-${item.id})`} />
                 </>
@@ -141,14 +145,16 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
               {live && <Live live={live} pen={pen} />}
             </svg>
             {marks.map((m) => m.kind === 'text' && <div key={m.id} className={`concept-text on-picture${chosen === m.id ? ' is-chosen' : ''}`} data-item={m.id} style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, fontSize: m.size, color: m.color, background: m.fill || undefined }}>{m.text}</div>)}
-            {strokes.map((m) => { const o = partOf(m); return o && <b key={m.id} className={`part-number${lit && o !== lit ? ' is-dim' : ''}`} data-draw="badge" style={{ left: m.x - item.x, top: m.y - item.y, background: o.color, color: lettersOn(o.color) }}>{partNumbers[parts.indexOf(o)]}</b>; })}
+            {strokes.map((m) => { const o = partOf(m); return o && <b key={m.id} className={`part-number${lit && o !== lit ? ' is-dim' : ''}`} data-draw="badge" style={{ left: badgeAt(m)[0] - item.x, top: badgeAt(m)[1] - item.y, background: o.color, color: lettersOn(o.color) }}>{partNumbers[parts.indexOf(o)]}</b>; })}
             {strokes.map((m) => m.id === chosen && (
               <div key={m.id} className="concept-chosen" style={{ left: m.x - item.x, top: m.y - item.y, width: m.w, height: m.h }}>{m.kind === 'mark' && canResize && <i data-handle={m.id} />}</div>
             ))}
+            {remarks.map((m) => <Remark key={m.id} item={m} x={m.x - item.x} y={m.y - item.y} isChosen={chosen === m.id} isDim={Boolean(lit)} />)}
+            {item.versions && <button type="button" className="version-pill" title={`${item.versions.find((v) => v.src === item.src)?.name || 'Version'}. Press for the next version`} onClick={() => onVersion(item.id)}>{versionsOf(item).findIndex((v) => v.src === item.src) + 1} of {item.versions.length}</button>}
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
           </div>
           <div className="concept-side">
-            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={Boolean(lit) && p !== lit} />)}</ol>}
+            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={(Boolean(lit) && p !== lit) || partMisses[i]} />)}</ol>}
             <button type="button" className="add-task" data-list={item.id}>Add item</button>
           </div>
         </div>
@@ -157,7 +163,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
         <Tiles item={item} view={view} focused={showsLit ? focused : null} chosen={chosen} live={live} pen={pen} drawingOn={drawingOn} onFlag={onFlag} onDraw={onDraw}>
           {isCollage && (
             <>
-              {parts.length > 0 && <ol className="concept-list for-all">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} isSelected={chosenPart === p.id} isDim={Boolean(focused) && p !== lit} />)}</ol>}
+              {parts.length > 0 && <ol className="concept-list for-all">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} isSelected={chosenPart === p.id} isDim={(Boolean(focused) && p !== lit) || partMisses[i]} />)}</ol>}
               <button type="button" className="add-task" data-list={item.id}>Add item</button>
               <button type="button" className="add-task" onClick={() => onAddPictures(item.id)}>Add pictures</button>
               {item.layout === 'pile' && view.tiles.length > 1 && <button type="button" className="add-task" onClick={() => onNext(item.id)}>Next picture</button>}
@@ -165,9 +171,13 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
           )}
         </Tiles>
       )}
+      {item.kind === 'palette' && <PaletteBody item={item} onCopy={onCopy} />}
+      {item.kind === 'link' && <LinkBody item={item} />}
+      {item.kind === 'video' && <VideoBody item={item} />}
       {isText && (isTyping ? <TextField item={item} onDone={onTyped} />
         : <div className={`concept-text${item.text ? '' : ' is-unnamed'}`} data-draw="text" style={{ fontSize: item.size, color: item.color }}>{item.text || 'Double-click to type'}{item.text.endsWith('\n') && ' '}</div>)}
-      {(isText || hasPictures(item)) && isSelected && canResize && <i className="concept-corner is-wide" data-handle={item.id} title="Make it wider" />}
+      {item.kind === 'video' && isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
+      {((isCard(item) && item.kind !== 'video') || hasPictures(item)) && isSelected && canResize && <i className="concept-corner is-wide" data-handle={item.id} title="Make it wider" />}
     </article>
   );
 }, isSame);

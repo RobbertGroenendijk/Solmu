@@ -9,15 +9,22 @@ export const LIST = 236; // The width of the list next to it.
 const HEAD = 44;
 export const ENDS = ['start', 'done']; // The ids and kinds of the two ends of a board.
 export const ENDS_SIZE = { w: 140, h: HEAD };
-const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp)$/i;
+const FILE = /\.(png|jpe?g|webp|gif|avif|svg|heic|bmp|mp4|webm|mov|m4v|ogv)$/i;
 
+/** The website of a link, without what every address has. */
+export const siteOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 /** The title of a node, or what something is called in a list. */
-export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || { image: 'Image', collage: 'Collage', text: 'Text', approval: 'Approval', request: 'Task request', gather: 'Collage combine', spread: 'Collage split', merge: 'Merge', combine: 'Combine', split: 'Split', part: 'Untitled item', mark: 'Stroke', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
+export const titleOf = (item) => (item.name || '').replace(FILE, '').trim() || (item.kind === 'link' && siteOf(item.url)) || (isBox(item) && item.title) || { image: 'Image', collage: 'Collage', text: 'Text', palette: 'Palette', link: 'Link', video: 'Video', group: 'Group box', note: 'Comment box', remark: 'Comment', approval: 'Approval', request: 'Task request', gather: 'Collage combine', spread: 'Collage split', merge: 'Merge', combine: 'Combine', split: 'Split', part: 'Untitled item', mark: 'Stroke', start: 'Start', done: 'Done', stroke: 'Line', wire: 'Wire' }[item.kind];
 /** The same in a list of others. A text without a title goes by its first line there. */
 export const nameOf = (item) => (item.kind === 'text' && !item.name && item.text.trim().split('\n')[0].slice(0, 80)) || titleOf(item);
 export const HUBS = ['approval', 'merge', 'combine', 'split']; // Nodes that list other ones, and have nothing of their own but a title.
 export const HUB = 264; // How wide those are.
 export const isHub = (item) => HUBS.includes(item.kind);
+/** Nodes with something of their own on them, but without a list. Like those with a list, they have a status. */
+export const CARDS = ['text', 'palette', 'link', 'video'];
+export const isCard = (item) => CARDS.includes(item.kind) && !item.on;
+/** Group boxes and comment boxes, see lib/boxes.js. They lie below the nodes, and have nothing to do with wires or statuses. */
+export const isBox = ({ kind }) => kind === 'group' || kind === 'note';
 /** Nodes with a list of items. */
 export const hasList = ({ kind }) => kind === 'image' || kind === 'collage';
 /** The nodes in sets.js, that show pictures of others. */
@@ -26,9 +33,11 @@ export const isSet = ({ kind }) => kind === 'gather' || kind === 'spread';
 export const hasPictures = (item) => item.kind === 'collage' || isSet(item);
 const isWide = (item) => hasList(item) || isSet(item); // With a list next to its pictures.
 export const isEnd = (item) => ENDS.includes(item.kind);
-export const isNode = (item) => hasList(item) || isHub(item) || isEnd(item) || isSet(item) || item.kind === 'request' || (item.kind === 'text' && !item.on);
+export const isNode = (item) => hasList(item) || isHub(item) || isEnd(item) || isSet(item) || item.kind === 'request' || isCard(item);
+/** Nodes that you can set the status of. */
+export const isWork = (item) => hasList(item) || isCard(item);
 /** The corner of a node, and the other way around: where its picture or text is kept when the node is at a spot. */
-export const cornerOf = (item) => ({ x: item.x - (isWide(item) ? EDGE : 0), y: item.y - (isEnd(item) ? 0 : HEAD) });
+export const cornerOf = (item) => (isBox(item) ? { x: item.x, y: item.y } : { x: item.x - (isWide(item) ? EDGE : 0), y: item.y - (isEnd(item) ? 0 : HEAD) });
 export const insideOf = (kind, { x, y }) => ({ x: x + (isWide({ kind }) ? EDGE : 0), y: y + HEAD });
 export const widthOf = (item) => (isWide(item) ? item.w + 2 * EDGE + LIST : item.w);
 

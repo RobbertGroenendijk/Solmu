@@ -15,6 +15,7 @@ const options = {
   entryNames: watch ? '[name]' : '[name]-[hash]',
   format: 'esm',
   jsx: 'automatic',
+  loader: { '.mp4': 'dataurl' },
   minify: !watch,
   sourcemap: watch,
   metafile: true,

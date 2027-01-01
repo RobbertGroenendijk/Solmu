@@ -38,6 +38,7 @@ export const GROUPS = [
         ],
       },
       { id: 'space', name: 'Space between cards', usual: 'normal', options: [{ id: 'compact', name: 'Compact' }, { id: 'normal', name: 'Normal' }, { id: 'wide', name: 'Wide' }], hint: 'Where auto layout is on.' },
+      { id: 'map', name: 'Overview map', options: ON_OFF, hint: 'In the corner of the concept graph. Press or drag in it to go there.' },
       { id: 'panel', name: 'Start with Parameters open', options: ON_OFF, hint: 'On a phone it always starts closed.' },
     ],
   },

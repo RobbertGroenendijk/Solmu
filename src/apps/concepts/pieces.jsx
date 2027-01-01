@@ -5,7 +5,7 @@ import { FlagMark, Icon } from '../../components/Icons.jsx';
 import { flagName } from '../../config.js';
 import { departmentOf } from '../../lib/departments.js';
 import { titleOf } from './cards.js';
-import { lettersOn, lineOf, pathOf } from './items.js';
+import { isClosed, lettersOn, lineOf, pathOf } from './items.js';
 import { addressOf } from './store.js';
 
 export const Port = ({ id, side }) => <span className={`port port-${side || 'out'}`} data-port={`${id}|${side || ''}`} title="Pull a wire from here" />;
@@ -16,18 +16,29 @@ export function Picture({ item }) {
   if (address === null) return <div className="concept-missing">This picture is not in this browser</div>;
   return <img src={address} alt={titleOf(item)} draggable={false} />;
 }
+const Words = ({ item, color }) => (
+  <text className="words" fill={color} fontSize={item.size} strokeWidth={item.size * 0.2}>
+    {item.text.split('\n').map((line, k) => <tspan key={k} x={item.points[0]} y={item.points[1] + (k + 0.5) * item.size * 1.2} dominantBaseline="central">{line || ' '}</tspan>)}
+  </text>
+);
+/** How many comments something has. */
+export const Said = ({ n }) => <span className="talk-count" title={`${n} ${n === 1 ? 'comment' : 'comments'}`}><Icon name="comment" />{n}</span>;
+/** A comment at a spot of a picture. */
+export const Remark = ({ item, x, y, isChosen, isDim }) => (
+  <b className={`remark${isChosen ? ' is-chosen' : ''}${isDim ? ' is-dim' : ''}${item.isResolved ? ' is-resolved' : ''}`} data-item={item.id} data-draw={item.isResolved ? undefined : 'badge'} style={{ left: x, top: y }} title={item.comments ? `${item.comments[0].by?.name || 'Someone'}: ${item.comments[0].text}` : 'Comment'}>{item.isResolved ? <Icon name="check" /> : item.comments?.length || '…'}</b>
+);
 /** A stroke, with the colour and fill of the item it belongs to. In another colour behind it is what you can press. */
 export const Mark = ({ item, part = item, isDim }) => (
   <g className={isDim ? 'is-dim' : ''}>
-    <path className="stroke-hit" data-item={item.id} d={pathOf(item)} strokeWidth={item.width + 12} />
-    <path d={pathOf(item)} stroke={part.color} strokeWidth={item.width} style={part.fill && item.shape !== 'line' ? { fill: part.color, fillOpacity: part.fill / 100 } : undefined} />
+    <path className={`stroke-hit${item.shape === 'text' ? ' is-words' : ''}`} data-item={item.id} d={pathOf(item)} strokeWidth={item.width + 12} />
+    {item.shape === 'text' ? <Words item={item} color={part.color} /> : <path d={pathOf(item)} stroke={part.color} strokeWidth={item.width} style={part.fill && isClosed(item) ? { fill: part.color, fillOpacity: part.fill / 100 } : undefined} />}
   </g>
 );
 /** What is being drawn now: { points, isLoop } or { shape }. */
 export const Live = ({ live, pen }) => (
   <>
-    <path d={live.shape ? pathOf(live.shape) : lineOf(live.points)} stroke={pen.color} strokeWidth={pen.width} />
-    {live.points?.length > 4 && pen.shape !== 'line' && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / 2} strokeDasharray={`${pen.width * 1.5} ${pen.width * 2}`} />}
+    <path d={live.shape ? pathOf(live.shape) : pen.shape === 'arrow' ? pathOf({ shape: 'arrow', points: live.points, width: pen.width }) : lineOf(live.points)} stroke={pen.color} strokeWidth={pen.width} />
+    {live.points?.length > 4 && isClosed(pen) && <path className="loop-end" d={`M${live.points.slice(-2)}L${live.points.slice(0, 2)}`} stroke={pen.color} strokeWidth={pen.width / 2} strokeDasharray={`${pen.width * 1.5} ${pen.width * 2}`} />}
   </>
 );
 
@@ -43,7 +54,7 @@ export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isD
     <div className="task-row">
       <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
-        <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}</span>
+        <span><span data-draw="text" className={part.name ? '' : 'is-unnamed'}>{titleOf(part)}</span>{part.about && <small data-draw="text">{part.about}</small>}{part.comments && <Said n={part.comments.length} />}</span>
         {dot && <Dot isApproved={dot === 'approved'} />}
         {department && <i className="department-dot" style={{ background: departmentOf(department).color }} title={departmentOf(department).name} />}
       </button>

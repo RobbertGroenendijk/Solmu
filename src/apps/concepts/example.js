@@ -1,11 +1,12 @@
 // The example concept graph: ideas for a valley in a game, on which every feature can be seen. test/concept-example.test.js checks that
 // nothing is missing. Everything in it has an id that starts with MARK, so that it can be made new again without touching the rest.
+import { BOX_COLORS, makeBox } from '../../lib/boxes.js';
 import { toDate, today, workDay } from '../../lib/dates.js';
 import { keyFor } from '../../lib/keys.js';
-import { ENDS, cornerOf, insideOf, isNode } from './cards.js';
-import { COLORS, fitted, makeCollage, makeHub, makeImage, makeLine, makeLoop, makeRequest, makeSet, makeShape, makeText, settled } from './items.js';
+import { ENDS, cornerOf, insideOf, isBox, isNode } from './cards.js';
+import { COLORS, fitted, makeArrow, makeCollage, makeHub, makeImage, makeLine, makeLink, makeLoop, makePalette, makeRemark, makeRequest, makeSet, makeShape, makeText, makeVideo, makeWords, settled, withVersions } from './items.js';
 import { everyOf } from './nest.js';
-import { SCENES, pictureId } from './scenes.js';
+import { CLIP, SCENES, pictureId } from './scenes.js';
 
 const MARK = 'example-';
 const id = (name) => `${MARK}${name}`;
@@ -31,6 +32,10 @@ function stroke(name, of, on, shape, [x, y, w, h], width = 4) {
   const made = shape === 'line' ? makeLine(points, part, on, width) : shape === 'free' ? makeLoop(points, part, on, width) : makeShape(shape, { x: l, y: t, w: w * on.w, h: h * on.h }, part, on, width);
   return { ...made, id: id(name) };
 }
+const said = (...all) => all.map(([who, days, text], k) => ({ id: `example-said-${who.toLowerCase()}-${days}-${k}`, at: daysAgo(days), by: person(who), text }));
+/** A comment at a spot of an image, at shares of its width and height. */
+const remark = (name, on, [x, y], comments, more) => ({ ...makeRemark(on, { x: on.x + x * on.w, y: on.y + y * on.h }), id: id(name), comments, ...more });
+const box = (kind, name, rect, title, color, more) => ({ ...makeBox(kind, 0, 0), ...rect, id: id(name), title, color: BOX_COLORS.find(([n]) => n === color)[1], ...more });
 const collage = (name, x, y, w, inside, more) => fitted({ ...makeCollage([], w), ...at(x, y, 'collage'), id: id(name), ...more, order: (more?.order || []).map(id), inside: settled(inside) });
 
 /** hasTask says whether a task with a key is in the task graph. One request is fulfilled by a task of the example there. */
@@ -44,6 +49,10 @@ export function exampleItems(hasTask = () => false) {
   const square = image('square', 'square', 1400, 0, 260, { name: 'Square', n: 3 });
   const bridge = image('bridge', 'bridge', 720, 2240, 300, { name: 'Bridge', department: 'concept', status: 'review', forApproval: true, about: '“Include in approval process” is ticked, so the approval node lists this.' });
   const palette = image('palette', 'palette', 0, 2680, 360, { name: 'Colours of the valley', about: 'This list shows every status but “To do”. That is for what has to wait, such as the node “Why a watchtower?” above.' });
+  const scene = (name) => ({ src: pictureId(name), w: SCENES[name].w, h: SCENES[name].h });
+  const [weather] = withVersions([{ ...image('takes', 'valley', 0, 3320, 460, { name: 'Three takes', about: 'One picture can have versions. Press “3 of 3” on it for the next one, or compare two of them in Parameters. Strokes and comments stay.' }), versions: [{ src: pictureId('valley'), ratio: SCENES.valley.h / SCENES.valley.w, name: 'At dawn' }, { src: pictureId('snow'), ratio: SCENES.snow.h / SCENES.snow.w, name: 'In the snow' }] }], id('takes'), [{ ...scene('storm'), name: 'In a storm' }]);
+  const ofTakes = { id: id('i-way') };
+  const on = (x, y) => [weather.x + x * weather.w, weather.y + y * weather.h];
   const walk = keyFor('example-1-character/controls/move');
   return [
     note('welcome', 0, -330, 'How this example works', 'These are ideas for a valley in a game. Every node says what it is for.\n\nChange anything you like. “Reset the example” in the ... menu makes it new again, and leaves your own nodes alone.', { w: 460, ...paper }),
@@ -106,6 +115,20 @@ export function exampleItems(hasTask = () => false) {
     note('t-merge', 1660, 2500, 'Without a wire', 'Merge node: follows concepts anywhere on the board by their name.', paper),
     { ...makeRequest(at(2060, 2720, 'request')), id: id('fulfilled'), name: 'Walk around in the valley', about: hasTask(walk) ? 'This request is fulfilled: a task was chosen for it. Press the task to choose another one.' : 'Choose a task in the menu below to fulfil this request.', departments: ['code'], priority: 'low', ...(hasTask(walk) ? { task: walk } : {}) },
     wire('merge', 'fulfilled', { fromPin: 'i-river' }),
+
+    // Versions, comments, arrows and words on a picture, and what is next to the pictures.
+    weather,
+    item('i-way', 'takes', 'The way in', 'Orange', { about: 'An arrow, and words on the picture', comments: said(['Ben', 2, 'Can we make this path wider?']) }),
+    { ...makeArrow([...on(0.16, 0.9), ...on(0.4, 0.72)], ofTakes, weather, 6), id: id('m-arrow') },
+    { ...makeWords('Start here', { x: on(0.04, 0)[0], y: on(0, 0.76)[1] }, ofTakes, weather, 24), id: id('m-words') },
+    remark('r-roof', weather, [0.8, 0.42], said(['Anna', 3, 'A comment on a spot of the picture. Is the roof too dark?'], ['Ben', 1, 'I think it works in the storm.'])),
+    remark('r-hill', weather, [0.3, 0.3], said(['Anna', 4, 'This one is resolved.']), { isResolved: true }),
+    { ...makePalette(at(840, 3320, 'palette'), [['#3c444f', 'Clouds'], ['#77828c', ''], ['#39434b', 'Hills'], ['#5d7480', 'Water'], ['#fff3b0', 'Lightning'], ['#262e35', '']].map(([color, name]) => ({ color, ...(name ? { name } : {}) }))), id: id('storm-colors'), name: 'Colours of the storm', about: 'Palette node: press a colour to copy it. Take colours from a picture with the pipette in Parameters.', department: 'concept' },
+    wire('takes', 'storm-colors'),
+    { ...makeVideo({ src: CLIP, w: 480, h: 300, name: 'Sunrise' }, at(1300, 3320, 'video')), id: id('clip'), about: 'Video node: a clip that plays here.', comments: said(['Mika', 1, 'Comments can be on any node.']) },
+    { ...makeLink(at(1300, 3760, 'link'), 'https://en.wikipedia.org/wiki/Valley'), id: id('link'), name: 'How valleys are formed', about: 'Link node: opens a website. Videos on YouTube and Vimeo can play here.' },
+    box('group', 'references', { x: 1260, y: 3240, w: 500, h: 740 }, 'References', 'Teal', { nodes: [id('clip'), id('link')] }),
+    box('note', 'box-note', { x: 1820, y: 3320, w: 320, h: 120 }, 'Boxes', 'Violet', { text: 'This is a comment box. The group box on the left moves its nodes along. Boxes have no wires or status.\n\nPress / to search, and L to put all nodes in order.' }),
   ];
 }
 
@@ -114,7 +137,7 @@ const isOurs = (i) => i.id.startsWith(MARK);
 export function withExample(items, hasTask) {
   const made = exampleItems(hasTask);
   const was = items.find((i) => i.id === id('valley'));
-  const others = items.filter((i) => !isOurs(i) && !ENDS.includes(i.kind) && isNode(i));
+  const others = items.filter((i) => !isOurs(i) && !ENDS.includes(i.kind) && (isNode(i) || isBox(i)));
   const [now, top] = [made.find((i) => i.id === id('valley')), Math.min(...made.filter(isNode).map((i) => cornerOf(i).y))];
   const [dx, dy] = was ? [was.x - now.x, was.y - now.y] : others.length ? [Math.min(...others.map((i) => cornerOf(i).x)), Math.round(Math.max(...others.map((i) => i.y + i.h)) + 300 - top)] : [0, 0];
   const placed = made.map((i) => (i.x === undefined ? i : { ...i, x: i.x + dx, y: i.y + dy, ...(i.points ? { points: i.points.map((v, k) => v + (k % 2 ? dy : dx)) } : {}) }));
