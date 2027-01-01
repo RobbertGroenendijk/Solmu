@@ -11,8 +11,8 @@ This is a first version. Video and sharing with a team are not there yet.
 Press **Add node**, double-click an empty spot, or press `Tab` with the mouse over the canvas. Then choose what you want:
 
 - **Image node**: a picture with a title, a description and a list of items that you can draw on the picture for.
-- **Collage node**: several pictures that are arranged for you, with one list. See [Collage nodes](#collage-nodes).
-- **Collage combine and collage split nodes**: put images together and take them apart. See [Working on each image](#working-on-each-image-of-a-collage).
+- **Collage node**: a board with image nodes inside, that shows all of their pictures together. See [Collage nodes](#collage-nodes).
+- **Collage combine and collage split nodes**: put images together and take them apart. See [Combining and splitting collages](#combining-and-splitting-collages).
 - **Text node**: a title and text.
 - **Approval node**: waits until the right people approved what comes before it. See [Approval](#approval).
 - **Task request node**: asks for a task in the task graph. See [Task requests](#task-requests).
@@ -46,11 +46,34 @@ Every new item gets a colour that the picture doesn't have yet. You can change i
 
 ## Collage nodes
 
-![A collage node with five pictures, and an item in its list that is drawn on two of them](images/collage.png)
+![A collage of five pictures, with the options for its arrangement](images/collage.png)
 
-A collage has as many pictures as you like, next to each other in one node. It has a title, a description and a list with items, just like an image node. An item can have strokes on several of its pictures.
+A collage node is a board of its own, just like a task with sub-tasks in the task graph. Inside are normal image nodes. The node shows all of their pictures together, arranged for you, with what is marked on them.
 
-Choose the pictures when you add the node. For more, press **Add pictures** on the node, drop them on it, or select it and paste one.
+Add one with **Add node**, and choose as many pictures as you like. To add more, press **Add pictures**, or drop or paste them on the node.
+
+### Inside a collage
+
+![The board of a collage, with five image nodes](images/collage-board.png)
+
+Double-click the pictures, or press the arrow in the title, to open the board. The path at the top takes you back, and so does `U`.
+
+It works like the main board. You can move, wire and change the image nodes, and add text, task requests and every other node. All images on the board show on the collage, and so do those of a collage inside it. The other nodes only show when you open the board.
+
+Everything inside waits for what comes before the collage. The collage follows what is inside: it is done when all of that is done.
+
+### Working from the outside
+
+You don't have to open the board for most things. Every image has a number, which it keeps when you arrange the collage in another way.
+
+- **Press the number on a picture** to add an item for that image. Item 2.1 is the first one of image 2. While you draw for it, the other images fade and you can only draw on that one.
+- **The list** has every image with its items. Click one to change it in Parameters, and click its status to change that.
+- **Every image and item has a pin**. What you wire to it only waits for that image or item.
+- **Add item** is for something about the whole collage. That is only text, because strokes belong to one image.
+
+It doesn't matter where you change something: the node and the board show the same images.
+
+### Arranging the pictures
 
 If you know PureRef, you will recognise the options in Parameters. Pictures are never cropped.
 
@@ -78,29 +101,23 @@ You can also choose:
 - where pictures align that are not equally high or wide;
 - the space between them, and the width of the collage.
 
-In a **stack**, the first picture is on top. **Next picture** on the node puts it at the back. You see the strokes of the picture on top, and draw on that one. Click an item in the list to bring up the picture it is drawn on.
+In a **stack**, the first picture is on top. **Next picture** on the node puts it at the back. Click an item in the list to bring up the picture it is drawn on.
 
-Under **Pictures** you change their order, or take one out. Strokes stay on the same spot of their picture, however you arrange them. When you take a picture out, its own items and the strokes on it go too. Items for the whole collage stay.
+Under **Pictures** you change the order, and delete image nodes.
 
-A stroke stays on the picture where you start drawing it.
-
-### Working on each image of a collage
-
-**Every image in a collage has a number.** It keeps that number when you arrange the collage in another way.
-
-**Press the number to add an item for that image.** The list groups those per image: item 2.1 is the first one of image 2. When you draw for it, the other images fade and you can only draw on that one. **Add item** adds one for the whole collage, which can have strokes on any image. Change what an item is for under **For** in Parameters.
+### Combining and splitting collages
 
 ![A collage that is split into four images, and two of those combined with another image](images/collage-nodes.png)
 
-**A collage split node** shows every image of a collage by itself. Wire a collage into it. Each image is as large as you like, with a list and a pin of its own:
+**A collage combine node** turns everything you wire in into one collage: image nodes, whole collages, or single images from the list of a collage. It has the same arrangements. Remove a wire to take an image out.
 
-- wire the pin to any node. What comes after it only waits for the items of that image, or for the collage when the image has none;
-- wire it into a collage combine node, to make another collage with it.
+**A collage split node** shows every image of a collage by itself, as large as you like, each with a list and a pin.
 
-**A collage combine node** turns everything you wire in into one collage: image nodes, whole collages, or single images from a split node. It has the same arrangements as a collage node. Its images are numbered in the order in which you wired them. Remove a wire to take an image out.
+Both show images that are somewhere else, so what you mark there is kept with the image, and shows everywhere that image is. Deleting one of these nodes leaves the images alone.
 
-**What you mark is kept with the image.** These two nodes show the images of others, so an item or stroke that you add in one place shows up everywhere that image is, in the same spot. Deleting it takes it away everywhere too. Deleting a split or combine node leaves the images and their marks alone.
+### Collages from before
 
+Collages that you made before they had a board are converted when you open them. Every picture becomes an image node, with its items and strokes. An item that was drawn on several pictures becomes one item for each of them.
 
 ## Text nodes
 
@@ -206,6 +223,7 @@ The first version had a pen, an eraser and texts that you could write on a pictu
 | Zoom | Scroll, or pinch |
 | Parameters | `P` |
 | Snap to grid | `G` |
+| Open the board of a collage, and back up | `I`, or double-click its pictures, and `U` |
 | Show everything / what is selected | `H` / `F` |
 | Select more | `Shift` and click, or `Ctrl+A` |
 | Duplicate, delete | `Ctrl+D`, `Delete` |

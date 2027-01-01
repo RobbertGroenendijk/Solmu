@@ -14,8 +14,9 @@ import { cutReason, flagOf, labelOf as nameIn, locate, partsOf as splitInto, sou
 import { picturesIn, startOfWire } from './sets.js';
 import { HUBS, hasList, isEnd, isSet, isHub, nameOf, partsOf, titleOf } from './cards.js';
 import { HINTS, LARGEST_GAP, LAYOUTS, MOST, SHAPES as OUTLINES, SIZES, alignsFor, hasAlign, hasOrder, hasPer, hasSize, inOrder, perOf } from './collage.js';
-import { keyOf, startOf, turned, wireProblem } from './flow.js';
+import { startOf, turned, wireProblem } from './flow.js';
 import { COLORS, SHAPES, lettersOn } from './items.js';
+import { everyOf, keyOf } from './nest.js';
 import { addressOf } from './store.js';
 import { lookOf } from './wires.js';
 
@@ -25,22 +26,24 @@ const Badge = ({ n, color }) => <i className="number-badge" style={{ background:
 
 const Standing = ({ flag }) => <i className={`dot flag-${flag}`} title={flagName(flag)}><FlagMark status={flag} /></i>;
 
-/** What a node or part is wired to: what it comes after, or what comes after it. */
-function Connected({ item, items, flow, numbers, isBefore, onGo, onRemove, onCombine }) {
+/** What a node or part is wired to: what it comes after, or what comes after it. outer is the board around this one, for wires from what is in a collage. */
+function Connected({ item, items, flow, outer, numbers, isBefore, onGo, onRemove, onCombine }) {
   const known = new Map(items.map((i) => [i.id, i]));
   // Of a picture, also what its parts go to.
   const isOwn = (id) => id === item.id || known.get(id)?.on === item.id;
-  const wires = items.filter((i) => i.kind === 'wire' && isOwn(isBefore ? i.to : i.from));
+  const pinned = !isBefore && outer ? outer.items.filter((i) => i.kind === 'wire' && i.from === outer.id && i.fromPin && isOwn(i.fromPin)) : [];
+  const wires = [...items.filter((i) => i.kind === 'wire' && isOwn(isBefore ? i.to : i.from)), ...pinned];
   const labelOf = (o) => (o.kind === 'merge' ? nameIn(flow, o.id) : nameOf(o));
   return (
     <div className="field"><span>{isBefore ? 'Comes after' : 'Leads to'}</span>
       {wires.length === 0 ? <p className="hint">{isBefore ? (isHub(item) ? 'Nothing yet. Wire something into it.' : 'Nothing. It can start right away.') : `Nothing yet. Pull a wire from ${item.kind === 'part' ? 'the pin behind this item in the list' : 'a pin of this node'}.`}</p> : (
         <ul className="box-nodes">
           {wires.map((w) => {
-            const { item: other, name } = isBefore ? startOfWire(known, w) : { item: known.get(w.to) };
+            const { item: other, name } = isBefore ? startOfWire(items, w) : { item: (pinned.includes(w) ? outer.items : items).find((i) => i.id === w.to) };
+            const around = pinned.includes(w) ? outer.flow : flow;
             return other && (
               <li key={w.id}>
-                <button onClick={() => onGo(other.id)}>{other.kind !== 'start' && <Standing flag={flagOf(flow, keyOf(other))} />}{other.kind === 'part' && <Badge n={numbers.get(other.id)} color={other.color} />}{name || labelOf(other)}</button>
+                <button onClick={() => onGo(other.id)}>{other.kind !== 'start' && <Standing flag={flagOf(around, isBefore && w.fromPin && ['collage', 'spread'].includes(other.kind) ? startOf(w, items) : keyOf(other))} />}{other.kind === 'part' && <Badge n={numbers.get(other.id)} color={other.color} />}{name || (pinned.includes(w) ? nameOf(other) : labelOf(other))}</button>
                 <button className="icon-button" title="Remove the wire" aria-label={`Remove the wire to ${labelOf(other)}`} onClick={() => onRemove(w.id)}><Icon name="close" /></button>
               </li>
             );
@@ -55,16 +58,17 @@ function Connected({ item, items, flow, numbers, isBefore, onGo, onRemove, onCom
 const Title = ({ item, set, placeholder }) => <label className="field"><span>Title</span><Typed key={item.id} id="concept-name" value={item.name || ''} placeholder={placeholder} onType={(name) => set({ name }, 'name')} /></label>;
 const About = ({ item, set }) => <label className="field"><span>Description</span><Typed key={item.id} as="textarea" rows="3" value={item.about || ''} onType={(about) => set({ about }, 'about')} /></label>;
 
-function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures }) {
+function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut }) {
   return (
     <>
       <Title item={item} set={set} placeholder={titleOf({ kind: item.kind })} />
       <About item={item} set={set} />
-      <div className="field"><span>List</span>
+      {item.kind === 'collage' && <button className="button open-board" onClick={() => onOpen(item.id)}><Icon name="enter" />Open board</button>}
+      <div className="field"><span>{item.kind === 'collage' ? 'For the whole collage' : 'List'}</span>
         {parts.length > 0 && <ul className="box-nodes">{parts.map((p) => <li key={p.id}><button aria-pressed={focused === p.id} onClick={() => onFocus(p.id)}><Standing flag={flagOf(flow, keyOf(p))} /><Badge n={numbers.get(p.id)} color={p.color} />{titleOf(p)}</button></li>)}</ul>}
         <button className="button" onClick={() => onAddItem(item.id)}><Icon name="plus" />Add item</button>
       </div>
-      {item.kind === 'collage' && <CollageFields item={item} onArrange={onArrange} onAddPictures={onAddPictures} />}
+      {item.kind === 'collage' && <CollageFields item={{ ...item, pictures: picturesIn([item], item.id) }} {...{ onArrange, onAddPictures, onTakeOut }} />}
       <Slider id={item.id} name={item.kind === 'collage' ? 'Width of the collage' : 'Width of the picture'} unit=" px" min={item.kind === 'collage' ? 200 : 120} max={item.kind === 'collage' ? 2000 : 1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} />
     </>
   );
@@ -76,7 +80,7 @@ function Thumb({ src }) {
   return <span className="thumb">{address && <img src={address} alt="" />}</span>;
 }
 /** The pictures of a collage in their order, and how they are arranged. isWired is for a collage combine node, where they come in by wire. */
-function CollageFields({ item, isWired, onArrange, onAddPictures }) {
+function CollageFields({ item, isWired, onArrange, onAddPictures, onTakeOut }) {
   const { pictures, layout, size, shape, per, gap, align } = item;
   const set = (patch, group) => onArrange(item.id, patch, group);
   const swap = (i, j) => { const next = [...pictures]; [next[i], next[j]] = [next[j], next[i]]; set({ pictures: next }); };
@@ -109,7 +113,7 @@ function CollageFields({ item, isWired, onArrange, onAddPictures }) {
               <li key={p.id}><b className="thumb-number">{p.n}</b><Thumb src={p.src} /><span className="thumb-name" title={p.name}>{p.name}</span>
                 <button className="icon-button" title="Earlier" aria-label={`Move picture ${i + 1} earlier`} disabled={!i} onClick={() => swap(i, i - 1)}><Icon name="up" /></button>
                 <button className="icon-button is-later" title="Later" aria-label={`Move picture ${i + 1} later`} disabled={i === pictures.length - 1} onClick={() => swap(i, i + 1)}><Icon name="up" /></button>
-                {!isWired && <button className="icon-button" title="Take out, with what is drawn on it" aria-label={`Take out picture ${i + 1}`} onClick={() => set({ pictures: pictures.filter((o) => o !== p) })}><Icon name="close" /></button>}
+                {!isWired && <button className="icon-button" title="Delete this image node, with what is marked on it" aria-label={`Take out picture ${i + 1}`} onClick={() => onTakeOut(p.id)}><Icon name="close" /></button>}
               </li>
             ))}
           </ol>
@@ -127,31 +131,23 @@ function SetFields({ item, items, set, onSize, onArrange }) {
   return (
     <>
       <Title item={item} set={set} placeholder={titleOf({ kind: item.kind })} />
-      <p className="hint">{isGather ? (pictures.length ? 'Shows the images that are wired in. What you mark here is kept with each image, so you also see it on the node that the image is from.' : 'Wire images, collages or the pins of a collage split node into this node.')
-        : pictures.length ? 'Every image has a list and a pin of its own. What you mark here is kept with the image, so you also see it in the collage. What comes after a pin only waits for the items of that image.' : 'Wire a collage into this node.'}</p>
+      <p className="hint">{isGather ? (pictures.length ? 'Shows the images that are wired in. What you mark here is kept with each image, so you also see it on the node that the image is from.' : 'Wire images, collages or images from the list of a collage into this node.')
+        : pictures.length ? 'Every image has a list and a pin of its own. What you mark here is kept with the image, so you also see it in the collage. What comes after a pin only waits for that image.' : 'Wire a collage into this node.'}</p>
       {isGather && pictures.length > 0 && <CollageFields item={{ ...item, pictures }} isWired onArrange={onArrange} />}
       <Slider id={item.id} name={isGather ? 'Width of the collage' : 'Width of the images'} unit=" px" min={isGather ? 200 : 120} max={isGather ? 2000 : 1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} />
     </>
   );
 }
 
-function PartFields({ item, collage, marks, set, isFocused, onFocus, onDrawFor }) {
+function PartFields({ item, isForAll, marks, set, isFocused, onFocus, onDrawFor }) {
   return (
     <>
       <Title item={item} set={set} placeholder="What this is about" />
       <About item={item} set={set} />
-      {collage && (
-        <label className="field"><span>For</span>
-          <select value={item.pic || ''} onChange={(e) => set({ pic: e.target.value || undefined })}>
-            <option value="">The whole collage</option>
-            {[...collage.pictures].sort((a, b) => a.n - b.n).map((p) => <option key={p.id} value={p.id}>Image {p.n}{p.name ? `, ${p.name}` : ''}</option>)}
-          </select>
-        </label>
-      )}
       <button className="button show-connected" aria-pressed={isFocused} onClick={() => onFocus(item.id)}>{isFocused ? 'Show everything again' : 'Show what it is connected to'}</button>
       <div className="field"><span>On the picture</span>
-        <p className="hint">{marks.length ? `${count(marks.length, 'stroke')}. Click one on the picture to change only that one.` : 'Nothing yet. This item is only text.'}</p>
-        <button className="button" onClick={() => onDrawFor(item.id)}><Icon name="pen" />{marks.length ? 'Draw more' : 'Draw on the picture'}</button>
+        <p className="hint">{isForAll ? 'This item is for the whole collage, so it is only text. To draw, press the number of an image, which adds an item for that one.' : marks.length ? `${count(marks.length, 'stroke')}. Click one on the picture to change only that one.` : 'Nothing yet. This item is only text.'}</p>
+        {!isForAll && <button className="button" onClick={() => onDrawFor(item.id)}><Icon name="pen" />{marks.length ? 'Draw more' : 'Draw on the picture'}</button>}
       </div>
       <ColorField id={item.id} colors={COLORS} value={item.color} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />
       {marks.length > 0 && <Slider id={item.id} name="Line width" unit=" px" min={1} max={30} value={marks[0].width} onChange={(width) => set({ width }, 'width')} />}
@@ -250,10 +246,10 @@ function TextFields({ item, set }) {
 }
 
 function WireFields({ item, items, flow, set, onTurn }) {
-  const known = new Map(items.map((i) => [i.id, i]));
-  const { item: from, name } = startOfWire(known, item);
+  const known = new Map([...everyOf(items).filter((i) => i.kind === 'part'), ...items].map((i) => [i.id, i]));
+  const { item: from, name } = startOfWire(items, item);
   const to = known.get(item.to);
-  const { color, width } = lookOf(item, known, flagOf(flow, startOf(item, known)));
+  const { color, width } = lookOf(item, known, flagOf(flow, startOf(item, items)));
   const problem = wireProblem(items.filter((i) => i !== item), item.to, item.from);
   return (
     <>
@@ -267,7 +263,7 @@ function WireFields({ item, items, flow, set, onTurn }) {
 }
 
 /** The panel at the side: what is selected, or how to draw while you do that. */
-export default function ConceptPanel({ tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
+export default function ConceptPanel({ outer, onOpen, onTakeOut, tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
   const { parts, numbers } = partsOf(items);
   const item = !isMarking && chosen.length === 1 ? chosen[0] : null;
   const title = isMarking ? `Draw for item ${numbers.get(forItem.id)}` : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
@@ -303,8 +299,8 @@ export default function ConceptPanel({ tasks, onChooseTask, onOpenTask, onTell, 
         {reason && <p className="stopped cut-reason">Blocked because {reason}. Bring that back, or remove the wire.</p>}
         {item?.kind === 'start' && <p className="hint">Everything begins here. A faint line shows what has nothing else before it.</p>}
         {item?.kind === 'done' && <><div className="field"><span>Status</span><p className="merge-status"><Standing flag={flagOf(flow, 'done')} />{flagName(flagOf(flow, 'done'))}</p></div><p className="hint">Shows how all concepts together stand.</p></>}
-        {item && hasList(item) && <ImageFields numbers={numbers} item={item} parts={parts.get(item.id) || []} {...{ flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures }} />}
-        {item?.kind === 'part' && <PartFields item={item} collage={items.find((i) => i.id === item.on && i.kind === 'collage')} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
+        {item && hasList(item) && <ImageFields numbers={numbers} item={item} parts={parts.get(item.id) || []} {...{ flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut }} />}
+        {item?.kind === 'part' && <PartFields item={item} isForAll={items.some((i) => i.id === item.on && i.kind === 'collage')} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
         {item?.kind === 'mark' && <MarkFields item={item} part={items.find((i) => i.id === item.of)} n={numbers.get(item.of)} {...{ set, onGo, onShape }} />}
         {item?.kind === 'text' && <TextFields {...{ item, set }} />}
         {item && isSet(item) && <SetFields {...{ item, items, set, onSize, onArrange }} />}
@@ -319,7 +315,7 @@ export default function ConceptPanel({ tasks, onChooseTask, onOpenTask, onTell, 
         )}
         {item?.kind === 'wire' && <WireFields {...{ item, items, flow, set, onTurn }} />}
         {!isMarking && (item?.kind === 'stroke' || (!item && colored.length > 0)) && <ColorField colors={COLORS} value={colored[0].color || ''} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />}
-        {item && ['image', 'collage', 'part', 'text', 'request', 'gather', 'spread', 'start', 'done', ...HUBS].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'gather', 'spread', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
+        {item && ['image', 'collage', 'part', 'text', 'request', 'gather', 'spread', 'start', 'done', ...HUBS].includes(item.kind) && !(item.kind === 'text' && item.on) && [true, false].filter((isBefore) => item.kind !== (isBefore ? 'start' : 'done') && !(isBefore && item.kind === 'merge') && !(isBefore && item.kind === 'part' && !items.some((i) => i.to === item.id))).map((isBefore) => <Connected key={isBefore} {...{ item, items, flow, outer, numbers, isBefore, onGo }} onRemove={onRemoveWire} onCombine={isBefore && !['combine', 'split', 'gather', 'spread', 'part', 'done'].includes(item.kind) ? onCombine : undefined} />)}
         {!isMarking && chosen.some((i) => !isEnd(i)) && (
           <div className="concept-acts">
             {chosen.some((i) => !['wire', 'part', 'mark'].includes(i.kind)) && <><button className="button" onClick={() => onAct('front')}><Icon name="front" />To front</button><button className="button" onClick={() => onAct('back')}><Icon name="back" />To back</button></>}

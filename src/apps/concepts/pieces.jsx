@@ -36,9 +36,10 @@ export const FlagButton = ({ item, flag, onFlag }) => (
     onClick={(e) => onFlag(item.id, e.currentTarget.getBoundingClientRect())}><FlagMark status={flag} /></button>
 );
 
-/** A row of the list in an image node: an item, with an output of its own, unless it is shown on another node. The pen draws on the picture for it. */
-export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, isElsewhere, onFlag, onDraw }) => (
-  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id}>
+/** A row of the list in an image node: an item, with an output of its own. On a node that shows the
+ * pictures of others it isWithin, and pin is the one it has there, if any. The pen draws on the picture for it, when there is one. */
+export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, pin, isWithin, onFlag, onDraw }) => (
+  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id} data-within={isWithin || undefined}>
     <div className="task-row">
       <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
@@ -46,16 +47,21 @@ export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isD
         {dot && <Dot isApproved={dot === 'approved'} />}
         {department && <i className="department-dot" style={{ background: departmentOf(department).color }} title={departmentOf(department).name} />}
       </button>
-      <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>
+      {onDraw && <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>}
       <FlagButton item={part} flag={flag} onFlag={onFlag} />
-      {!isElsewhere && <Port id={part.id} />}
+      {isWithin ? pin && <Port id={pin} /> : <Port id={part.id} />}
     </div>
   </li>
 );
 
 /** The number of a picture in a collage. Pressing it adds an item for that picture. */
-export const PictureNumber = ({ on, pic, n, name }) => <button type="button" className="picture-number" data-list={on} data-pic={pic || undefined} data-draw="badge" title={`Add an item for image ${n}${name ? `, ${name}` : ''}`} aria-label={`Add an item for image ${n}`}>{n}</button>;
-/** Above the items of one picture in a list. */
-export const PictureHead = ({ on, pic, n, name }) => (
-  <li className="picture-head"><b data-draw="badge">{n}</b><span data-draw="text">{name || `Image ${n}`}</span><button type="button" className="row-pen" data-list={on} data-pic={pic || undefined} title="Add an item for this image" aria-label={`Add an item for image ${n}`}><Icon name="plus" /></button></li>
+export const PictureNumber = ({ on, n, name }) => <button type="button" className="picture-number" data-list={on} data-draw="badge" title={`Add an item for image ${n}${name ? `, ${name}` : ''}`} aria-label={`Add an item for image ${n}`}>{n}</button>;
+/** Above the items of one picture in a list. It has a pin there when pin is given. */
+export const PictureHead = ({ image, n, name, flag, pin, isSelected, isDim, onFlag }) => (
+  <li className={`picture-head${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={image.id} data-within>
+    <button type="button" className="picture-name" title="Show the parameters of this image"><b data-draw="badge">{n}</b><span data-draw="text">{name || `Image ${n}`}</span></button>
+    <button type="button" className="row-pen" data-list={image.id} title="Add an item for this image" aria-label={`Add an item for image ${n}`}><Icon name="plus" /></button>
+    <FlagButton item={image} flag={flag} onFlag={onFlag} />
+    {pin && <Port id={pin} />}
+  </li>
 );

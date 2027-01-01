@@ -4,9 +4,10 @@
 // pins that are nearest to each other.
 //
 // sizes, by the id of a node: { w, h, head, rows }: how large it turned out to be, the middle of its title, and of its rows.
-// Those go by the id of the part or of what is listed, or by 'in ID' for the pin of a wire ('in ' for the free one). 'more' is the button
+// Those go by the id of the part or of what is listed, by 'pic ID' for a pin of a collage or collage split node, or by 'in ID' for the pin of a wire ('in ' for the free one). 'more' is the button
 // for rows that are folded away.
 import { cornerOf, isNode } from './cards.js';
+import { everyOf } from './nest.js';
 
 export const SIDES = ['left', 'right'];
 const DIRS = { left: [-1, 0], right: [1, 0] };
@@ -35,8 +36,8 @@ export function pinsOf(item, known, sizes) {
   if (!isNode(item)) return [];
   const spots = { left: [x, y + size.head], right: [x + size.w, y + size.head] };
   const all = SIDES.map((side) => ({ id: item.id, side, x: spots[side][0], y: spots[side][1], dir: DIRS[side] }));
-  if (!['merge', 'split', 'combine', 'spread'].includes(item.kind)) return all;
-  const rows = Object.entries(size.rows).filter(([key]) => key !== 'more' && !(item.kind === 'spread' && !key.startsWith('pic '))).map(([key, at]) => [key.replace(/^pic /, ''), at]).map(([key, at]) => (key.startsWith('in ')
+  if (!['merge', 'split', 'combine', 'spread', 'collage'].includes(item.kind)) return all;
+  const rows = Object.entries(size.rows).filter(([key]) => key !== 'more' && !(['spread', 'collage'].includes(item.kind) && !key.startsWith('pic '))).map(([key, at]) => [key.replace(/^pic /, ''), at]).map(([key, at]) => (key.startsWith('in ')
     ? { id: item.id, isIn: true, pin: key.slice(3), x, y: y + at, dir: DIRS.left } : { id: item.id, pin: key, x: x + size.w, y: y + at, dir: DIRS.right }));
   return [...all, ...rows];
 }
@@ -79,7 +80,7 @@ export const lookOf = (wire, known, flag) => ({ color: wire.color || (known.get(
  * ends for nodes that nothing is wired to.
  */
 export function wiresOf(items, sizes, { flags = new Map(), loose = [] } = {}) {
-  const known = new Map(items.map((i) => [i.id, i]));
+  const known = new Map([...everyOf(items).filter((i) => i.kind === 'part'), ...items].map((i) => [i.id, i])); // A wire from an item in a collage has its colour.
   /** The pins that an end of a wire can be on. A row that is folded away meets the button for it. */
   const ends = (id, side, row) => {
     const item = known.get(id);

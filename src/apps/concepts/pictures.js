@@ -1,6 +1,5 @@
 // Pictures going in, from files, and the whole canvas going out as one.
 import { titleOf } from './cards.js';
-import { arrange, surfaceOf } from './collage.js';
 import { pathOf } from './items.js';
 import { addPicture, addressOf } from './store.js';
 
@@ -50,9 +49,17 @@ export function linesOf(text, width, measure) {
   });
 }
 
+/** In a stack of pictures, what is on top is drawn last. */
+function fromBelow(all) {
+  const isIn = (el) => el.closest('.collage-pictures');
+  const z = (el) => Number(el.closest('.concept-tile')?.style.zIndex) || 0;
+  const inside = [...all].filter(isIn).sort((a, b) => z(a) - z(b));
+  return [...all].map((el) => (isIn(el) ? inside.shift() : el));
+}
+
 /**
  * The whole graph as one PNG. It is drawn from what is on screen, so that it looks the same: everything with data-draw in a node says
- * what it is. snapshot is that of the canvas.
+ * what it is. snapshot is that of the canvas, and items are those of the boards inside it too.
  */
 export async function asPicture({ box, view, wires }, items) {
   const from = box.getBoundingClientRect();
@@ -98,33 +105,28 @@ export async function asPicture({ box, view, wires }, items) {
     Object.assign(c, { shadowColor: '#0006', shadowBlur: 10 * f, shadowOffsetY: 3 * f });
     block(rectOf(node), getComputedStyle(node));
     c.shadowColor = 'transparent';
-    for (const el of node.querySelectorAll('[data-draw], .node-title p span, .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .merged-source .dot, .check, .task-choice, .task-choice .dot')) {
+    for (const el of fromBelow(node.querySelectorAll('[data-draw], .node-title p span, .label:not(.is-empty), .department-dot, .approval-dot, .merged-source > span, .merged-source .dot, .check, .task-choice, .task-choice .dot'))) {
       const [r, style] = [rectOf(el), getComputedStyle(el)];
       if (el.dataset.draw === 'tile') {
         const address = await addressOf(el.dataset.src); // eslint-disable-line no-await-in-loop
         const owner = items.find((i) => i.id === el.dataset.owner);
-        const area = surfaceOf(owner, { pic: el.dataset.pic });
         if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
         c.save();
         c.beginPath();
         c.rect(r.x, r.y, r.w, r.h);
         c.clip();
         c.translate(r.x, r.y);
-        c.scale(r.w / area.w, r.h / area.h);
-        c.translate(-area.x, -area.y);
-        items.forEach((i) => { if (i.kind === 'mark' && i.on === owner.id && (!el.dataset.pic || i.pic === el.dataset.pic)) mark(i); });
+        c.scale(r.w / owner.w, r.h / owner.h);
+        c.translate(-owner.x, -owner.y);
+        items.forEach((i) => { if (i.kind === 'mark' && i.on === owner.id) mark(i); });
         c.restore();
       } else if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
-        if (image.kind === 'collage') block(r, style);
-        const own = image.kind === 'collage' ? arrange(image).rects.map((p, k) => ({ src: image.pictures[k].src, x: r.x + p.x, y: r.y + p.y, w: p.w, h: p.h })).reverse() : [{ src: image.src, ...r }];
-        for (const p of own) {
-          const address = await addressOf(p.src); // eslint-disable-line no-await-in-loop
-          if (address) c.drawImage(await loadImage(address), p.x, p.y, p.w, p.h); // eslint-disable-line no-await-in-loop
-        }
+        const address = await addressOf(image.src); // eslint-disable-line no-await-in-loop
+        if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
         c.save();
         c.translate(r.x - image.x, r.y - image.y);
-        items.forEach((i) => { if (i.on === image.id && i.points && (image.layout !== 'pile' || i.pic === image.pictures[0]?.id)) mark(i); });
+        items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
         c.restore();
       } else if (el.dataset.draw === 'flag' || el.matches('.dot')) {
         block(r, style);

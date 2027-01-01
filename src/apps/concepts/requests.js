@@ -25,7 +25,11 @@ export const readRequest = (raw) => ({
  */
 export const checked = (items, tasks) => {
   const isLost = (i) => isRequest(i) && i.task && tasks && !tasks.has(i.task);
-  return items.some(isLost) ? items.map((i) => { if (!isLost(i)) return i; const { task, ...rest } = i; return { ...rest, isLost: true }; }) : items;
+  const look = (all) => {
+    const next = all.map((i) => { if (i.inside) { const inside = look(i.inside); return inside === i.inside ? i : { ...i, inside }; } if (!isLost(i)) return i; const { task, ...rest } = i; return { ...rest, isLost: true }; });
+    return next.some((i, k) => i !== all[k]) ? next : all;
+  };
+  return look(items);
 };
 
 const rank = (r) => PRIORITIES.findIndex((p) => p.id === (r.priority || 'normal'));
@@ -41,7 +45,7 @@ export function openPerDepartment(items) {
 /** The names of the concepts that are wired into a request. */
 export function conceptsBefore(items, id) {
   const known = new Map(items.map((i) => [i.id, i]));
-  return [...new Set(items.filter((i) => i.kind === 'wire' && i.to === id && i.from !== 'start').map((w) => startOfWire(known, w)).filter(({ item }) => item).map(({ item: i, name }) => name || (i.kind === 'part' && known.has(i.on) ? `${nameOf(i)} (${nameOf(known.get(i.on))})` : nameOf(i))))];
+  return [...new Set(items.filter((i) => i.kind === 'wire' && i.to === id && i.from !== 'start').map((w) => startOfWire(items, w)).filter(({ item }) => item).map(({ item: i, name }) => name || (i.kind === 'part' && known.has(i.on) ? `${nameOf(i)} (${nameOf(known.get(i.on))})` : nameOf(i))))];
 }
 
 /** What a new task gets from a request, for a department. */

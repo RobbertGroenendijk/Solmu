@@ -251,7 +251,7 @@ Cards measure themselves after they are drawn. Their sizes go back into `buildSc
 
 ## Storage
 
-The task graph is in the browser's `localStorage`. The concept graph is in IndexedDB, see `src/apps/concepts/store.js`.
+The task graph is in the browser's `localStorage`. The concept graph is in IndexedDB, see `src/apps/concepts/store.js`. A collage in it has a board inside, see `nest.js` there.
 
 | Name | What is in it |
 | --- | --- |

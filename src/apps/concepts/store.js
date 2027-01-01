@@ -2,8 +2,11 @@
 // the task graph has. A canvas belongs to a project. When a team shares its projects, canvases still stay in this browser.
 //   canvases   by the id of the project: { items, rev }
 //   pictures   by their own id: { blob, w, h, at }
+//   earlier    canvases as they were before collages had a board inside
+// Version 2 has those. A tab that is still open with an older Solmu can't save any more then, so it can't take that away either.
 import { departmentsFor, learnDepartments } from '../../lib/departments.js';
 import { newId } from '../../lib/graph.js';
+import { everyOf } from './nest.js';
 import { merged, picturesIn, readItems, withPictures } from './items.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,8 +14,12 @@ let opened = null;
 function open() {
   opened ||= new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) { reject(new Error('No storage')); return; }
-    const ask = indexedDB.open('solmu-concepts', 1);
-    ask.onupgradeneeded = () => { ask.result.createObjectStore('canvases'); ask.result.createObjectStore('pictures'); };
+    const ask = indexedDB.open('solmu-concepts', 2);
+    ask.onupgradeneeded = ({ oldVersion }) => {
+      if (!oldVersion) { ask.result.createObjectStore('canvases'); ask.result.createObjectStore('pictures'); }
+      const earlier = ask.result.createObjectStore('earlier');
+      if (oldVersion) ask.transaction.objectStore('canvases').openCursor().onsuccess = ({ target: { result: at } }) => { if (!at) return; earlier.put(at.value, at.key); at.continue(); };
+    };
     ask.onsuccess = () => { ask.result.onversionchange = () => { ask.result.close(); opened = null; }; resolve(ask.result); };
     ask.onerror = () => reject(ask.error);
   }).catch((error) => { opened = null; throw error; });
@@ -116,7 +123,7 @@ export async function canvasFile(project) {
     if (p) pictures[id] = { data: await asText(p.blob), w: p.w, h: p.h }; // eslint-disable-line no-await-in-loop
   }
   // With the departments in it, for a browser that doesn't have those.
-  return { items, pictures, departments: departmentsFor({ nodes: items.flatMap((i) => [i, ...(i.departments || []).map((department) => ({ department }))]) }) };
+  return { items, pictures, departments: departmentsFor({ nodes: everyOf(items).flatMap((i) => [i.department, ...(i.departments || [])]).filter(Boolean).map((department) => ({ department })) }) };
 }
 /** Puts such a canvas in a project, in place of what is there. */
 export async function putCanvas(project, file) {

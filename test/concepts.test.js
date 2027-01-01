@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedTo, cornerOf, insideOf, partsOf, titleOf } from '../src/apps/concepts/cards.js';
-import { LAYOUTS, SIZES, arrange, inOrder as ordered, perOf, surfaceAt, withMore } from '../src/apps/concepts/collage.js';
+import { LAYOUTS, SIZES, arrange, inOrder as ordered, perOf } from '../src/apps/concepts/collage.js';
 import * as c from '../src/apps/concepts/items.js';
 import { linesOf } from '../src/apps/concepts/pictures.js';
-import { bridged, combined, flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
+import { bridged, combined, edited, flowOf, inOrder, keepingEnds, looseIn, tidied, turned, wireProblem, withEnds } from '../src/apps/concepts/flow.js';
 import { GREY, pinsOf, readPin, wiresOf } from '../src/apps/concepts/wires.js';
 import { approvalState, tasksFor } from '../src/lib/approval-tasks.js';
 import { withApproval } from '../src/lib/approval.js';
 import { cutReason, departmentIdOf, locate, mergeSources, flagOf, needs } from '../src/lib/graph.js';
 import { APPS } from '../src/apps/list.js';
+import { everyOf, flat, keyIn, listAt, nested, pathTo } from '../src/apps/concepts/nest.js';
 import { partsFor, picturesIn } from '../src/apps/concepts/sets.js';
 import { checked, matching, messageOf, openIn, openPerDepartment, taskFor } from '../src/apps/concepts/requests.js';
 import { addTask, makeTask, removeTask, tasksByKey, updateNode } from '../src/lib/graph.js';
@@ -332,8 +333,9 @@ test('A merge node follows others without a wire', () => {
 });
 
 const shot = (id, w, h) => ({ id, src: `s-${id}`, w, h, name: `Shot ${id}` });
-const SHOTS = withMore([], [shot('a', 1600, 900), shot('b', 800, 1200), shot('c', 1000, 1000), shot('d', 1920, 800), shot('e', 600, 900), shot('f', 1500, 1000), shot('g', 1024, 768)]);
-const collage = (more) => { const made = { ...c.makeCollage(SHOTS), id: 'k', ...more }; return { ...made, h: arrange(made).h }; };
+const SHOTS = [shot('a', 1600, 900), shot('b', 800, 1200), shot('c', 1000, 1000), shot('d', 1920, 800), shot('e', 600, 900), shot('f', 1500, 1000), shot('g', 1024, 768)].map((p, i) => ({ ...p, n: i + 1 }));
+/** As it was kept before it had a board. */
+const collage = (more) => { const made = { id: 'k', kind: 'collage', name: '', x: 0, y: 0, w: 560, pictures: SHOTS, layout: 'optimal', size: 'height', shape: 'wide', per: 0, gap: 8, align: 'top', ...more }; return { ...made, h: arrange(made).h }; };
 
 test('Every arrangement shows all pictures whole, without overlap', () => {
   for (const [layout] of LAYOUTS) {
@@ -359,32 +361,94 @@ test('Every arrangement shows all pictures whole, without overlap', () => {
   assert.ok(top.every((r) => r.y === 0 && Math.abs(r.h - top[0].h) < 0.2));
 });
 
-test('Strokes on a collage go with their picture', () => {
-  const k = collage({ x: 100, y: 100 });
-  const at = (item, id) => { const r = arrange(item).rects.find((p) => p.id === id); return { ...r, x: item.x + r.x, y: item.y + r.y }; };
-  const place = at(k, 'c');
-  const surface = surfaceAt(k, { x: place.x + 5, y: place.y + 5 });
-  assert.deepEqual([surface.id, surface.pic, surface.w], ['k', 'c', place.w]);
-  const m = { ...c.makeShape('rect', { x: place.x + place.w / 4, y: place.y + place.h / 4, w: place.w / 2, h: place.h / 2 }, { id: 'p' }, surface, 2), id: 'm' };
-  const items = [k, part('p', k), m];
-  /** Where the stroke is on its picture, as shares of it. */
-  const share = (all) => { const r = at(find(all, 'k'), 'c'); const { points } = find(all, 'm'); return [(points[0] - r.x) / r.w, (points[1] - r.y) / r.h, (points[4] - r.x) / r.w, (points[5] - r.y) / r.h].map((v) => Math.round(v * 100) / 100); };
-  assert.deepEqual(share(items), [0.25, 0.25, 0.75, 0.75]);
-  for (const patch of [{ layout: 'columns' }, { layout: 'grid', align: 'top', per: 2 }, { w: 1200 }, { pictures: [...SHOTS].reverse() }, { gap: 40 }]) assert.deepEqual(share(c.rearranged(items, 'k', patch)), [0.25, 0.25, 0.75, 0.75], JSON.stringify(patch));
-  assert.deepEqual(share(c.resized(items, 'k', 300)), [0.25, 0.25, 0.75, 0.75]);
-  assert.deepEqual(share(c.moved(items, ids('k'), 40, 30)), [0.25, 0.25, 0.75, 0.75]);
-  // It stays on its picture, and goes when that is taken out. The item in the list stays.
-  const far = find(c.moved(items, ids('m'), 5000, 0), 'm');
-  assert.ok(Math.abs(far.x + far.w - place.x - place.w) < 3);
-  assert.equal(order(c.rearranged(items, 'k', { pictures: SHOTS.filter((p) => p.id !== 'c') })), 'kp');
-  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))), items);
-  assert.equal(order(c.readItems([k, part('p', k), { ...m, pic: 'gone' }])), 'kp');
-  assert.deepEqual(c.picturesIn(items), SHOTS.map((p) => p.src));
-  assert.equal(c.withPictures(items, new Map([['s-a', 'new']]))[0].pictures[0].src, 'new');
+const own = (o) => JSON.parse(JSON.stringify(o));
+const inside = (k, ...pictures) => ({ ...c.makeCollage(pictures.map(([id, w, h]) => image(id, 0, 0, w, h))), id: k });
+
+test('A collage is a board with image nodes, and shows those', () => {
+  let items = [inside('k', ['a', 400, 300], ['b', 300, 300]), text('t', 2000, 0)];
+  const at = (all = items) => find(all, 'k').inside;
+  const shown = (all = items) => picturesIn(all, 'k').map((p) => `${p.id}${p.n}`).join(' ');
+  assert.equal(shown(), 'a1 b2');
+  // What is added inside gets the next number, and one that was moved keeps it.
+  items = edited(items, ['k'], (all) => [...c.withImages(all, [image('c', 0, 0, 500, 100)]), part('p', { id: 'b' })]);
+  items = edited(items, [], (all) => c.looked(all, 'k', { order: ['c', 'a', 'b'] }));
+  assert.equal(shown(), 'c3 a1 b2');
+  assert.deepEqual([...partsOf(at()).numbers], [['p', '2.1']]);
+  assert.ok(cornerOf(find(at(), 'c')).y > 300);
+  items = edited(items, ['k'], (all) => c.removed(all, ids('a')));
+  assert.equal(shown(), 'c3 b2');
+  // One that is in there again shows too.
+  const both = edited(items, ['k'], (all) => [...all, inside('k2', ['d', 10, 10])]);
+  assert.equal(shown(both), 'c3 b2 d4');
+  assert.deepEqual([pathTo(both, 'd'), pathTo(both, 't'), pathTo(both, 'x'), keyIn(both, 'p')], [['k', 'k2'], [], null, 'k/b/p']);
+  assert.equal(listAt(both, ['k', 'gone']), null);
+  assert.deepEqual(c.readItems(own(both)), both);
+  assert.deepEqual(nested(flat(both)), both);
+  // A copy has copies of everything inside.
+  const twice = c.copied(both, ids('k')).items;
+  assert.equal(new Set(everyOf(twice).map((i) => i.id)).size, everyOf(twice).length);
+  assert.equal(picturesIn(twice, twice.at(-1).id).map((p) => p.n).join(''), '324');
+  assert.deepEqual(c.picturesIn(both), ['src']);
+  assert.equal(c.withPictures(both, new Map([['src', 'new']]))[0].inside[0].src, 'new');
+});
+
+test('A collage stands as what is inside it, and items there have pins', () => {
+  const k = edited([inside('k', ['a', 400, 300], ['b', 300, 300])], ['k'], (all) => [...all, part('p', { id: 'b' }), part('q', { id: 'b' }), wire('i', 'a', 'b')])[0];
+  const items = [image('z', -900, 0), k, text('t', 2000, 0), text('u', 2000, 200), text('v', 2000, 400), wire('1', 'z', 'k'), wire('2', 'k', 't', { fromPin: 'a' }), wire('3', 'k', 'u', { fromPin: 'p' }), wire('4', 'k', 'v')];
+  const stand = (all, ...list) => { const flow = flowOf(withEnds(all)); return list.map((id) => flagOf(flow, keyIn(all, id))); };
+  const done = (all, ...list) => list.reduce((now, id) => edited(now, pathTo(now, id), (l) => c.patched(l, ids(id), { status: 'done' })), all);
+  assert.deepEqual(stand(items, 'k', 'a', 'p'), ['todo', 'todo', 'todo']); // All of it waits for what comes before the collage.
+  assert.deepEqual(stand(done(items, 'z'), 'k', 'a', 'p', 't'), ['ready', 'ready', 'todo', 'todo']);
+  assert.deepEqual(stand(done(items, 'z', 'a'), 'k', 'a', 'p', 't', 'u'), ['progress', 'done', 'ready', 'ready', 'todo']);
+  assert.deepEqual(stand(done(items, 'z', 'a', 'p'), 'b', 'u', 'v'), ['progress', 'ready', 'todo']);
+  assert.deepEqual(stand(done(items, 'z', 'a', 'p', 'q'), 'k', 'v'), ['done', 'ready']);
+  // A status that the collage had goes to the images.
+  const was = edited([{ ...c.makeCollage([]), id: 'k', status: 'done' }], ['k'], (all) => c.withImages(all, [image('a', 0, 0)]))[0];
+  assert.deepEqual([was.status, was.inside[0].status], [undefined, 'done']);
+  // Wires go when what they start at does, or the whole collage.
+  assert.deepEqual(['2', '3', '4'].map((id) => Boolean(find(edited(items, ['k'], (all) => c.removed(all, ids('b'))), id))), [true, false, true]);
+  assert.equal(order(edited(items, [], (all) => c.removed(all, ids('k')))), 'ztuv');
+  const all = withEnds(items);
+  assert.equal(wireProblem(all, { id: 'k', pin: 'q' }, { id: 't' }), null);
+  assert.match(wireProblem(all, { id: 't' }, { id: 'z' }), /loop/);
+  assert.match(wireProblem(all, { id: 'k', pin: 'q' }, { id: 'z' }), /loop|already/);
+  assert.deepEqual([...connectedTo(items, 'p', 'k')].sort(), ['3', 'k', 'p', 'u']);
+});
+
+test('Two tabs can change different things in the same collage', () => {
+  const base = [inside('k', ['a', 400, 300], ['b', 300, 300])];
+  const mine = edited(base, ['k'], (all) => c.patched(all, ids('a'), { name: 'Mine' }));
+  const theirs = edited(base, ['k'], (all) => c.patched(withEnds(all), ids('b'), { name: 'Theirs' }));
+  const both = c.merged(base, mine, theirs);
+  assert.deepEqual(['a', 'b'].map((id) => find(both[0].inside, id).name), ['Mine', 'Theirs']);
+  assert.ok(find(both[0].inside, 'start'));
+});
+
+test('Collages from before they had a board are turned into ones that do', () => {
+  const k = collage({ x: 100, y: 100, layout: 'grid', status: 'progress' });
+  const r = (id) => { const o = arrange(k).rects.find((p) => p.id === id); return { ...o, x: k.x + o.x, y: k.y + o.y }; };
+  const stroke = (id, of, pic) => { const o = r(pic); return { ...c.makeShape('rect', { x: o.x + o.w / 4, y: o.y + o.h / 4, w: o.w / 2, h: o.h / 2 }, { id: of }, { id: 'k', ...o }, 2), id, on: 'k', pic }; };
+  const old = [k, { ...part('p', k), pic: 'c', status: 'done' }, part('q', k), part('s', k), stroke('m', 'p', 'c'), stroke('n', 'q', 'a'), stroke('o', 'q', 'd'), text('t', 3000, 0), { ...c.makeSet('spread', { x: 0, y: 2000 }), id: 'x' }, wire('1', 'p', 't'), wire('2', 'k', 'x'), wire('3', 'x', 't', { fromPin: 'k-d' })];
+  const now = c.readItems(own(old));
+  const made = find(now, 'k');
+  assert.deepEqual(picturesIn(now, 'k').map((p) => p.src), SHOTS.map((p) => p.src));
+  assert.deepEqual([made.layout, made.pictures, made.status], ['grid', undefined, undefined]);
+  // Strokes are on the same spot of their picture.
+  for (const [id, on] of [['m', 'k-c'], ['n', 'k-a'], ['o', 'k-d']]) {
+    const [m, o] = [find(made.inside, id), find(made.inside, on)];
+    assert.equal(m.on, on);
+    [(m.points[0] - o.x) / o.w, (m.points[1] - o.y) / o.h, (m.points[4] - o.x) / o.w].forEach((v, k) => assert.ok(Math.abs(v - [0.25, 0.25, 0.75][k]) < 0.01));
+  }
+  // An item for the whole collage stays one, and one that was drawn on two pictures is now one for each.
+  assert.equal(find(now, 's').on, 'k');
+  assert.deepEqual(['p', 'q', 'q-2'].map((id) => find(made.inside, id).on), ['k-c', 'k-a', 'k-d']);
+  assert.equal(find(made.inside, 'o').of, 'q-2');
+  assert.deepEqual([find(made.inside, 'k-b').status, find(made.inside, 'p').status], ['progress', 'done']);
+  assert.deepEqual([find(now, '1').from, find(now, '1').fromPin, find(now, '3').fromPin], ['k', 'p', 'k-d']);
+  assert.deepEqual(tidied(now), now);
+  assert.deepEqual(c.readItems(own(now)), now);
   const odd = c.readItems([{ ...k, layout: 'x', per: 99, gap: -5, align: 1, pictures: [null, SHOTS[0], SHOTS[0], { ...SHOTS[1], w: 0 }] }])[0];
-  assert.deepEqual([odd.layout, odd.per, odd.gap, odd.align, odd.pictures.length], ['rows', 8, 0, 'top', 1]);
-  // Its status follows the list, as with an image node.
-  assert.equal(flagOf(flowOf(withEnds([k, { ...part('p', k), status: 'done' }])), 'k'), 'done');
+  assert.deepEqual([odd.layout, odd.per, odd.gap, odd.align, odd.inside.length], ['rows', 8, 0, 'top', 1]);
 });
 
 test('Pictures can be made equal in the ways of PureRef', () => {
@@ -408,14 +472,10 @@ test('Pictures go by when they were added, by name, or in any order', () => {
   assert.equal(ids(ordered(ordered(mixed, 'addition'), 'addition')), 'gfedcba'); // Again turns it around.
   assert.equal(ids(ordered([shot('x', 1, 1), shot('b', 1, 1)].map((p, i) => ({ ...p, n: i + 1, name: ['Shot 10', 'shot 9'][i] })), 'name')), 'bx');
   assert.deepEqual([...ordered(mixed, 'random')].sort((a, b) => a.n - b.n), SHOTS);
-  assert.deepEqual(withMore(mixed, [shot('z', 1, 1)]).at(-1).n, 8);
   // One from before there were these choices.
   const { size, shape, ...early } = collage({ layout: 'side' });
   const read = c.readItems([{ ...early, pictures: early.pictures.map(({ n, name, ...p }) => p) }])[0];
-  assert.deepEqual([read.size, read.shape, read.pictures.map((p) => p.n)], ['height', 'wide', [1, 2, 3, 4, 5, 6, 7]]);
-  // In a stack you draw on the one on top.
-  const k = collage({ layout: 'pile', gap: 10 });
-  assert.equal(surfaceAt(k, { x: k.x + k.w / 2 - 30, y: k.y + k.h / 2 - 30 }).pic, 'a');
+  assert.deepEqual([read.size, read.shape, read.inside.map((p) => p.n)], ['height', 'wide', [1, 2, 3, 4, 5, 6, 7]]);
 });
 
 const request = (id, more) => ({ ...c.makeRequest({ x: 0, y: 0 }), id, name: id, ...more });
@@ -454,39 +514,38 @@ test('Open requests are listed per department, and give a task what it needs', (
   assert.deepEqual(matching(tasks, 'pain').map((t) => t.name), ['Paint the tower']);
 });
 
-const nth = (id, n, w = 100, h = 100) => ({ id, src: `s${id}`, w, h, n, name: `Shot ${n}` });
-const album = (id, ...pictures) => ({ ...c.makeCollage([]), id, pictures, layout: 'side', w: 400, gap: 0 });
 test('A collage can be taken apart and put together again, and every picture keeps its marks', () => {
-  const k = album('k', nth('1', 1), nth('2', 2));
   const set = (kind, id) => ({ ...c.makeSet(kind, { x: 0, y: 0 }), id });
-  const p = { ...part('p', { id: 'k' }), pic: '2' };
-  const whole = part('q', { id: 'k' });
-  const items = [k, image('a', 0, 0), whole, p, { ...mark('m', 'q', { ...image('k', 0, 0), pic: '1' }), pic: '1' }, set('spread', 's'), set('gather', 'g'), text('t', 0, 0), text('u', 0, 0),
-    wire('1', 'k', 's'), wire('2', 's', 'g', { fromPin: 'k-2' }), wire('3', 'a', 'g'), wire('4', 's', 't', { fromPin: 'k-2' }), wire('5', 's', 'u', { fromPin: 'k-1' })];
+  const k = edited([inside('k', ['i1', 100, 100], ['i2', 100, 100])], ['k'], (all) => [...all, part('p', { id: 'i2' })])[0];
+  const items = [k, image('a', 0, 0), part('q', { id: 'k' }), set('spread', 's'), set('gather', 'g'), text('t', 0, 0), text('u', 0, 0),
+    wire('1', 'k', 's'), wire('2', 's', 'g', { fromPin: 'i2' }), wire('3', 'a', 'g'), wire('4', 's', 't', { fromPin: 'i2' }), wire('5', 's', 'u', { fromPin: 'i1' })];
   const shown = (id, all = items) => picturesIn(all, id).map((o) => [o.id, o.n]);
-  assert.deepEqual([shown('s'), shown('g')], [[['k-1', 1], ['k-2', 2]], [['k-2', 1], ['a', 2]]]);
-  assert.deepEqual(shown('g', items.map((i) => (i.id === 'g' ? { ...i, order: ['a'] } : i))), [['a', 2], ['k-2', 1]]);
-  assert.deepEqual(['1', '2'].map((pic) => partsFor(items, { owner: 'k', pic }).map((i) => i.id).join('')), ['q', 'p']); // Also what is only drawn on it.
-  assert.deepEqual([...partsOf(items).numbers], [['q', 1], ['p', '2.1']]);
-  // What comes after a picture waits for the items of that one.
-  const done = items.map((i) => (i.id === 'p' ? { ...i, status: 'done' } : i));
+  assert.deepEqual([shown('s'), shown('g')], [[['i1', 1], ['i2', 2]], [['i2', 1], ['a', 2]]]);
+  assert.deepEqual(shown('g', items.map((i) => (i.id === 'g' ? { ...i, order: ['a'] } : i))), [['a', 2], ['i2', 1]]);
+  assert.deepEqual(picturesIn(items, 'g').map((o) => partsFor(o).map((i) => i.id).join()), ['p', '']);
+  // What comes after a picture waits for that one.
+  const done = edited(items, ['k'], (all) => c.patched(all, ids('p'), { status: 'done' }));
   const flow = flowOf(withEnds(done));
   assert.deepEqual(['t', 'u', 's'].map((id) => flagOf(flow, id)), ['ready', 'todo', 'progress']);
   assert.deepEqual(tidied(items), items);
-  assert.deepEqual(c.readItems(JSON.parse(JSON.stringify(items))).map((i) => ({ ...i, h: 0 })), items.map((i) => ({ ...i, h: 0 })));
+  assert.deepEqual(c.readItems(own(items)), items);
+  // One image of a collage can go in directly too, but not one of its items.
+  const bare = withEnds(items.filter((i) => i.kind !== 'wire'));
+  const problem = (from, to, pin, all = bare) => wireProblem(all, { id: from, pin }, { id: to });
+  assert.equal(problem('k', 'g', 'i1'), null);
+  assert.deepEqual(shown('g', [...bare, wire('9', 'k', 'g', { fromPin: 'i1' })]), [['i1', 1]]);
+  assert.deepEqual([problem('t', 'g'), problem('q', 'g'), problem('a', 's'), problem('s', 'g'), problem('k', 'g', 'p'), problem('k', 's', 'i1')].map(Boolean), [true, true, true, true, true, true]);
+  assert.deepEqual([problem('k', 'g'), problem('a', 'g'), problem('k', 's'), problem('g', 's'), problem('g', 't')], [null, null, null, null, null]);
   // Without the picture, its item and the wires from its pin go too.
-  const less = tidied(c.rearranged(items, 'k', { pictures: [nth('1', 1)] }));
-  assert.deepEqual([find(less, 'p'), find(less, '2'), find(less, '4')], [undefined, undefined, undefined]);
+  const less = edited(items, ['k'], (all) => c.removed(all, ids('i2')));
+  assert.deepEqual([find(less, 'k').inside.length, find(less, '2'), find(less, '4')], [1, undefined, undefined]);
   assert.ok(find(less, 'q') && find(less, '5'));
   // Copies show the pictures of the copy.
   const twice = c.copied(items, ids('k', 's', 'g')).items;
-  const [k2, s2, g2] = ['collage', 'spread', 'gather'].map((kind) => twice.findLast((i) => i.kind === kind).id);
-  assert.deepEqual([shown(s2, twice), shown(g2, twice)], [[[`${k2}-1`, 1], [`${k2}-2`, 2]], [[`${k2}-2`, 1]]]);
-  // What can go where.
-  const bare = withEnds(items.filter((i) => i.kind !== 'wire'));
-  const problem = (from, to, pin, all = bare) => wireProblem(all, { id: from, pin }, { id: to });
-  assert.deepEqual([problem('t', 'g'), problem('p', 'g'), problem('a', 's'), problem('s', 'g')].map(Boolean), [true, true, true, true]);
-  assert.deepEqual([problem('k', 'g'), problem('a', 'g'), problem('k', 's'), problem('g', 's'), problem('g', 't')], [null, null, null, null, null]);
+  const [k2, s2, g2] = ['collage', 'spread', 'gather'].map((kind) => twice.findLast((i) => i.kind === kind));
+  assert.deepEqual([shown(s2.id, twice), shown(g2.id, twice)], [k2.inside.filter((i) => i.kind === 'image').map((i) => [i.id, i.n]), [[k2.inside[1].id, 1]]]);
   assert.match(problem('g', 's', undefined, withEnds(items)), /already/);
   assert.match(problem('g2', 'g', undefined, withEnds([...items.filter((i) => i.id !== '1' && i.id !== '2'), set('gather', 'g2'), wire('8', 's', 'g2', { fromPin: 'a' }), wire('9', 'g', 's')])), /loop/);
+  // Without the split node, what came after an image comes straight from that one.
+  assert.deepEqual(edited(items, [], (all) => c.removed(bridged(all, ids('s')), ids('s'))).filter((i) => i.to === 't').map((i) => [i.from, i.fromPin]), [['k', 'i2']]);
 });

@@ -1032,7 +1032,6 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .concept-picture.is-collage > .concept-missing { background: #3a3a3a; }
 /* A stack is a pile of its own, so that strokes are always above it. */
 .collage-pictures { position: absolute; inset: 0; isolation: isolate; }
-.collage-picture { position: absolute; background: #3a3a3a; }
 .collage-hint { margin: -6px 0 12px; }
 .thumbs { list-style: none; margin: 0 0 8px; padding: 0; }
 .thumbs li { display: flex; align-items: center; gap: 2px; padding: 3px 0; }
@@ -1138,15 +1137,19 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .node-head + .port ~ .tile:first-of-type { border-top: 0; }
 .tile > .port { top: 50%; margin-top: -15px; z-index: 3; }
 .tile .concept-side { padding-right: 16px; }
-.tile-state { display: flex; align-items: center; gap: 8px; padding: 8px 9px; color: #d6d6d6; font-size: 14px; }
-.tile-state .dot { flex: none; }
 .picture-number { position: absolute; left: 6px; bottom: 6px; z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #1b1b1be0; color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; cursor: pointer; }
 .picture-number::after { content: ''; position: absolute; inset: -8px; }
 @media (hover: hover) { .picture-number:hover { background: var(--ready); color: var(--ink); } }
-.concept-list .picture-head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding-left: 9px; background: #3d3d3d; border-bottom: 1px solid #383838; font-size: 14px; }
-.picture-head b { flex: none; min-width: 22px; padding: 0 5px; border-radius: 11px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
-.picture-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picture-head .row-pen { align-self: stretch; }
+.concept-list .picture-head { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #3d3d3d; border-bottom: 1px solid #383838; font-size: 14px; }
+.picture-head.is-selected { box-shadow: inset 0 0 0 2px var(--ready); }
+.picture-head.is-dim { opacity: .35; }
+.picture-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 9px; text-align: left; }
+.picture-name b, .node-number { flex: none; min-width: 22px; padding: 0 5px; border-radius: 11px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
+.node-number { display: inline-block; margin-right: 7px; font-weight: 600; vertical-align: 1px; }
+.picture-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.concept-list.for-all { border-top: 1px solid #383838; }
+.concept-node .open-inside { flex: none; align-self: stretch; width: 38px; height: auto; }
+.open-board { margin: 0 0 14px; }
 .number-badge { padding: 0 3px; }
-.collage-picture.is-off { opacity: .3; }
+.concept-tile.is-off { opacity: .3; }
 .thumb-number { flex: none; min-width: 18px; font-weight: 600; text-align: center; color: var(--muted); }

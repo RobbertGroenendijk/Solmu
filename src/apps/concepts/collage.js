@@ -1,10 +1,10 @@
-// How the pictures of a collage node are arranged. Nobody places them by hand: where each one is follows from the arrangement, the
+// How the pictures of a collage are arranged, on a collage node and on a collage combine node. They are those of image nodes, see sets.js. Nobody places them by hand: where each one is follows from the arrangement, the
 // width of the node and the pictures themselves. Pictures are never cropped.
 //
 // The choices are those of PureRef: how large pictures are next to each other, how they are placed, and in which order.
 //
 // collage = { pictures: [{ id, src, w, h, name, n }], layout, size, shape, per, gap, align }
-//   w, h, n  the size of the picture itself, and when it was added: 1 for the first one
+//   w, h, n  the size of the picture on its node, and when it was added: 1 for the first one
 //   size     what is made equal, see SIZES
 //   shape    what an optimal collage looks like as a whole
 //   per      how many go next to each other, or 0 to choose that by how many there are
@@ -33,11 +33,6 @@ export const LARGEST_GAP = 60;
 const EMPTY = 160; // The height without pictures.
 const RATIOS = { wide: 1.6, square: 1, tall: 0.65 };
 
-/** More pictures at the end of a list. They remember when they were added. */
-export function withMore(pictures, more) {
-  const last = Math.max(0, ...pictures.map((p) => p.n || 0));
-  return [...pictures, ...more.map((p, i) => ({ ...p, n: last + 1 + i }))];
-}
 const ORDERS = { addition: (a, b) => a.n - b.n, name: (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' }) || a.n - b.n };
 /** The pictures in another order: 'addition', 'name' or 'random'. When they are in that order already, it is turned around. */
 export function inOrder(pictures, by) {
@@ -224,19 +219,4 @@ function place(collage) {
     made = { h: below ? h + gap + below.h : h, rects: [{ id: first.id, x: 0, y: 0, w: large, h: large / shapeOf(first) }, ...side, ...(below ? below.rects.map((r) => ({ ...r, y: r.y + h + gap })) : [])] };
   } else made = fillRows(rowsOf(pictures, Math.ceil(n / per)), w, gap);
   return { h: Math.max(1, round(made.h)), rects: made.rects.map((r) => ({ id: r.id, x: round(r.x), y: round(r.y), w: Math.max(0.1, round(r.w)), h: Math.max(0.1, round(r.h)) })) };
-}
-
-/** The picture of a collage at a spot on the canvas or closest to it, as something to draw on: { id, pic, x, y, w, h }. An image is that as a whole. */
-export function surfaceAt(item, spot) {
-  if (item.kind !== 'collage') return item;
-  const { rects } = arrange(item);
-  const far = (r) => Math.hypot(Math.max(item.x + r.x - spot.x, 0, spot.x - item.x - r.x - r.w), Math.max(item.y + r.y - spot.y, 0, spot.y - item.y - r.y - r.h));
-  const best = rects.reduce((a, r) => (!a || far(r) < far(a) ? r : a), null); // In a stack that is the first one, on top.
-  return best && { id: item.id, pic: best.id, x: item.x + best.x, y: item.y + best.y, w: best.w, h: best.h };
-}
-/** The picture that a stroke is on. */
-export function surfaceOf(item, mark) {
-  if (item?.kind !== 'collage') return item;
-  const r = arrange(item).rects.find((p) => p.id === mark.pic);
-  return r ? { id: item.id, pic: r.id, x: item.x + r.x, y: item.y + r.y, w: r.w, h: r.h } : item;
 }

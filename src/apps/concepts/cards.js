@@ -1,5 +1,5 @@
 // The nodes of the concept graph. An image node has a title, a description, its picture, and a list of items: text that
-// can have strokes on the picture. A collage node is the same with several pictures, see collage.js. A text node has a title and a text. An approval node lists what has to be approved before it,
+// can have strokes on the picture. A collage node has a board inside with image nodes, and shows those together, see nest.js and collage.js. A text node has a title and a text. An approval node lists what has to be approved before it,
 // a task request asks for a task in the task graph (see requests.js), and merge, combine and split nodes do what they do in the task graph.
 //
 // Where a picture or text is kept, is where it would be in a node without a description. That way the node stays in its place when
@@ -18,10 +18,12 @@ export const nameOf = (item) => (item.kind === 'text' && !item.name && item.text
 export const HUBS = ['approval', 'merge', 'combine', 'split']; // Nodes that list other ones, and have nothing of their own but a title.
 export const HUB = 264; // How wide those are.
 export const isHub = (item) => HUBS.includes(item.kind);
-/** Nodes with one or more pictures, and a list. */
+/** Nodes with a list of items. */
 export const hasList = ({ kind }) => kind === 'image' || kind === 'collage';
 /** The nodes in sets.js, that show pictures of others. */
 export const isSet = ({ kind }) => kind === 'gather' || kind === 'spread';
+/** Those that show the pictures of image nodes, see sets.js. */
+export const hasPictures = (item) => item.kind === 'collage' || isSet(item);
 const isWide = (item) => hasList(item) || isSet(item); // With a list next to its pictures.
 export const isEnd = (item) => ENDS.includes(item.kind);
 export const isNode = (item) => hasList(item) || isHub(item) || isEnd(item) || isSet(item) || item.kind === 'request' || (item.kind === 'text' && !item.on);
@@ -32,35 +34,30 @@ export const widthOf = (item) => (isWide(item) ? item.w + 2 * EDGE + LIST : item
 
 /**
  * The items in the list of each picture (which are called parts in here), in the order of their numbers, and the number of each part.
- * In a collage, those for one of its pictures come after the others, and have its number too: 2.1 is the first of picture 2.
+ * An image in a collage has a number, which those of its items begin with: 2.1 is the first of image 2.
  */
 export function partsOf(items) {
   const parts = new Map();
   const numbers = new Map();
+  const own = new Map(items.filter((i) => i.kind === 'image' && i.n).map((i) => [i.id, i.n]));
   items.forEach((i) => {
     if (i.kind !== 'part') return;
     if (!parts.has(i.on)) parts.set(i.on, []);
-    numbers.set(i.id, parts.get(i.on).push(i));
+    const n = parts.get(i.on).push(i);
+    numbers.set(i.id, own.has(i.on) ? `${own.get(i.on)}.${n}` : n);
   });
-  for (const { id, kind, pictures } of items) {
-    if (kind !== 'collage' || !parts.get(id)?.some((p) => p.pic)) continue;
-    const own = parts.get(id);
-    const groups = [own.filter((p) => !p.pic), ...[...pictures].sort((a, b) => a.n - b.n).map(({ id: pic, n }) => own.filter((p) => p.pic === pic).map((p, i) => { numbers.set(p.id, `${n}.${i + 1}`); return p; }))];
-    groups[0].forEach((p, i) => numbers.set(p.id, i + 1));
-    parts.set(id, groups.flat());
-  }
   return { parts, numbers };
 }
 
-/** What lights up with a part: it, its picture, its wires, and the nodes at the other end of those. */
-export function connectedTo(items, id) {
+/** What lights up with a part: it, its picture, its wires, and the nodes at the other end of those. inside is the collage that it is in, for one on another board. */
+export function connectedTo(items, id, inside = null) {
   const part = items.find((i) => i.id === id);
-  if (!part) return new Set();
+  if (!part && !inside) return new Set();
   const known = new Map(items.map((i) => [i.id, i]));
-  const lit = new Set([id, part.on]);
+  const lit = new Set([id, part ? part.on : inside]);
   for (const wire of items) {
-    if (wire.kind !== 'wire' || (wire.from !== id && wire.to !== id)) continue;
-    const other = known.get(wire.from === id ? wire.to : wire.from);
+    if (wire.kind !== 'wire' || ![wire.from, wire.to, wire.fromPin].includes(id)) continue;
+    const other = known.get(wire.to === id ? wire.from : wire.to);
     if (!other) continue;
     lit.add(wire.id);
     lit.add(other.id);

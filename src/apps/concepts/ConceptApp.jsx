@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackupReminder, MoreMenu, ProjectMenu, SuiteMenu, useMessage } from '../../components/AppBar.jsx';
+import Breadcrumbs from '../../components/Breadcrumbs.jsx';
 import { Icon } from '../../components/Icons.jsx';
 import MergeDialog from '../../components/MergeDialog.jsx';
 import { MessageDialog } from '../../components/NotifyDialog.jsx';
@@ -9,7 +10,7 @@ import TaskMenu from '../../components/TaskMenu.jsx';
 import { departmentOf } from '../../lib/departments.js';
 import { downloadBlob } from '../../lib/files.js';
 import { toggled, youIn } from '../../lib/approval.js';
-import { locate, mergeSources, nodeOf, pathOf, setFlag } from '../../lib/graph.js';
+import { graphsAlong, locate, mergeSources, nodeOf, pathOf, setFlag, titleOf } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { me } from '../../lib/me.js';
 import { peopleIn } from '../../lib/people.js';
@@ -22,11 +23,11 @@ import ConceptCanvas from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
 import ConceptPanel from './ConceptPanel.jsx';
 import { ENDS, HUB, hasList, insideOf, isEnd, isNode, isSet, widthOf } from './cards.js';
-import { withMore } from './collage.js';
-import { bridged, combined, flowOf, inOrder, keepingEnds, keyOf, tidied, wireProblem, withEnds } from './flow.js';
+import { bridged, combined, edited, flowOf, inOrder, keepingEnds, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
+import { everyOf, keyIn, keyOf, listAt, pathTo } from './nest.js';
 import { asPicture, takeIn } from './pictures.js';
-import { carries } from './sets.js';
+import { carries, picturesIn } from './sets.js';
 import { checked, messageOf } from './requests.js';
 import { useConcept } from './useConcept.js';
 import { tasksIn, useBoard } from './useRequests.js';
@@ -39,14 +40,24 @@ const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Nodes with images and text from a start to a done node, and wires that show how they relate. */
 export default function ConceptApp({ app, onApp, project, projects, onOpenProject, onManage, goal }) {
-  const { items: kept, change: put, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
-  const change = useCallback((fn, ...how) => put((all) => tidied(fn(all)), ...how), [put]);
-  const board = useBoard(project.id, Boolean(kept?.some((i) => i.kind === 'request'))); // Of the task graph, for the tasks that fulfil requests.
+  const { items: whole, change: put, undo, redo, store, canUndo, canRedo, isSaved } = useConcept(project.id);
+  const [opened, setOpened] = useState([]); // The ids of the collages that lead to the open board.
+  // Undo, or another tab, can take away the collage that you are in.
+  const path = useMemo(() => { let there = opened; while (whole && !listAt(whole, there)) there = there.slice(0, -1); return there; }, [whole, opened]);
+  const kept = whole && listAt(whole, path);
+  /** Changes the board at the end of a path. */
+  const edit = useCallback((to, fn, ...how) => put((all) => edited(all, to, fn), ...how), [put]);
+  /** The same for the open board, and for the one that something is on. */
+  const change = (fn, ...how) => edit(path, fn, ...how);
+  const changeFor = (id, fn, ...how) => { const to = pathTo(whole, id); if (to) edit(to, fn, ...how); };
+  const board = useBoard(project.id, Boolean(whole && everyOf(whole).some((i) => i.kind === 'request'))); // Of the task graph, for the tasks that fulfil requests.
   const tasks = useMemo(() => tasksIn(board), [board]);
-  const items = useMemo(() => kept && withEnds(checked(kept, tasks)), [kept, tasks]);
+  const now = useMemo(() => whole && withEnds(checked(whole, tasks)), [whole, tasks]);
+  const graphs = useMemo(() => now && graphsAlong(flowOf(now), path), [now, path]);
+  const items = useMemo(() => now && withEnds(listAt(now, path)), [now, path]);
   const [choosing, setChoosing] = useState(null); // { id, from } while a task is chosen for a request
   const [telling, setTelling] = useState(null); // The id of the request that departments get a message about
-  const flow = useMemo(() => items && flowOf(items), [items]);
+  const flow = graphs?.at(-1);
   const isEmpty = !kept?.some((i) => !isEnd(i));
   const [barsOpen, setBarsOpen] = useState(false);
   const [settings, setSetting] = useSettings();
@@ -54,7 +65,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const [selected, choose] = useState(() => new Set());
   const [lit, setLit] = useState(null); // The item that is lit with what it is connected to.
   const setSelected = useCallback((next) => { choose(next); setLit(null); }, []);
-  const focused = items?.some((i) => i.id === lit) ? lit : null;
+  const focused = items && lit && pathTo(items, lit) ? lit : null;
   const focus = (id) => { choose(new Set([id])); setLit(focused === id ? null : id); };
   const [marking, setMarking] = useState(null); // The id of the item that you draw on the picture for.
   const [pen, setPen] = useState({ width: c.WIDTHS[1][1], shape: 'free' });
@@ -68,9 +79,16 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const say = (text, canBeUndone = false) => setMessage({ text, undo: canBeUndone });
   const land = settings.snap === 'on' ? (v) => toGrid(v, Number(settings['grid-size'])) : Math.round;
 
-  const chosen = (items || []).filter((i) => selected.has(i.id));
+  // You can select what is in a collage without opening it. Then it is about the board inside that.
+  const near = (items && selected.size && pathTo(items, [...selected][0])) || [];
+  const there = [...path, ...near];
+  const list = items && (near.length ? withEnds(listAt(items, near)) : items);
+  const flowThere = useMemo(() => now && graphsAlong(graphs[0], there).at(-1), [graphs, there.join()]);
+  const changeThere = (fn, ...how) => edit(there, fn, ...how);
+  const chosen = (list || []).filter((i) => selected.has(i.id));
   const ids = new Set(chosen.map((i) => i.id));
-  const forItem = marking && items.find((i) => i.id === marking);
+  const itemAt = (id) => everyOf(items).find((i) => i.id === id);
+  const forItem = marking && itemAt(marking);
   const isMarking = Boolean(forItem);
   const own = new Set(chosen.filter((i) => !isEnd(i)).map((i) => i.id)); // The ends always stay, and there is one of each.
   const focusSoon = (id) => setTimeout(() => { const el = document.getElementById(id); el?.focus(); el?.select(); }, 30);
@@ -89,6 +107,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   /** The first node makes the ends go aside, so they have to come in view. */
   const frameFirst = () => { if (isEmpty) setTimeout(() => canvas.current?.frame(), 80); };
 
+  /** A node for a picture, not too large. */
+  const nodeFor = ({ src, w, h, name }) => { const f = Math.min(1, 380 / w, 380 / h); return c.makeImage(src, name, { x: 0, y: 0, w: Math.round(w * f), h: Math.round(h * f) }); };
   const waiting = useRef([]); // Where the pictures go that you are choosing now, the pin they are for, and the collage, as below.
   /** Every picture gets a node of its own, or they go in a collage: into is the id of one, or 'new'. */
   const addFiles = async (files, spot = null, from = null, into = null) => {
@@ -101,27 +121,23 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     for (const f of pictures) { try { made.push(await takeIn(f)); } catch (error) { isFull ||= /quota/i.test(`${error?.name} ${error?.message}`); } } // eslint-disable-line no-await-in-loop
     setBusy(false);
     if (made.length && into === 'new') {
-      const collage = c.makeCollage(made.map(c.pictureOf));
+      const collage = c.makeCollage(made.map(nodeFor));
       const placed = { ...collage, ...insideOf('collage', cornerAt(spot || canvas.current.spot(), widthOf(collage), from)) };
       change((all) => [...all, placed, ...wireTo(all, from, placed.id)]);
       setSelected(new Set([placed.id]));
       frameFirst();
       nameSoon();
     } else if (made.length && into) {
-      change((all) => c.rearranged(all, into, { pictures: withMore(all.find((i) => i.id === into)?.pictures || [], made.map(c.pictureOf)) }));
+      const to = pathTo(whole, into);
+      if (to) edit([...to, into], (all) => c.withImages(all, made.map(nodeFor)));
       setSelected(new Set([into]));
     } else if (made.length) {
-      const columns = Math.ceil(Math.sqrt(made.length));
       const at = spot || canvas.current.spot();
-      const [wide, high] = [700, 500]; // Between the corners of two new nodes.
-      const placed = made.map(({ src, w, h, name }, k) => {
-        const f = Math.min(1, 380 / w, 380 / h);
-        const image = c.makeImage(src, name, { x: 0, y: 0, w: Math.round(w * f), h: Math.round(h * f) });
-        const [nodeW, nodeH] = [widthOf(image), image.h + 60];
-        // Without a spot of their own, all of them together go in the middle.
-        const first = spot ? cornerAt(at, nodeW, from) : { x: at.x - ((columns - 1) * wide + nodeW) / 2, y: at.y - ((Math.ceil(made.length / columns) - 1) * high + nodeH) / 2 };
-        return { ...image, ...insideOf('image', { x: land(first.x + (k % columns) * wide), y: land(first.y + Math.floor(k / columns) * high) }) };
-      });
+      const images = made.map(nodeFor);
+      const [last, nodeW] = [c.laidOut(images).at(-1), widthOf(images[0])];
+      const columns = Math.ceil(Math.sqrt(images.length));
+      // Without a spot of their own, all of them together go in the middle.
+      const placed = c.laidOut(images, spot ? cornerAt(at, nodeW, from) : { x: at.x - ((columns - 1) * 700 + nodeW) / 2, y: at.y - (last.y + last.h) / 2 }, land);
       change((all) => [...all, ...placed, ...placed.flatMap((i) => wireTo(all, from, i.id))]);
       setSelected(new Set(placed.map((i) => i.id)));
       frameFirst();
@@ -144,16 +160,16 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     frameFirst();
   };
   const pickSources = (sources) => {
-    if (merging.id) change((all) => c.patched(all, new Set([merging.id]), { sources })); else addHub('merge', merging.spot, merging.from, sources);
+    if (merging.id) changeFor(merging.id, (all) => c.patched(all, new Set([merging.id]), { sources })); else addHub('merge', merging.spot, merging.from, sources);
     setMerging(null);
   };
   /** Pulled from a node, a new merge node comes before that. */
-  const canMerge = () => mergeSources(flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) });
+  const canMerge = () => mergeSources(merging.id ? graphsAlong(graphs[0], pathTo(whole, merging.id)).at(-1) : flow, { nearby: true, ...(merging.id ? { id: merging.id } : merging.from ? { before: keyOf(items.find((i) => i.id === merging.from.id)) } : {}) }).filter((s) => { const at = merging.id ? pathTo(whole, merging.id) : path; return at.every((id, k) => pathOf(s.graph)[k] === id); }); // Here or in a collage that is here.
   const addNode = (kind, spot, from) => {
     if (kind === 'request' || isSet({ kind })) {
       const made = kind === 'request' ? c.makeRequest(insideOf(kind, cornerAt(spot, 300, from)), me().name) : c.makeSet(kind, insideOf(kind, cornerAt(spot, kind === 'gather' ? 812 : 552, from)));
       // Only pictures can go into those for collages.
-      const isFit = !from || !isSet(made) || from.side === 'left' || (carries(items.find((i) => i.id === from.id), from.pin) && (kind !== 'spread' || ['collage', 'gather'].includes(items.find((i) => i.id === from.id).kind)));
+      const isFit = !from || !isSet(made) || from.side === 'left' || (carries(items, from) && (kind !== 'spread' || ['collage', 'gather'].includes(items.find((i) => i.id === from.id).kind)));
       if (!isFit) say(kind === 'spread' ? 'Only a collage can go into this node, so there is no wire yet.' : 'Only images and collages can go into this node, so there is no wire yet.');
       change((all) => [...all, made, ...(isFit ? wireTo([...all, made], from, made.id) : [])]);
       setSelected(new Set([made.id]));
@@ -182,17 +198,22 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (id) setTimeout(() => canvas.current?.frame(new Set([id])), 30);
   };
   /** Drawing for an item goes on until you stop. */
-  const drawForItem = (id, node = null) => { setSelected(new Set([id])); setMarking(id); frameFor(node || items.find((i) => i.id === id)?.on); };
-  /** pic is the picture in a collage that it is for, or nothing. */
-  const addItem = (id, pic) => {
-    const part = c.makePart({ id }, c.nextColor(items, id), pic);
-    change((all) => c.settled([...all, part]));
+  const drawForItem = (id, node = null) => {
+    const on = itemAt(itemAt(id)?.on);
+    if (on?.kind !== 'image') { say('This item is for the whole collage. Press the number of an image to add an item that you can draw for.'); return; }
+    setSelected(new Set([id]));
+    setMarking(id);
+    frameFor(node || on.id);
+  };
+  const addItem = (id) => {
+    const part = c.makePart({ id }, c.nextColor(listAt(whole, pathTo(whole, id)), id, pathTo(whole, id).length > 0));
+    changeFor(id, (all) => c.settled([...all, part]));
     rename(part.id);
   };
   /** A stroke that was drawn, as a line or as the rectangle of a shape. */
   const addMark = (points, rect, image) => {
     const made = pen.shape === 'line' ? c.makeLine(points, forItem, image, pen.width) : points ? c.makeLoop(points, forItem, image, pen.width) : rect && c.makeShape(pen.shape, rect, forItem, image, pen.width);
-    if (made) change((all) => [...all, made]);
+    if (made) changeFor(forItem.id, (all) => [...all, made]);
   };
   const connect = (a, b) => {
     const [from, to] = inOrder(new Map(items.map((i) => [i.id, i])), a, b);
@@ -204,7 +225,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   // ---- What is selected ----
 
   /** Changes fields of what is selected. With a group, changes that follow each other are one step to undo. */
-  const set = (patch, group) => change((all) => all.map((i) => {
+  const set = (patch, group) => changeThere((all) => all.map((i) => {
     if ('width' in patch && ids.has(i.of)) return c.withWidth(i, patch.width); // The width of an item is that of its strokes.
     if (!ids.has(i.id) || i.kind === 'part' && 'width' in patch || ('color' in patch && !('fill' in patch) && !['stroke', 'part', 'wire'].includes(i.kind))) return i;
     if ('width' in patch && i.points) return c.withWidth({ ...i, ...patch }, patch.width);
@@ -214,19 +235,19 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const remove = () => {
     if (!own.size) { say('The start and done nodes always stay.'); return; }
     const gone = chosen.filter((i) => own.has(i.id));
-    const marks = items.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
-    change((all) => c.removed(bridged(all, own), own));
+    const marks = list.filter((i) => (own.has(i.on) || own.has(i.of)) && !own.has(i.id)).length;
+    changeThere((all) => c.removed(bridged(all, own), own));
     setSelected(new Set());
-    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node', stroke: 'the line', text: 'the text node', request: 'the task request', gather: 'the collage combine node', spread: 'the collage split node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
+    say(`Deleted ${gone.length === 1 ? { image: 'the image node', collage: 'the collage node with everything inside', stroke: 'the line', text: 'the text node', request: 'the task request', gather: 'the collage combine node', spread: 'the collage split node', approval: 'the approval node', merge: 'the merge node', combine: 'the combine node', split: 'the split node', part: 'the item', mark: 'the stroke', wire: 'the wire' }[gone[0].kind] : count(gone.length, 'thing')}${marks ? ' and what was marked on it' : ''}.`, true);
   };
   const act = (what) => ({
     trash: remove,
-    front: () => change((all) => c.toFront(all, ids)),
-    back: () => change((all) => c.toBack(all, ids)),
-    copy: () => { if (!own.size) return; const made = c.copied(kept, own, 40); change(() => made.items); setSelected(made.ids); },
+    front: () => changeThere((all) => c.toFront(all, ids)),
+    back: () => changeThere((all) => c.toBack(all, ids)),
+    copy: () => { if (!own.size) return; const made = c.copied(listAt(whole, there), own, 40); changeThere(() => made.items); setSelected(made.ids); },
   })[what]();
-  const mark = (id, flag) => change((all) => {
-    const place = locate(flowOf(withEnds(all)), keyOf(all.find((i) => i.id === id)));
+  const mark = (id, flag) => changeFor(id, (all) => {
+    const place = locate(graphs[0], keyIn(now, id));
     const { status } = setFlag(place.graph, id, flag).nodes.find((n) => n.id === id);
     return all.map((i) => { if (i.id !== id) return i; const { status: was, ...rest } = i; return status === 'todo' ? rest : { ...rest, status }; });
   });
@@ -234,30 +255,44 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   const approve = (graph, id, key, whyNot) => {
     if (whyNot) { say(whyNot); return; }
     const you = youIn(nodeOf(graph, id));
-    if (you) change((all) => all.map((i) => (i.id === id ? { ...i, ...toggled(i, you.id, key) } : i)));
+    if (you) changeFor(id, (all) => all.map((i) => (i.id === id ? { ...i, ...toggled(i, you.id, key) } : i)));
   };
-  const go = (id) => { setSelected(new Set([id])); canvas.current.frame(new Set([id])); };
+  /** Opens the board at the end of a path, and shows something on it. */
+  const openBoard = (to, id = null) => {
+    setMarking(null);
+    setSelected(new Set(id ? [id] : []));
+    setOpened(to);
+    if (id) setTimeout(() => canvas.current?.frame(new Set([id])), 120);
+  };
+  const open = (id) => openBoard([...pathTo(whole, id), id]);
+  /** Goes to something. What shows on a collage on the open board doesn't need another board. */
+  const go = (id) => {
+    const to = pathTo(whole, id) || (ENDS.includes(id) ? there : null);
+    if (!to) return;
+    const isHere = path.every((of, k) => of === to[k]) && (to.length === path.length || items.some((i) => i.id === to[path.length] && picturesIn([i], i.id).some((p) => p.id === id || p.id === itemAt(id)?.on)));
+    if (isHere) { setSelected(new Set([id])); canvas.current.frame(new Set([id])); } else openBoard(to, id);
+  };
   // Coming from the task graph to see a request.
   const isThere = useRef(false);
   useEffect(() => {
     if (!goal || !kept || isThere.current) return undefined;
     isThere.current = true;
-    if (kept.some((i) => i.id === goal.id)) setTimeout(() => go(goal.id), 120);
+    if (pathTo(whole, goal.id)) setTimeout(() => go(goal.id), 120);
     return undefined;
   }, [kept]);
-  const move = (dx, dy, group) => change((all) => c.moved(keepingEnds(all, withEnds(all), ids), ids, dx, dy), true, group);
+  const move = (dx, dy, group) => changeThere((all) => c.moved(keepingEnds(all, withEnds(all), ids), ids, dx, dy), true, group);
   const rename = (id) => { setSelected(new Set([id])); setPane(true); focusSoon('concept-name'); };
 
   const savePicture = async () => {
     if (isEmpty) { say('There is nothing here yet.'); return; }
     setSelected(new Set());
     await new Promise((done) => { setTimeout(done, 200); }); // Until it is drawn without a selection.
-    try { downloadBlob(await asPicture(canvas.current.snapshot(), items), nameOf(project), 'png'); } catch { say('This could not be made into one picture.'); }
+    try { downloadBlob(await asPicture(canvas.current.snapshot(), everyOf(items)), nameOf(project), 'png'); } catch { say('This could not be made into one picture.'); }
   };
   const backUp = async () => { await store(); if (!await saveBackup()) say('The concept graphs could not be read, so they are not in this backup.'); };
   const exportProject = async () => { await store(); if (!await saveProject(project, load(project.id).board)) say('The concept graph could not be read, so it is not in this file.'); };
 
-  const toTell = telling && items?.find((i) => i.id === telling);
+  const toTell = telling && items && itemAt(telling);
   /** Those who work in the departments of a request and have a Slack profile somewhere in the task graph. */
   const peopleOf = ({ departments }) => { const names = new Set(departments.flatMap((d) => departmentOf(d).people || []).map((p) => p.name.trim().toLowerCase())); return board ? peopleIn([board]).filter((p) => p.slack && names.has(p.name.toLowerCase())) : []; };
 
@@ -277,6 +312,8 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     if (key === 'tab' && !e.shiftKey && canvas.current?.isHovered()) { e.preventDefault(); canvas.current.openMenu(); }
     if (key === 'c') { const one = chosen.length === 1 && (chosen[0].of || (chosen[0].kind === 'part' && chosen[0].id)); if (one) drawForItem(one); else say('Select an item in the list of an image node first. Then you can draw for it.'); }
     if (key === 'p') setPane((v) => !v);
+    if (key === 'i' && chosen.length === 1 && chosen[0].kind === 'collage') open(chosen[0].id);
+    if (key === 'u' && path.length) openBoard(path.slice(0, -1), path.at(-1));
     if (key === 'h') canvas.current?.frame();
     if (key === 'f') canvas.current?.frame(ids);
     if (key === 'g') setSetting('snap', settings.snap === 'on' ? 'off' : 'on');
@@ -332,11 +369,12 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} markPic={forItem?.pic} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={ids} focused={focused} typing={typing}
-            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onNext={(id) => change((all) => { const [top, ...others] = all.find((i) => i.id === id).pictures; return c.rearranged(all, id, { pictures: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onDepartment={(id, department) => change((all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
+          <ConceptCanvas key={path.join()} ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={selected} focused={focused} typing={typing}
+            onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onOpen={open} onNext={(id) => change((all) => { const [top, ...others] = picturesIn(all, id).map((p) => p.id); return c.looked(all, id, { order: [...others, top] }); })} onMove={move} onFlag={mark} onApprove={approve} onGo={go} tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onDepartment={(id, department) => changeFor(id, (all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={(id, w, h) => change((all) => c.resized(all, id, w, h))}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
-        {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.</span></p>}
+        {items && path.length > 0 && <Breadcrumbs titles={graphs.map(titleOf)} onGo={(k) => openBoard(path.slice(0, k), path[k])} />}
+        {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.{path.length > 0 && ' The collage shows all images on this board.'}</span></p>}
         {isMarking && !pane && <ConceptOptions pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} onStop={() => setMarking(null)} />}
         <BackupReminder every={settings.remind} work={kept} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}
@@ -348,11 +386,12 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => change((all) => (all.find((i) => i.id === id)?.kind === 'gather' ? c.patched(all, new Set([id]), patch.pictures ? { order: patch.pictures.map((p) => p.id) } : patch) : c.rearranged(all, id, patch)), true, group && `${id} ${group}`)} items={items} flow={flow} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(kept, id); change(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => change((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
-          onShape={(shape) => change((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => change((all) => c.resized(all, id, w), true, `${id} size`)}
-          onGo={go} onRemoveWire={(id) => change((all) => c.removed(all, new Set([id])))} />
+        <ConceptPanel tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => changeFor(id, (all) => c.looked(all, id, patch.pictures ? { order: patch.pictures.map((p) => p.id) } : patch), true, group && `${id} ${group}`)} onOpen={open} onTakeOut={(id) => { changeFor(id, (all) => c.removed(all, new Set([id]))); say('Deleted the image node.', true); }}
+          outer={there.length ? { id: there.at(-1), items: withEnds(listAt(now, there.slice(0, -1))), flow: graphsAlong(graphs[0], there.slice(0, -1)).at(-1) } : null} items={list} flow={flowThere} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(listAt(whole, there), id); changeThere(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => changeThere((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}
+          onShape={(shape) => changeThere((all) => all.map((i) => (ids.has(i.id) && i.kind === 'mark' ? c.shapedAs(i, shape) : i)))} onSize={(id, w) => changeFor(id, (all) => c.resized(all, id, w), true, `${id} size`)}
+          onGo={go} onRemoveWire={(id) => changeFor(id, (all) => c.removed(all, new Set([id])))} />
       )}
-      {merging && <MergeDialog title="Merge concepts" one="concept" withKeys={false} sources={canMerge()} current={merging.id && items.find((i) => i.id === merging.id)?.sources} onPick={pickSources} onClose={() => setMerging(null)} />}
+      {merging && <MergeDialog title="Merge concepts" one="concept" withKeys={false} sources={canMerge()} current={merging.id && itemAt(merging.id)?.sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {choosing && tasks && <TaskMenu from={choosing.from} tasks={tasks} like={items.find((i) => i.id === choosing.id)?.name} current={items.find((i) => i.id === choosing.id)?.task} onClose={() => setChoosing(null)}
         onPick={(key) => { change((all) => all.map((i) => { if (i.id !== choosing.id) return i; const { task, ...rest } = i; return key ? { ...rest, task: key } : rest; })); setChoosing(null); }} />}
       {toTell && <MessageDialog title="Notify departments" to={toTell.departments.map(departmentOf)} text={messageOf(toTell, items)} people={peopleOf(toTell)} onClose={() => setTelling(null)} onMessage={say} />}

@@ -1,54 +1,57 @@
-// Two nodes that work on whole pictures. A collage combine node (kind 'gather') shows the pictures of what is wired into it as one
-// collage. A collage split node (kind 'spread') takes one collage, and shows every picture by itself with a pin of its own.
+// Three nodes show the pictures of image nodes that are somewhere else. A collage node shows those on the board inside it. A collage
+// combine node (kind 'gather') shows the pictures of what is wired into it as one collage. A collage split node (kind 'spread') takes one
+// collage, and shows every picture by itself.
 //
-// They have no pictures, items or strokes themselves. What you see on them is that of the node a picture is from, its owner: an item or
-// stroke that is added here belongs to the picture there. That way a picture has the same marks wherever it is shown.
-import { hasList, titleOf } from './cards.js';
+// What you see on them is that of the image node: an item or stroke that is added here belongs to the image there. That way a picture
+// has the same marks wherever it is shown.
+import { hasPictures, isSet, titleOf } from './cards.js';
+import { everyOf } from './nest.js';
 
-/** What a wire from this node, or from one of its pins, brings along. */
-export const carries = (item, pin) => hasList(item) || item.kind === 'gather' || (item.kind === 'spread' && Boolean(pin));
-
-const lookIn = (items) => { const into = new Map(); for (const w of items) if (w.kind === 'wire') into.set(w.to, [...(into.get(w.to) || []), w]); return { known: new Map(items.map((i) => [i.id, i])), into }; };
-/** The pictures of a node: [{ id, owner, pic, src, w, h, name, n }]. id tells them apart, and pic is the picture in the collage that owns it. n is its number. */
+const lookIn = (items) => { const into = new Map(); for (const w of items) if (w.kind === 'wire') into.set(w.to, [...(into.get(w.to) || []), w]); return { items, known: new Map(items.map((i) => [i.id, i])), into }; };
+const inOrderOf = (order, pictures) => { const rank = (p) => { const at = order.indexOf(p.id); return at < 0 ? Infinity : at; }; return pictures.sort((a, b) => rank(a) - rank(b) || a.n - b.n); };
+const ofImage = (node, list, n) => ({ id: node.id, owner: node, list, src: node.src, w: node.w, h: node.h, name: node.name ? titleOf(node) : '', n });
+/** Those inside a collage by their own numbers, and then those of collages in it. */
+function inside({ inside: list, order }) {
+  const own = list.filter((i) => i.kind === 'image').map((i, k) => ofImage(i, list, i.n || k + 1));
+  const last = Math.max(0, ...own.map((p) => p.n));
+  return inOrderOf(order, [...own, ...list.filter((i) => i.kind === 'collage').flatMap(inside).map((p, k) => ({ ...p, n: last + k + 1 }))]);
+}
+/** The pictures of a node: [{ id, owner, list, src, w, h, name, n }]. id is that of the image node, its owner, and list the board that one is on. n is its number. */
 function picturesOf(place, id, seen = []) {
   const node = place.known.get(id);
   if (!node || seen.includes(id)) return [];
-  if (node.kind === 'image') return [{ id: node.id, owner: node.id, pic: null, src: node.src, w: node.w, h: node.h, name: titleOf(node), n: 1 }];
-  if (node.kind === 'collage') return node.pictures.map((p) => ({ id: `${node.id}-${p.id}`, owner: node.id, pic: p.id, src: p.src, w: p.w, h: p.h, name: p.name || '', n: p.n }));
-  if (!['gather', 'spread'].includes(node.kind)) return [];
-  const all = (place.into.get(id) || []).flatMap((w) => { const from = picturesOf(place, w.from, [...seen, id]); return place.known.get(w.from)?.kind === 'spread' ? from.filter((p) => p.id === w.fromPin) : from; });
+  if (node.kind === 'image') return [ofImage(node, place.items, 1)];
+  if (node.kind === 'collage') return inside(node);
+  if (!isSet(node)) return [];
+  const all = (place.into.get(id) || []).flatMap((w) => { const from = picturesOf(place, w.from, [...seen, id]); return w.fromPin ? from.filter((p) => p.id === w.fromPin) : from; });
   if (node.kind === 'spread') return all;
-  const once = [...new Map(all.map((p) => [p.id, p])).values()].map((p, i) => ({ ...p, n: i + 1 }));
-  const rank = (p) => { const at = node.order.indexOf(p.id); return at < 0 ? Infinity : at; };
-  return once.sort((a, b) => rank(a) - rank(b) || a.n - b.n);
+  return inOrderOf(node.order, [...new Map(all.map((p) => [p.id, p])).values()].map((p, i) => ({ ...p, n: i + 1 })));
 }
 export const picturesIn = (items, id) => picturesOf(lookIn(items), id);
 /** The same for all of these nodes, by their id. */
 export function setsIn(items) {
-  const nodes = items.filter((i) => i.kind === 'gather' || i.kind === 'spread');
+  const nodes = items.filter(hasPictures);
   if (!nodes.length) return new Map();
   const place = lookIn(items);
   return new Map(nodes.map((i) => [i.id, picturesOf(place, i.id)]));
 }
-/** The items of one picture: those that are for it, and those that have a stroke on it. */
-export function partsFor(items, { owner, pic }) {
-  const drawn = pic && new Set(items.filter((i) => i.kind === 'mark' && i.on === owner && i.pic === pic).map((i) => i.of));
-  return items.filter((i) => i.kind === 'part' && i.on === owner && (!pic || i.pic === pic || (!i.pic && drawn.has(i.id))));
+/** The items of one picture. */
+export const partsFor = ({ owner, list }) => list.filter((i) => i.kind === 'part' && i.on === owner.id);
+
+/** Whether a wire from this node, or from one of its pins, brings pictures along. */
+export function carries(items, { id, pin }) {
+  const { kind } = items.find((i) => i.id === id);
+  return pin ? ['collage', 'spread'].includes(kind) && picturesIn(items, id).some((p) => p.id === pin) : ['image', 'collage', 'gather'].includes(kind);
 }
-/** Where a wire from the pin of a picture starts: at the items of that picture, or else at the node it is from. Both are keys in the graph. */
-export function startsAt(known, spread, pin) {
-  const items = [...known.values()];
-  const picture = picturesIn(items, spread).find((p) => p.id === pin);
-  if (!picture) return [spread];
-  const parts = partsFor(items, picture);
-  return parts.length ? parts.map((p) => `${p.on}/${p.id}`) : [picture.owner];
-}
-/** What the start of a wire is called: { item, name }. */
-export function startOfWire(known, wire) {
-  const item = known.get(wire.fromPin) || known.get(wire.from);
-  if (item?.kind !== 'spread') return { item };
-  const picture = picturesIn([...known.values()], item.id).find((p) => p.id === wire.fromPin);
-  return { item, name: picture && `${picture.name || 'Image'} (${picture.n})` };
+/** What the start of a wire is called: { item, name }. The pins of a collage are for something inside it. */
+export function startOfWire(items, wire) {
+  const at = (id) => items.find((i) => i.id === id);
+  const from = at(wire.from);
+  if (!wire.fromPin || at(wire.fromPin) || !from || !['collage', 'spread', 'split'].includes(from.kind)) return { item: at(wire.fromPin) || from };
+  const all = everyOf(items);
+  const item = all.find((i) => i.id === wire.fromPin);
+  const image = item?.kind === 'part' && all.find((i) => i.id === item.on);
+  return { item: from, of: item, name: item && `${titleOf(item)} (${titleOf(image || from)})` };
 }
 /** Whether wires already lead from one node to another. */
 export function leadsTo(items, from, to) {

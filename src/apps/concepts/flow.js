@@ -4,11 +4,12 @@
 // Every board runs from a start to a done node. They keep themselves on either side of all the others, and are only kept with the rest
 // (as items with those ids) from when you put them somewhere yourself.
 import { tidyApprovals } from '../../lib/approval-tasks.js';
-import { MAIN, addWires, emptyGraph, partsOf as splitInto, splitKey, wireProblem as graphProblem } from '../../lib/graph.js';
+import { MAIN, addWires, partsOf as splitInto, splitKey, wireProblem as graphProblem } from '../../lib/graph.js';
 import { toGrid } from '../../lib/layout.js';
 import { ENDS, ENDS_SIZE, HUB, cornerOf, insideOf, isEnd, isHub, isNode, isSet, partsOf, nameOf, widthOf } from './cards.js';
-import { carries, leadsTo, picturesIn, startsAt } from './sets.js';
-import { makeHub, makeWire, withoutLoose } from './items.js';
+import { changeAt, keyIn, keyOf } from './nest.js';
+import { carries, leadsTo, picturesIn } from './sets.js';
+import { fitted, makeHub, makeWire, withoutLoose } from './items.js';
 
 const ASIDE = 100; // Between the ends and the other nodes.
 
@@ -27,17 +28,21 @@ export function withEnds(items) {
 export const keepingEnds = (kept, all, ids) => { const more = all.filter((i) => isEnd(i) && ids.has(i.id) && !kept.some((k) => k.id === i.id)); return more.length ? [...kept, ...more] : kept; };
 
 const nodeOf = (known, id) => known.get(id)?.on || id;
-/** Where an item is in the graph: a node by its id, and a part as a sub-task of its picture. */
-export const keyOf = (item) => (item.kind === 'part' ? `${item.on}/${item.id}` : item.on || item.id);
 
-/** Where a wire starts in the graph. That of a picture can start at each of its items. */
-export const startsOf = (wire, known) => (known.get(wire.from)?.kind === 'spread' && wire.fromPin ? startsAt(known, wire.from, wire.fromPin) : [startOf(wire, known)]);
-export const startOf = (wire, known) => (known.get(wire.from)?.kind === 'spread' && wire.fromPin ? startsAt(known, wire.from, wire.fromPin)[0] : wire.fromPin ? `${wire.from}/${wire.fromPin}` : keyOf(known.get(wire.from)));
+/** Where a wire starts in the graph. The pins of a collage and of a collage split node are for something on another board. */
+export function startOf(wire, items) {
+  const from = items.find((i) => i.id === wire.from);
+  if (!wire.fromPin) return keyOf(from);
+  return ['collage', 'spread'].includes(from.kind) ? keyIn(items, wire.fromPin) || from.id : `${wire.from}/${wire.fromPin}`;
+}
 /** What a merge node is called without a name of its own. */
 const mergeName = ({ sources }, known) => (sources.length > 1 ? `Merge of ${sources.length} concepts` : (known.has(sources[0]) && nameOf(known.get(sources[0]))) || 'Merge');
 
-/** Items (with the ends) as a graph of tasks. Wires that would close a circle don't count: older boards can have those. */
-export function flowOf(items) {
+/**
+ * Items (with the ends) as a graph of tasks. Wires that would close a circle don't count: older boards can have those. What is inside a
+ * collage is a graph in its task, along with the items that are for the collage as a whole.
+ */
+export function flowOf(items, id = MAIN) {
   const known = new Map(items.map((i) => [i.id, i]));
   const { parts } = partsOf(items);
   const taskOf = (i, kind = 'work') => ({ id: i.id, key: i.id, kind, name: nameOf(i), status: i.status || 'todo', department: i.department || null, forApproval: i.forApproval, approved: i.approved });
@@ -46,10 +51,11 @@ export function flowOf(items) {
     if (isHub(i)) return { ...taskOf(i, i.kind), name: i.name || (i.kind === 'merge' ? mergeName(i, known) : ''), approvers: i.approvers, need: i.need, approvals: i.approvals, ...(i.sources ? { sources: i.sources } : {}) };
     if (isSet(i)) return { ...taskOf(i, 'combine'), name: i.name || nameOf(i) };
     if (i.kind === 'request') return { ...taskOf(i), status: i.task ? 'done' : 'todo' }; // Whether there is a task is all that matters here.
-    const inside = parts.has(i.id) && emptyGraph('', i.id);
-    return { ...taskOf(i), ...(inside ? { inside: { ...inside, nodes: [...inside.nodes, ...parts.get(i.id).map((p) => taskOf(p))] } } : {}) };
+    if (!i.inside && !parts.has(i.id)) return taskOf(i);
+    const inside = flowOf(withEnds(i.inside || []), i.id);
+    return { ...taskOf(i), inside: { ...inside, nodes: [...inside.nodes, ...(parts.get(i.id) || []).map((p) => taskOf(p))] } };
   });
-  return addWires({ id: MAIN, nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).flatMap((w) => startsOf(w, known).map((from, k) => ({ id: k ? `${w.id} ${k}` : w.id, from, to: keyOf(known.get(w.to)) })).filter((x) => x.from.split('/')[0] !== x.to.split('/')[0])));
+  return addWires({ id, nodes, wires: [] }, items.filter((i) => i.kind === 'wire' && nodeOf(known, i.from) !== nodeOf(known, i.to)).map((w) => ({ id: w.id, from: startOf(w, items), to: keyOf(known.get(w.to)) })).filter((w) => w.from.split('/')[0] !== w.to.split('/')[0]));
 }
 
 /** Takes away what no longer holds, after a change: approvals of what was opened again, and wires from a split node for what it lost. */
@@ -66,7 +72,7 @@ export function tidied(all) {
   if (hasSplit && items.some(isLost)) return tidied(items.filter((i) => !isLost(i)));
   if (!hasApproval) return items;
   const { nodes } = tidyApprovals(flow);
-  const now = new Map([...nodes, ...nodes.flatMap((n) => n.inside?.nodes || [])].map((n) => [n.id, n]));
+  const now = new Map([...nodes, ...nodes.flatMap((n) => n.inside?.nodes.filter((o) => !isEnd(o)) || [])].map((n) => [n.id, n]));
   const isStale = (i) => ['approvals', 'approved'].some((field) => i[field] && i[field] !== now.get(i.id)?.[field]);
   return items.some(isStale) ? items.map((i) => { if (!isStale(i)) return i; const { approvals, approved, ...rest } = i; const n = now.get(i.id); return { ...rest, ...(n?.approvals ? { approvals: n.approvals } : {}), ...(n?.approved ? { approved: n.approved } : {}) }; }) : items;
 }
@@ -98,13 +104,14 @@ export function wireProblem(items, first, last) {
   if (isEnd(known.get(a)) && isEnd(known.get(b))) return 'Put a concept in between.';
   if (known.get(from).kind === 'split' && !pin) return known.get(to).kind === 'split' ? 'Pull the wire from one of the pins in the list.' : 'Pull the wire from one of the pins in the list of the split node.';
   if (known.get(from).kind === 'spread' && !pin) return 'Pull the wire from the pin of one of the images.';
-  if (isSet(known.get(to)) && !carries(known.get(from), pin)) return 'Only images and collages can go in here.';
-  if (known.get(to).kind === 'spread' && !['collage', 'gather'].includes(known.get(from).kind)) return 'Wire a collage into this node.';
+  if (isSet(known.get(to)) && !carries(items, { id: from, pin })) return 'Only images and collages can go in here.';
+  if (known.get(to).kind === 'spread' && (pin || !['collage', 'gather'].includes(known.get(from).kind))) return 'Wire a collage into this node.';
   if (items.some((i) => i.kind === 'wire' && ((i.from === from && i.to === to && i.fromPin === pin) || (i.from === to && i.to === from)))) return 'These are connected already.';
   if (known.get(to).kind === 'spread' && items.some((i) => i.kind === 'wire' && i.to === to)) return 'It has a collage already. Remove that wire first.';
   if (items.some(isSet) && leadsTo(items, b, a)) return 'That would make a loop.';
   const flow = flowOf(items);
-  return startsOf({ from, fromPin: pin }, known).reduce((problem, start) => problem || (start.split('/')[0] === b ? 'That is the same node. Connect it to another one.' : graphProblem(flow, start, keyOf(known.get(to)))), null);
+  const start = startOf({ from, fromPin: pin }, items);
+  return start.split('/')[0] === b ? 'That is the same node. Connect it to another one.' : graphProblem(flow, start, keyOf(known.get(to)));
 }
 
 /** Leads all wires into a node through a new combine node. */
@@ -123,7 +130,10 @@ export function bridged(items, ids) {
     const known = new Map(all.map((i) => [i.id, i]));
     const news = out.flatMap((o) => {
       const end = { id: o.to, ...(o.toSide ? { side: o.toSide } : {}) };
-      if (hub.kind === 'split') return [[{ id: o.fromPin }, end]]; // Straight from what the pin was for.
+      // Straight from what the pin was for. That can be inside a collage.
+      const [source] = into;
+      if (hub.kind === 'split' && known.has(o.fromPin)) return [[{ id: o.fromPin }, end]];
+      if (o.fromPin && source) return [[{ id: source.from, ...(known.get(source.from)?.inside ? { pin: o.fromPin } : {}) }, end]];
       return into.map((i) => [{ id: i.from, ...(i.fromPin ? { pin: i.fromPin } : i.fromSide ? { side: i.fromSide } : {}) }, end]);
     }).filter(([a, b]) => known.has(a.id) && !ids.has(a.id) && !ids.has(b.id));
     const bare = all.filter((i) => i !== hub && !into.includes(i) && !out.includes(i));
@@ -139,3 +149,6 @@ export function looseIn({ nodes, wires }) {
   const [after, before] = [new Set(wires.map((w) => splitKey(w.to).card)), new Set(wires.map((w) => splitKey(w.from).card))];
   return nodes.filter((n) => n.kind === 'work' || (['approval', 'combine', 'split'].includes(n.kind) && after.has(n.id))).flatMap(({ id }) => [...(after.has(id) ? [] : [{ id: `${id} in`, from: 'start', to: id }]), ...(before.has(id) ? [] : [{ id: `${id} out`, from: id, to: 'done' }])]);
 }
+
+/** Changes the board at the end of a path, and takes away what no longer holds there and on the boards around it. */
+export const edited = (items, path, fn) => changeAt(items, path, fn, { fit: fitted, tidy: tidied });
