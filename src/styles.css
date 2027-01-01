@@ -9,13 +9,18 @@
   --grid-line: #353535;
   --pane: #3a3a3a;
   --node: #484848;
+  /* The greys of a node from light to dark: its head, --node, the rows in it, and the lines between those. */
+  --node-head: #707070;
+  --node-head-cut: #585858;
+  --node-row: #323232;
+  --node-line: #222222;
   --field: #292929;
   --line: #242424;
   --raised: #525252;
   --text: #e6e6e6;
   --muted: #b4b4b4;
   --ink: #1b1b1b;
-  --todo: #8c8c8c;
+  --todo: #a6a6a6;
   --ready: #58aaf0;
   --progress: #f0b429;
   --review: #f5a0dc;
@@ -215,9 +220,9 @@ textarea { resize: vertical; display: block; }
 .node { position: absolute; width: 264px; background: var(--node); border-radius: var(--round); box-shadow: 0 0 0 1px #1e1e1e, 0 3px 10px #0004; }
 .node.is-selected { box-shadow: 0 0 0 2.5px var(--select), 0 3px 10px #0004; z-index: 2; }
 .node-head { position: relative; display: flex; align-items: stretch; min-height: 44px; background: #d8d8d8; color: var(--ink); border-radius: var(--round) var(--round) 0 0; }
-.node-work .node-head, .node-merge .node-head { background: #616161; color: #fff; }
+.node-work .node-head, .node-merge .node-head { background: var(--node-head); color: #fff; }
 .node-merge, .node-merge .node-head { border-radius: 22px var(--round) var(--round) 22px; }
-.node-notify .node-head, .node-chart .node-head, :is(.node-combine, .node-split) .node-head, .node-milestone .node-head, .node-approval .node-head { background: #616161; color: #fff; }
+.node-notify .node-head, .node-chart .node-head, :is(.node-combine, .node-split) .node-head, .node-milestone .node-head, .node-approval .node-head { background: var(--node-head); color: #fff; }
 :is(.node-combine, .node-split) .node-head:last-child, :is(.node-combine, .node-split) .node-head:last-child .flag { border-bottom-right-radius: var(--round); }
 .descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child), .descriptions-hidden :is(.node-combine, .node-split) .node-head:has(+ .node-description:last-child) .flag { border-bottom-right-radius: var(--round); }
 :is(.node-combine, .node-split) .node-head:last-child { border-bottom-left-radius: var(--round); }
@@ -245,7 +250,7 @@ textarea { resize: vertical; display: block; }
 
 /* The label of a department */
 .label { display: inline-block; padding: 1px 9px; border-radius: 6px; background: #a8a8a8; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
-.label.is-empty { background: none; box-shadow: inset 0 0 0 1px #8a8a8a; color: #d0d0d0; font-weight: 400; }
+.label.is-empty { background: none; box-shadow: inset 0 0 0 1px #a8a8a8; color: #e4e4e4; font-weight: 400; }
 button.label { position: relative; }
 .label[aria-pressed='true'] { box-shadow: 0 0 0 2px #fff; }
 button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } /* Easier to hit. */
@@ -293,8 +298,8 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .flag-mark { width: 17px; height: 17px; }
 .node-head .flag { border-top-right-radius: var(--round); }
 
-.task { border-bottom: 1px solid #383838; }
-.task-row { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #414141; }
+.task { border-bottom: 1px solid var(--node-line); }
+.task-row { position: relative; display: flex; align-items: stretch; min-height: 34px; background: var(--node-row); }
 .task-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 14px; text-align: left; }
 .department-dot + .department-dot { margin-left: -4px; }
 /* The departments stand below each other on the right, also when only some rows have a button to open their board. */
@@ -306,13 +311,13 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 /* Cut work stays readable, but clearly out of the running. */
 .task.is-cut .task-name span, .node.is-cut .node-title strong { text-decoration: line-through; }
 .task.is-cut .task-name span { color: #989898; }
-.node.is-cut .node-head { background: #505050; color: #c4c4c4; }
+.node.is-cut .node-head { background: var(--node-head-cut); color: #cecece; }
 .stopped { color: #ff9483; }
 .cut-reason { margin: -4px 0 12px; }
 .task.is-waiting .task-name span { color: var(--muted); }
 .task.is-selected .task-row { background: #565656; }
 /* The sub-tasks of the department whose label was clicked. The flag and the ports keep their colours. */
-.task.is-marked .task-row { background: color-mix(in srgb, var(--mark) 38%, #414141); box-shadow: inset 4px 0 var(--mark); }
+.task.is-marked .task-row { background: color-mix(in srgb, var(--mark) 38%, var(--node-row)); box-shadow: inset 4px 0 var(--mark); }
 .task.is-marked .task-name span { color: #fff; }
 .task.is-faded .task-name { opacity: .45; }
 /* A task with a board inside. */
@@ -331,7 +336,7 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .fold p:first-child { padding-top: 8px; }
 .fold .stopped { color: #ff9483; }
 .fold .waiting { color: var(--progress); }
-.more-tasks { border-bottom: 1px solid #383838; }
+.more-tasks { border-bottom: 1px solid var(--node-line); }
 /* The row above the sub-tasks, to collapse them. */
 .add-task.fold-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid #333; border-radius: 0; white-space: nowrap; }
 .fold-row .chevron { width: 10px; height: 10px; }
@@ -339,7 +344,7 @@ button.label::after { content: ''; position: absolute; inset: -4px -6px -7px; } 
 .fold-strip { flex: 1; display: flex; height: 8px; margin-left: 4px; border-radius: 4px; overflow: hidden; }
 .fold-strip i { flex: 0 0 0px; }
 .is-folded .node-title .labels { flex-flow: row wrap; }
-.tasks { border-top: 1px solid #383838; }
+.tasks { border-top: 1px solid var(--node-line); }
 /* While searching, what does not match steps back. */
 .node, .frame, .task, .wires { transition: opacity .15s; }
 .node.is-dim, .frame.is-dim { opacity: .28; }
@@ -1017,8 +1022,8 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 
 /* Nodes of the concept graph. The rest of how they look is that of the task graph. */
 .concept-node { cursor: default; }
-.concept-node:not(.node-start, .node-done) .node-head { background: #616161; color: #fff; }
-.concept-node.is-cut:not(.node-start, .node-done) .node-head { background: #505050; color: #c4c4c4; }
+.concept-node:not(.node-start, .node-done) .node-head { background: var(--node-head); color: #fff; }
+.concept-node.is-cut:not(.node-start, .node-done) .node-head { background: var(--node-head-cut); color: #cecece; }
 .concept-node .is-unnamed { opacity: .65; font-weight: 400; }
 .concept-node.is-target { box-shadow: 0 0 0 3px var(--ready); }
 .concept-node.is-refused { box-shadow: 0 0 0 3px var(--refuse); }
@@ -1051,7 +1056,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .loop-end { opacity: .7; }
 .part-number { position: absolute; min-width: 18px; padding: 0 4px; border-radius: 6px; font-size: 13px; line-height: 18px; text-align: center; transform: translate(-40%, -50%); pointer-events: none; }
 .concept-side { flex: 1; min-width: 0; }
-.concept-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid #383838; }
+.concept-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--node-line); }
 .concept-row .task-name { align-items: flex-start; padding: 7px 8px 7px 9px; cursor: pointer; }
 .concept-row .task-name > span { min-width: 0; }
 .concept-row .task-name span span { display: block; }
@@ -1137,21 +1142,21 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .concept-tile { position: absolute; background: #3a3a3a; overflow: hidden; }
 .concept-tile img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .concept-tile .concept-marks { overflow: hidden; }
-.tile { position: relative; border-top: 1px solid #383838; }
+.tile { position: relative; border-top: 1px solid var(--node-line); }
 .node-head + .port ~ .tile:first-of-type { border-top: 0; }
 .tile > .port { top: 50%; margin-top: -15px; z-index: 3; }
 .tile .concept-side { padding-right: 16px; }
 .picture-number { position: absolute; left: 6px; bottom: 6px; z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #1b1b1be0; color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; cursor: pointer; }
 .picture-number::after { content: ''; position: absolute; inset: -8px; }
 @media (hover: hover) { .picture-number:hover { background: var(--ready); color: var(--ink); } }
-.concept-list .picture-head { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #3d3d3d; border-bottom: 1px solid #383838; font-size: 14px; }
+.concept-list .picture-head { position: relative; display: flex; align-items: stretch; min-height: 34px; background: #3a3a3a; border-bottom: 1px solid var(--node-line); font-size: 14px; }
 .picture-head.is-selected { box-shadow: inset 0 0 0 2px var(--ready); }
 .picture-head.is-dim { opacity: .35; }
 .picture-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 0 0 9px; text-align: left; }
 .picture-name b, .node-number { flex: none; min-width: 22px; padding: 0 5px; border-radius: 11px; background: #1b1b1b; color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
 .node-number { display: inline-block; margin-right: 7px; font-weight: 600; vertical-align: 1px; }
 .picture-name span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.concept-list.for-all { border-top: 1px solid #383838; }
+.concept-list.for-all { border-top: 1px solid var(--node-line); }
 .concept-node .open-inside { flex: none; align-self: stretch; width: 38px; height: auto; }
 .open-board { margin: 0 0 14px; }
 .number-badge { padding: 0 3px; }
