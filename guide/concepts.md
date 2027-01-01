@@ -6,6 +6,16 @@ This is a first version. Video and sharing with a team are not there yet.
 
 ![An image node with a list of three items, wired to another image node and to text nodes, between a start and a done node](images/concepts.png)
 
+## The example
+
+![The example: ideas for a valley in a game, with every kind of node](images/concept-example.png)
+
+The concept graph of your first project starts with an example: ideas for a valley in a game. It shows everything that the concept graph can do, and every node says what it is for.
+
+**Add the example** in the `...` menu puts it in any project, below what you have there. When it is there already, **Reset the example** makes it new again. What you changed in the example is replaced then, but your own nodes stay as they are, and you can undo it. To remove the example, select its nodes and delete them.
+
+One of its task requests is fulfilled by a task of the example in the task graph. In a project without that task it is open.
+
 ## Adding nodes
 
 Press **Add node**, double-click an empty spot, or press `Tab` with the mouse over the canvas. Then choose what you want:

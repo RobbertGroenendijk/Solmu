@@ -26,10 +26,11 @@ import { ENDS, HUB, hasList, insideOf, isEnd, isNode, isSet, widthOf } from './c
 import { bridged, combined, edited, flowOf, inOrder, keepingEnds, wireProblem, withEnds } from './flow.js';
 import * as c from './items.js';
 import { everyOf, keyIn, keyOf, listAt, pathTo } from './nest.js';
-import { asPicture, takeIn } from './pictures.js';
+import { EXAMPLE_TOP, hasExample } from './example.js';
+import { asPicture, drawExample, takeIn } from './pictures.js';
 import { carries, picturesIn } from './sets.js';
 import { checked, messageOf } from './requests.js';
-import { useConcept } from './useConcept.js';
+import { exampleFor, useConcept } from './useConcept.js';
 import { tasksIn, useBoard } from './useRequests.js';
 
 const USES = ['snap', 'grid-size', 'grid', 'reach', 'wheel', 'panel', 'remind']; // The settings that this app has something to do with.
@@ -289,6 +290,15 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     await new Promise((done) => { setTimeout(done, 200); }); // Until it is drawn without a selection.
     try { downloadBlob(await asPicture(canvas.current.snapshot(), everyOf(items)), nameOf(project), 'png'); } catch { say('This could not be made into one picture.'); }
   };
+  /** Adds the example to the main board, or makes it new again. */
+  const addExample = async () => {
+    const isNew = !hasExample(whole);
+    try { await drawExample(); } catch { say('There is no room left in this browser for the pictures of the example.'); return; }
+    edit([], (all) => exampleFor(project.id, all));
+    openBoard([]);
+    setTimeout(() => canvas.current?.frame(new Set(EXAMPLE_TOP)), 200);
+    say(isNew ? 'Added the example. Your own nodes stay as they are.' : 'The example is new again. Your own nodes stay as they are.', true);
+  };
   const backUp = async () => { await store(); if (!await saveBackup()) say('The concept graphs could not be read, so they are not in this backup.'); };
   const exportProject = async () => { await store(); if (!await saveProject(project, load(project.id).board)) say('The concept graph could not be read, so it is not in this file.'); };
 
@@ -351,6 +361,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         <ProjectMenu project={project} projects={projects} onOpen={onOpenProject} onManage={onManage} />
         <MoreMenu onManage={onManage} onSettings={() => setSettingsOpen(true)}>
           <button onClick={savePicture}>Save as one picture</button>
+          <button disabled={!items} onClick={addExample}>{whole && hasExample(whole) ? 'Reset the example' : 'Add the example'}</button>
           <button onClick={backUp}>Back up everything</button>
           <button onClick={exportProject}>Export this project</button>
         </MoreMenu>
@@ -374,7 +385,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
         {items && path.length > 0 && <Breadcrumbs titles={graphs.map(titleOf)} onGo={(k) => openBoard(path.slice(0, k), path[k])} />}
-        {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.{path.length > 0 && ' The collage shows all images on this board.'}</span></p>}
+        {items && isEmpty && <p className="empty-board"><span>Press <strong>Add node</strong>, or drop pictures here.{path.length > 0 && ' The collage shows all images on this board.'}</span>{!path.length && <button className="button" onClick={addExample}>Add the example</button>}</p>}
         {isMarking && !pane && <ConceptOptions pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} onStop={() => setMarking(null)} />}
         <BackupReminder every={settings.remind} work={kept} isHidden={Boolean(message)} onBackUp={backUp} />
         {message && <div className="message" role="status">{message.text}{message.undo && <button onClick={() => { undo(); setMessage(null); }}>Undo</button>}</div>}

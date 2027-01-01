@@ -1,7 +1,8 @@
 // Pictures going in, from files, and the whole canvas going out as one.
 import { titleOf } from './cards.js';
 import { pathOf } from './items.js';
-import { addPicture, addressOf } from './store.js';
+import { SCENES, pictureId, svgOf } from './scenes.js';
+import { addPicture, addressOf, loadPicture } from './store.js';
 
 const LARGEST = 2560; // Pixels on the longest side. Larger pictures are made smaller, so that a canvas stays quick.
 const KEPT = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
@@ -11,8 +12,8 @@ export const LINE = 1.3; // The height of a line of text, times its size.
 const asBlob = (canvas, type, quality) => new Promise((resolve, reject) => { canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Too large'))), type, quality); });
 const loadImage = (src) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Not a picture')); i.src = src; });
 
-/** Keeps a file as a picture: { src, w, h, name }. Throws when the browser can't show it. */
-export async function takeIn(file) {
+/** Keeps a file as a picture: { src, w, h, name }. Throws when the browser can't show it. id is for one that has to have that. */
+export async function takeIn(file, id = undefined) {
   const address = URL.createObjectURL(file);
   try {
     const image = await loadImage(address);
@@ -25,8 +26,16 @@ export async function takeIn(file) {
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       blob = await asBlob(canvas, 'image/webp', 0.9);
     }
-    return { src: await addPicture({ blob, w, h }), w, h, name: titleOf({ kind: 'image', name: file.name }) };
+    return { src: await addPicture({ blob, w, h }, id), w, h, name: titleOf({ kind: 'image', name: file.name }) };
   } finally { URL.revokeObjectURL(address); }
+}
+
+/** Draws the pictures of the example, those that are not there yet. */
+export async function drawExample() {
+  for (const [scene, drawing] of Object.entries(SCENES)) {
+    const id = pictureId(scene);
+    if (!await loadPicture(id)) await takeIn(new File([svgOf(drawing)], `${drawing.name}.svg`, { type: 'image/svg+xml' }), id); // eslint-disable-line no-await-in-loop
+  }
 }
 
 /** Where a text breaks into lines, as the browser does it. `measure` gives the width of a piece. */

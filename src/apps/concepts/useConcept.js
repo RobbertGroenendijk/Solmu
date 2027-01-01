@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { noteChange } from '../../lib/backups.js';
+import { tasksByKey } from '../../lib/graph.js';
+import { FIRST } from '../../lib/projects.js';
+import { isTeam } from '../../lib/shared.js';
+import { load } from '../../lib/storage.js';
+import { withExample } from './example.js';
 import { merged } from './items.js';
+import { drawExample } from './pictures.js';
 import { loadCanvas, onOtherTab, saveCanvas, tidyPictures } from './store.js';
 
 const LIMIT = 100;
 const left = new Map(); // What you can undo in projects you left, by their id.
+
+/** The canvas of a project. Like the task graph, the first project starts with an example. */
+async function begin(project) {
+  const kept = await loadCanvas(project);
+  if (kept.rev || project !== FIRST || isTeam()) return kept;
+  try {
+    await drawExample();
+    await saveCanvas(project, exampleFor(project, []), kept);
+    return await loadCanvas(project);
+  } catch { return kept; } // Without room for it there is no example.
+}
+/** A canvas with the example in it, as new. One request in it is fulfilled by a task of the example in the task graph, when that is there. */
+export function exampleFor(project, items) { const tasks = tasksByKey(load(project).board); return withExample(items, (key) => tasks.has(key)); }
 
 /**
  * The canvas of a project, saved after every change, with undo. items is null while it is loading.
@@ -36,7 +55,7 @@ export function useConcept(project) {
 
   useEffect(() => {
     let isGone = false;
-    loadCanvas(project).then((kept) => {
+    begin(project).then((kept) => {
       if (isGone) return;
       base.current = kept;
       const was = left.get(project);

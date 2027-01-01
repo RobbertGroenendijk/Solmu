@@ -329,6 +329,8 @@ People may have changed the examples they got. An example is only replaced when 
 
 `REPLACED` and `fingerprint()` in `storage.js` do the same for saves from before the main board.
 
+The concept graph has an example of its own, in `src/apps/concepts/example.js`, with pictures that are drawn in `scenes.js`. Show every new feature there too. `test/concept-example.test.js` checks that it has every kind of node, shape, status and field. Keep the ids the same there as well, because wires that people made lead to them.
+
 ## Speed
 
 Measured with 10,000 tasks on 100 boards, in Node.js on an ordinary computer:

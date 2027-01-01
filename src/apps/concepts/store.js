@@ -83,9 +83,10 @@ export async function copyCanvas(from, to) {
 // ---- Pictures ----
 
 const shown = new Map(); // An address for every picture that was shown, by its id.
-export async function addPicture({ blob, w, h }) {
-  const id = newId() + newId();
+/** id is only given for pictures of the example, which are always the same. */
+export async function addPicture({ blob, w, h }, id = newId() + newId()) {
   await using('pictures', 'readwrite', (store) => { store.put({ blob, w, h, at: Date.now() }, id); });
+  shown.delete(id); // It could have been asked for when it wasn't there.
   return id;
 }
 export const loadPicture = (id) => using('pictures', 'readonly', (store, keep) => keep(store.get(id)));

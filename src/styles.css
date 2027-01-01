@@ -848,6 +848,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .error-screen .button.is-main { color: var(--ink); }
 
 .empty-board { position: absolute; inset: 50% 0 auto; display: grid; place-content: center; padding: 70px 24px 24px; text-align: center; color: var(--muted); pointer-events: none; }
+.empty-board .button { justify-self: center; margin-top: 14px; pointer-events: auto; }
 .empty-board strong { color: var(--text); }
 
 /* Teams: signing in, people, and how the connection is */
