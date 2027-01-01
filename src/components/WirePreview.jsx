@@ -10,7 +10,7 @@ export default function WirePreview({ settings }) {
   const byStatus = settings['wire-color'] === 'status';
   return (
     <svg className="wires wire-preview" viewBox="0 0 340 120" style={{ '--wire': `${width}px` }} aria-hidden="true">
-      {[{ x: 12, y: 6, flag: 'done' }, { x: 12, y: 78, flag: 'progress' }, { x: 248, y: 42, flag: 'todo' }].map((c) => <g key={`${c.x} ${c.y}`}><rect x={c.x} y={c.y} width="80" height="36" rx="4" /><rect className={`wire-${c.flag}`} x={c.x + 58} y={c.y} width="22" height="36" rx="4" /></g>)}
+      {[{ x: 12, y: 6, flag: 'done' }, { x: 12, y: 78, flag: 'progress' }, { x: 248, y: 42, flag: 'todo' }].map((c) => <g key={`${c.x} ${c.y}`}><rect x={c.x} y={c.y} width="80" height="36" rx="8" /><rect className={`wire-${c.flag}`} x={c.x + 58} y={c.y} width="22" height="36" rx="4" /></g>)}
       {FROM.map((from) => (
         <g key={from.y} className={`wire${byStatus ? ` wire-${from.flag}` : from.flag === 'done' ? ' is-met' : ''}`}>
           <path className="wire-line" d={drawWire(from, TO, settings.wires)} />

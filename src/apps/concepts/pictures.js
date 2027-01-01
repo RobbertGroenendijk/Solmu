@@ -94,9 +94,12 @@ export async function asPicture({ box, view, wires }, items) {
     if (fill && i.shape !== 'line') { Object.assign(c, { fillStyle: color, globalAlpha: fill / 100 }); c.fill(new Path2D(pathOf(i))); c.globalAlpha = 1; }
     line(pathOf(i), color, i.width);
   };
-  const block = (r, style) => {
+  const outline = (r, style) => {
     c.beginPath();
     c.roundRect(r.x, r.y, r.w, r.h, [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map((v) => parseFloat(v) || 0));
+  };
+  const block = (r, style) => {
+    outline(r, style);
     c.fillStyle = style.backgroundColor;
     c.fill();
   };
@@ -119,11 +122,10 @@ export async function asPicture({ box, view, wires }, items) {
       if (el.dataset.draw === 'tile') {
         const address = await addressOf(el.dataset.src); // eslint-disable-line no-await-in-loop
         const owner = items.find((i) => i.id === el.dataset.owner);
-        if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
         c.save();
-        c.beginPath();
-        c.rect(r.x, r.y, r.w, r.h);
+        outline(r, style);
         c.clip();
+        if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
         c.translate(r.x, r.y);
         c.scale(r.w / owner.w, r.h / owner.h);
         c.translate(-owner.x, -owner.y);
@@ -132,7 +134,11 @@ export async function asPicture({ box, view, wires }, items) {
       } else if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
         const address = await addressOf(image.src); // eslint-disable-line no-await-in-loop
+        c.save();
+        outline(r, style);
+        c.clip();
         if (address) c.drawImage(await loadImage(address), r.x, r.y, r.w, r.h); // eslint-disable-line no-await-in-loop
+        c.restore();
         c.save();
         c.translate(r.x - image.x, r.y - image.y);
         items.forEach((i) => { if (i.on === image.id && i.points) mark(i); });
