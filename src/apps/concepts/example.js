@@ -125,10 +125,14 @@ export function exampleItems(hasTask = () => false) {
     remark('r-hill', weather, [0.3, 0.3], said(['Anna', 4, 'This one is resolved.']), { isResolved: true }),
     { ...makePalette(at(840, 3320, 'palette'), [['#3c444f', 'Clouds'], ['#77828c', ''], ['#39434b', 'Hills'], ['#5d7480', 'Water'], ['#fff3b0', 'Lightning'], ['#262e35', '']].map(([color, name]) => ({ color, ...(name ? { name } : {}) }))), id: id('storm-colors'), name: 'Colours of the storm', about: 'Palette node: press a colour to copy it. Take colours from a picture with the pipette in Parameters.', department: 'concept' },
     wire('takes', 'storm-colors'),
-    { ...makeVideo({ src: CLIP, w: 480, h: 300, name: 'Sunrise' }, at(1300, 3320, 'video')), id: id('clip'), about: 'Video node: a clip that plays here.', comments: said(['Mika', 1, 'Comments can be on any node.']) },
+    { ...makeVideo({ src: CLIP, w: 480, h: 300, name: 'Sunrise' }, at(1300, 3320, 'video')), id: id('clip'), about: 'Video node: a clip that plays here. Press an item to go to its moment, or “Add item” to add one for the moment it is at.', comments: said(['Mika', 1, 'Comments can be on any node.']) },
     { ...makeLink(at(1300, 3760, 'link'), 'https://en.wikipedia.org/wiki/Valley'), id: id('link'), name: 'How valleys are formed', about: 'Link node: opens a website. Videos on YouTube and Vimeo can play here.' },
-    box('group', 'references', { x: 1260, y: 3240, w: 500, h: 740 }, 'References', 'Teal', { nodes: [id('clip'), id('link')] }),
-    box('note', 'box-note', { x: 1820, y: 3320, w: 320, h: 120 }, 'Boxes', 'Violet', { text: 'This is a comment box. The group box on the left moves its nodes along. Boxes have no wires or status.\n\nPress / to search, and L to put all nodes in order.' }),
+    item('i-dark', 'clip', 'Still dark', 'Blue', { time: 0.4, status: 'done' }),
+    item('i-rise', 'clip', 'The sun comes up', 'Yellow', { time: 2, about: 'This is where the music starts' }),
+    item('i-day', 'clip', 'The tower in full light', 'Red', { time: 3.5, department: 'vfx' }),
+    item('i-loop', 'clip', 'Should it loop?', 'Green'),
+    box('group', 'references', { x: 1260, y: 3240, w: 740, h: 740 }, 'References', 'Teal', { nodes: [id('clip'), id('link')] }),
+    box('note', 'box-note', { x: 2060, y: 3320, w: 320, h: 120 }, 'Boxes', 'Violet', { text: 'This is a comment box. The group box on the left moves its nodes along. Boxes have no wires or status.\n\nPress / to search, and L to put all nodes in order.' }),
   ];
 }
 

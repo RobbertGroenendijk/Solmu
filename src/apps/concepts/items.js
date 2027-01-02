@@ -8,7 +8,7 @@
 //   kind 'collage' a collage node: name, about, inside (the items on its own board, see nest.js), how the pictures of those are arranged
 //                  as in collage.js, and order (the ids of the image nodes, those that were moved). w is how wide they are together, and h follows
 //   kind 'part'    an item in the list of an image node: on (the id of its image), name, about, color, and fill (how much of the colour
-//                  is in its strokes, in %). It can be only text, so it has no place of its own
+//                  is in its strokes, in %). It can be only text, so it has no place of its own. One of a video can have time, in seconds
 //   kind 'gather' and 'spread'  collage combine and collage split nodes, see sets.js: name, w, and for the first how its pictures are
 //                  arranged and order, as for a collage
 //   kind 'mark'    a stroke on a picture: of (the id of the item that it belongs to), on (the id of its image), width, and points
@@ -115,6 +115,10 @@ export const makeText = (rect, look) => ({ id: newId(), kind: 'text', text: '', 
 /** Each end is a pin, see wires.js, or { id } for a node as a whole. */
 export const makeWire = (from, to) => ({ id: newId(), kind: 'wire', from: from.id, to: to.id, ...(from.pin ? { fromPin: from.pin } : {}), ...(from.side ? { fromSide: from.side } : {}), ...(to.side ? { toSide: to.side } : {}) });
 
+/** Seconds as they are typed and shown, such as 1:02 or 0:03.5. */
+export const sayTime = (s) => { const t = Math.round(s * 10); const [h, m, rest] = [Math.floor(t / 36000), Math.floor(t / 600) % 60, t % 600]; return `${h ? `${h}:` : ''}${h ? String(m).padStart(2, '0') : m}:${String(Math.floor(rest / 10)).padStart(2, '0')}${rest % 10 ? `.${rest % 10}` : ''}`; };
+/** The other way around, or null. 75 is the same as 1:15. */
+export const readTime = (text) => (/^\s*(\d{1,3}:){0,2}\d{1,5}([.,]\d+)?\s*$/.test(text) ? Math.round(text.trim().replace(',', '.').split(':').reduce((sum, v) => sum * 60 + Number(v), 0) * 10) / 10 : null);
 /** A palette, a link or a video. */
 export const makePalette = (spot, colors = []) => ({ id: newId(), kind: 'palette', ...spot, w: 264, h: 90, colors });
 export const makeLink = (spot, url = '') => ({ id: newId(), kind: 'link', ...spot, w: 264, h: 50, url });
@@ -513,7 +517,7 @@ export function readItems(raw, ids = new Set(), deep = 0) {
     if (i.kind === 'part') {
       if (typeof i.on !== 'string' || (i.points !== undefined && !arePoints(i.points, 8))) return null;
       ids.add(i.id);
-      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...(typeof i.pic === 'string' && ID.test(i.pic) ? { pic: i.pic } : {}), ...careIn(i) };
+      const part = { id: i.id, kind: 'part', on: i.on, color: colorOr(i.color, COLORS[2][1]), ...(i.fill > 0 && i.fill <= 100 ? { fill: Number(i.fill) } : {}), ...(typeof i.name === 'string' && i.name ? { name: i.name } : {}), ...(typeof i.about === 'string' && i.about ? { about: i.about } : {}), ...(typeof i.pic === 'string' && ID.test(i.pic) ? { pic: i.pic } : {}), ...(isNumber(i.time) && i.time >= 0 ? { time: i.time } : {}), ...careIn(i) };
       if (!i.points || ids.has(`${i.id}-1`)) return part;
       ids.add(`${i.id}-1`);
       const width = isNumber(i.width) && i.width > 0 ? i.width : WIDTHS[0][1];
@@ -554,8 +558,11 @@ export function readItems(raw, ids = new Set(), deep = 0) {
     return null;
   }).filter(Boolean);
   const images = new Set(read.filter(hasList).map((i) => i.id));
+  const videos = new Set(read.filter((i) => i.kind === 'video').map((i) => i.id)); // Nothing can be drawn on those, and only they have moments.
+  const isOdd = (i) => ['mark', 'remark'].includes(i.kind) && videos.has(i.on);
+  const timed = (i) => { if (i.time === undefined || videos.has(i.on)) return i; const { time, ...rest } = i; return rest; };
   const pictures = new Map(read.filter((i) => i.pictures).map((i) => [i.id, new Set(i.pictures.map((p) => p.id))])); // A stroke on a collage is on one of its pictures.
-  return settled(withoutLoose(unfolded(read.filter((i) => !['part', 'mark', 'remark'].includes(i.kind) || images.has(i.on)).filter((i) => i.kind !== 'mark' || !pictures.has(i.on) || pictures.get(i.on).has(i.pic)).map((i) => { if (i.kind !== 'part' || !i.pic || pictures.get(i.on)?.has(i.pic)) return i; const { pic, ...rest } = i; return rest; }).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i)))));
+  return settled(withoutLoose(unfolded(read.filter((i) => !['part', 'mark', 'remark'].includes(i.kind) || images.has(i.on)).filter((i) => !isOdd(i)).map(timed).filter((i) => i.kind !== 'mark' || !pictures.has(i.on) || pictures.get(i.on).has(i.pic)).map((i) => { if (i.kind !== 'part' || !i.pic || pictures.get(i.on)?.has(i.pic)) return i; const { pic, ...rest } = i; return rest; }).map((i) => (i.on && !images.has(i.on) ? putOn(i, null) : i)))));
 }
 /** The ids of all pictures and videos that are used. */
 export const picturesIn = (items) => [...new Set(everyOf(items).flatMap((i) => (i.versions ? [i.src, ...i.versions.map((v) => v.src)] : i.src ? [i.src] : [])))];

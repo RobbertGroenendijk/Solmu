@@ -57,7 +57,7 @@ export default function Tiles({ item, view, focused, chosen, live, pen, drawingO
   return (
     <div className="concept-body">
       <div className="concept-picture is-collage" style={{ width: item.w, height: h }}>
-        {tiles.length ? <div className="collage-pictures">{tiles.map((t, i) => <Tile key={t.picture.id} {...more(t)} x={rects[i].x} y={rects[i].y} w={rects[i].w} h={rects[i].h} z={top && (t === top ? tiles.length : tiles.length - 1 - i)} />)}</div> : <div className="concept-missing">Add pictures, or drop them here</div>}
+        {tiles.length ? <div className={`collage-pictures ${item.layout === 'pile' ? 'is-pile' : 'is-flush'}`}>{tiles.map((t, i) => <Tile key={t.picture.id} {...more(t)} x={rects[i].x} y={rects[i].y} w={rects[i].w} h={rects[i].h} z={top && (t === top ? tiles.length : tiles.length - 1 - i)} />)}</div> : <div className="concept-missing">Add pictures, or drop them here</div>}
       </div>
       <div className="concept-side">
         {tiles.length > 0 && <ol className="concept-list">{[...tiles].sort((a, b) => a.picture.n - b.picture.n).flatMap(listOf)}</ol>}

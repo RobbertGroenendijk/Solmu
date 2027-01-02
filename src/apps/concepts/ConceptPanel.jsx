@@ -17,7 +17,7 @@ import { picturesIn, startOfWire } from './sets.js';
 import { HUBS, hasList, isBox, isCard, isEnd, isNode, isSet, isHub, isWork as canStand, nameOf, partsOf, titleOf } from './cards.js';
 import { HINTS, LARGEST_GAP, LAYOUTS, MOST, SHAPES as OUTLINES, SIZES, alignsFor, hasAlign, hasOrder, hasPer, hasSize, inOrder, perOf } from './collage.js';
 import { startOf, turned, wireProblem } from './flow.js';
-import { COLORS, MOST_COLORS, SHAPES, addressIn, isClosed, lettersOn, playerOf, versionsOf } from './items.js';
+import { COLORS, MOST_COLORS, SHAPES, addressIn, isClosed, lettersOn, playerOf, readTime, sayTime, versionsOf } from './items.js';
 import { everyOf, keyOf } from './nest.js';
 import { addressOf } from './store.js';
 import { lookOf } from './wires.js';
@@ -69,11 +69,12 @@ function ImageFields({ item, parts, numbers, flow, set, focused, onFocus, onAddI
       <div className="field"><span>{item.kind === 'collage' ? 'For the whole collage' : 'List'}</span>
         {parts.length > 0 && <ul className="box-nodes">{parts.map((p) => <li key={p.id}><button aria-pressed={focused === p.id} onClick={() => onFocus(p.id)}><Standing flag={flagOf(flow, keyOf(p))} /><Badge n={numbers.get(p.id)} color={p.color} />{titleOf(p)}</button></li>)}</ul>}
         <button className="button" onClick={() => onAddItem(item.id)}><Icon name="plus" />Add item</button>
+        {item.kind === 'video' && <p className="hint">A new item is linked to the moment that the video is at.</p>}
       </div>
       {item.kind === 'image' && <VersionFields key={item.id} item={item} {...onVersions} />}
       {item.kind === 'image' && <div className="concept-acts is-first"><button className="button" title="Comment on a spot (M)" onClick={onRemark}><Icon name="comment" />Comment on a spot</button><button className="button" onClick={() => onPaletteOf(item.id)}><Icon name="palette" />Make a palette</button></div>}
       {item.kind === 'collage' && <CollageFields item={{ ...item, pictures: picturesIn([item], item.id) }} {...{ onArrange, onAddPictures, onTakeOut }} />}
-      <Slider id={item.id} name={item.kind === 'collage' ? 'Width of the collage' : 'Width of the picture'} unit=" px" min={item.kind === 'collage' ? 200 : 120} max={item.kind === 'collage' ? 2000 : 1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} />
+      <Slider id={item.id} name={`Width of the ${{ collage: 'collage', video: 'video' }[item.kind] || 'picture'}`} unit=" px" min={item.kind === 'collage' ? 200 : 120} max={item.kind === 'collage' ? 2000 : 1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} />
     </>
   );
 }
@@ -234,16 +235,32 @@ function SetFields({ item, items, set, onSize, onArrange }) {
   );
 }
 
-function PartFields({ item, isForAll, marks, set, isFocused, onFocus, onDrawFor }) {
+/** The moment of an item in a video. */
+function MomentField({ item, set, momentIn }) {
+  const shown = item.time === undefined ? '' : sayTime(item.time);
+  const [text, setText] = useState(shown);
+  useEffect(() => { setText(shown); }, [shown]);
+  const isOdd = text.trim() && readTime(text) === null;
+  const store = () => { const time = readTime(text); if (!text.trim()) set({ time: undefined }); else if (time !== null && time !== item.time) set({ time }); else if (time !== null) setText(shown); };
+  return (
+    <div className="field"><span>Moment in the video</span>
+      <input aria-label="Moment in the video" value={text} placeholder="None, such as 0:12" inputMode="decimal" onChange={(e) => setText(e.target.value)} onBlur={store} onKeyDown={(e) => { if (e.key === 'Enter') store(); }} />
+      {isOdd && <small className="hint">Type minutes and seconds, such as 1:05.</small>}
+      <div className="concept-acts"><button className="button" onClick={() => set({ time: momentIn(item.on) })}><Icon name="clock" />Use the moment it is at now</button></div>
+    </div>
+  );
+}
+
+function PartFields({ item, isOnVideo, momentIn, isForAll, marks, set, isFocused, onFocus, onDrawFor }) {
   return (
     <>
       <Title item={item} set={set} placeholder="What this is about" />
       <About item={item} set={set} />
       <button className="button show-connected" aria-pressed={isFocused} onClick={() => onFocus(item.id)}>{isFocused ? 'Show everything again' : 'Show what it is connected to'}</button>
-      <div className="field"><span>On the picture</span>
+      {isOnVideo ? <MomentField key={item.id} {...{ item, set, momentIn }} /> : <div className="field"><span>On the picture</span>
         <p className="hint">{isForAll ? 'This item is for the whole collage, so it is only text. To draw, press the number of an image, which adds an item for that one.' : marks.length ? `${count(marks.length, 'stroke')}. Click one on the picture to change only that one.` : 'Nothing yet. This item is only text.'}</p>
         {!isForAll && <button className="button" onClick={() => onDrawFor(item.id)}><Icon name="pen" />{marks.length ? 'Draw more' : 'Draw on the picture'}</button>}
-      </div>
+      </div>}
       <ColorField id={item.id} colors={COLORS} value={item.color} onChange={(color, isSliding) => set({ color }, isSliding && 'color')} />
       {marks.length > 0 && <Slider id={item.id} name="Line width" unit=" px" min={1} max={30} value={marks[0].width} onChange={(width) => set({ width }, 'width')} />}
       {marks.some(isClosed) && <Slider id={item.id} name="Fill" unit="%" min={0} max={100} value={item.fill || 0} onChange={(fill) => set({ fill }, 'fill')} />}
@@ -359,7 +376,7 @@ function WireFields({ item, items, flow, set, onTurn }) {
 }
 
 /** The panel at the side: what is selected, or how to draw while you do that. */
-export default function ConceptPanel({ tool, picker, onTool, onPickColors, onMainColors, onVersions, onPaletteOf, onCompareNodes, onSaveTemplate, onEditBoxes, onWords, onComment, outer, onOpen, onTakeOut, tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
+export default function ConceptPanel({ momentIn, tool, picker, onTool, onPickColors, onMainColors, onVersions, onPaletteOf, onCompareNodes, onSaveTemplate, onEditBoxes, onWords, onComment, outer, onOpen, onTakeOut, tasks, onChooseTask, onOpenTask, onTell, items, flow, chosen, isMarking, forItem, pen, onPen, onStop, focused, onFocus, onAddItem, onDrawFor, onArrange, onAddPictures, set, onShape, onSize, onGo, onRemoveWire, onTurn, onFlag, onApprove, onMerge, onCombine, onAct, onClose }) {
   const { parts, numbers } = partsOf(items);
   const item = !isMarking && chosen.length === 1 ? chosen[0] : null;
   const title = tool ? (tool === 'pick' ? 'Pick a colour' : 'Comment on a spot') : isMarking ? `Draw for item ${numbers.get(forItem.id)}` : item ? `${NAMES[item.kind]}${item.kind === 'part' ? ` ${numbers.get(item.id)}` : ''}` : chosen.length ? `${chosen.length} selected` : 'Overview';
@@ -400,11 +417,10 @@ export default function ConceptPanel({ tool, picker, onTool, onPickColors, onMai
         {item?.kind === 'start' && <p className="hint">Everything begins here. A faint line shows what has nothing else before it.</p>}
         {item?.kind === 'done' && <><div className="field"><span>Status</span><p className="merge-status"><Standing flag={flagOf(flow, 'done')} />{flagName(flagOf(flow, 'done'))}</p></div><p className="hint">Shows how all concepts together stand.</p></>}
         {item && hasList(item) && <ImageFields numbers={numbers} item={item} parts={parts.get(item.id) || []} {...{ flow, set, focused, onFocus, onAddItem, onSize, onArrange, onAddPictures, onOpen, onTakeOut, onVersions, onPaletteOf }} onRemark={() => onTool('remark')} />}
-        {item?.kind === 'part' && <PartFields item={item} isForAll={items.some((i) => i.id === item.on && i.kind === 'collage')} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
+        {item?.kind === 'part' && <PartFields item={item} momentIn={momentIn} isOnVideo={items.some((i) => i.id === item.on && i.kind === 'video')} isForAll={items.some((i) => i.id === item.on && i.kind === 'collage')} marks={items.filter((i) => i.of === item.id)} isFocused={focused === item.id} {...{ set, onFocus, onDrawFor }} />}
         {item?.kind === 'mark' && <MarkFields item={item} part={items.find((i) => i.id === item.of)} n={numbers.get(item.of)} {...{ set, onGo, onShape, onWords }} />}
         {item?.kind === 'palette' && <PaletteFields {...{ item, items, set }} isPicking={picker === item.id} onPick={onPickColors} onMainColors={onMainColors} />}
         {item?.kind === 'link' && <LinkFields key={`link ${item.id}`} {...{ item, set }} />}
-        {item?.kind === 'video' && <><Title item={item} set={set} placeholder="Video" /><About item={item} set={set} /><Slider id={item.id} name="Width of the video" unit=" px" min={140} max={1200} value={Math.round(item.w)} onChange={(w) => onSize(item.id, w)} /></>}
         {item?.kind === 'remark' && <RemarkFields {...{ item, set, onGo }} image={items.find((i) => i.id === item.on)} />}
         {box && <><BoxPanel graph={{ ...flow, boxes: items.filter(isBox) }} box={box} path={[]} onRemove={() => onAct('trash')} onOpen={(path, id) => onGo(id)} editAt={(path, fn, group) => onEditBoxes(fn, group)} /><div className="concept-acts"><button className="button" onClick={() => onAct('copy')}><Icon name="copy" />Duplicate</button><button className="button" onClick={onSaveTemplate}><Icon name="template" />Save as template</button></div></>}
         {item?.kind === 'text' && <TextFields {...{ item, set }} />}

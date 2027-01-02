@@ -49,12 +49,15 @@ const isSame = (a, b) => Object.keys(b).every((k) => a[k] === b[k] || (Array.isA
  * only for nodes that list others. partNumbers are those of its items, drawingOn is the image that you draw on, and view is what a collage, collage combine or
  * collage split node shows (see Tiles.jsx). task is the one that fulfils a request, when it is known. pins has the wires into a combine node in their order.
  */
-export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, task, partNumbers, partMisses, drawingOn, view, showsLit, onChooseTask, onOpen, onRename, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onNext, onVersion, onCopy, onTyped, onMeasure }) {
+export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim, isTarget, isRefused, chosen, focused, canResize, live, pen, isTyping, flag, pins, partFlags, dot, partDots, departments, partDepartments, flow, reason, waiting, task, partNumbers, partMisses, drawingOn, view, showsLit, onChooseTask, onOpen, onRename, onFlag, onDepartment, onApprove, onGo, onDraw, onAddPictures, onMoment, onNext, onVersion, onCopy, onTyped, onMeasure }) {
   const ref = useRef(null);
   // The wires need to know where everything ended up.
   useLayoutEffect(() => {
     const el = ref.current;
     const look = () => {
+      // The last picture follows the round corner of the node when it is what ends at the bottom.
+      const body = [...el.children].findLast((e) => e.classList.contains('concept-body'));
+      el.toggleAttribute('data-flush', Boolean(body) && body.offsetTop + body.firstChild.offsetHeight >= el.offsetHeight - 1);
       const middle = (of) => { let y = of.offsetHeight / 2; for (let e = of; e && e !== el; e = e.offsetParent) y += e.offsetTop; return y; };
       onMeasure(item.id, { w: el.offsetWidth, h: el.offsetHeight, head: middle(el.querySelector('.port-left')), rows: Object.fromEntries([
         ...[...el.querySelectorAll('[data-row]:not([data-within])')].map((r) => [r.dataset.row, middle(r)]),
@@ -83,6 +86,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
   const partOf = (m) => parts.find((o) => o.id === m.of);
   const own = lit ? strokes.filter((m) => m.of === lit.id) : []; // Those of the item that is lit.
   const chosenPart = marks.find((m) => m.id === chosen)?.of || chosen;
+  const rowOf = (p, i, more) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} isSelected={chosenPart === p.id} isDim={(Boolean(focused) && p !== lit) || partMisses[i]} {...more} />;
   const filled = isText && item.fill;
   const onColor = filled ? { color: lettersOn(filled) } : undefined;
   return (
@@ -154,7 +158,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
             {isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}
           </div>
           <div className="concept-side">
-            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} onDraw={onDraw} isSelected={chosenPart === p.id} isDim={(Boolean(lit) && p !== lit) || partMisses[i]} />)}</ol>}
+            {parts.length > 0 && <ol className="concept-list">{parts.map((p, i) => rowOf(p, i, { onDraw }))}</ol>}
             <button type="button" className="add-task" data-list={item.id}>Add item</button>
           </div>
         </div>
@@ -163,7 +167,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
         <Tiles item={item} view={view} focused={showsLit ? focused : null} chosen={chosen} live={live} pen={pen} drawingOn={drawingOn} onFlag={onFlag} onDraw={onDraw}>
           {isCollage && (
             <>
-              {parts.length > 0 && <ol className="concept-list for-all">{parts.map((p, i) => <Row key={p.id} part={p} n={partNumbers[i]} flag={partFlags[i]} onFlag={onFlag} isFocused={focused === p.id} dot={partDots[i]} department={partDepartments[i]} isSelected={chosenPart === p.id} isDim={(Boolean(focused) && p !== lit) || partMisses[i]} />)}</ol>}
+              {parts.length > 0 && <ol className="concept-list for-all">{parts.map((p, i) => rowOf(p, i))}</ol>}
               <button type="button" className="add-task" data-list={item.id}>Add item</button>
               <button type="button" className="add-task" onClick={() => onAddPictures(item.id)}>Add pictures</button>
               {item.layout === 'pile' && view.tiles.length > 1 && <button type="button" className="add-task" onClick={() => onNext(item.id)}>Next picture</button>}
@@ -173,7 +177,7 @@ export default memo(function ConceptNode({ item, marks, parts, isSelected, isDim
       )}
       {item.kind === 'palette' && <PaletteBody item={item} onCopy={onCopy} />}
       {item.kind === 'link' && <LinkBody item={item} />}
-      {item.kind === 'video' && <VideoBody item={item} />}
+      {item.kind === 'video' && <VideoBody {...{ item, parts, partNumbers, rowOf, onMoment }}><button type="button" className="add-task" data-list={item.id} title="Add an item for the moment that the video is at">Add item</button></VideoBody>}
       {isText && (isTyping ? <TextField item={item} onDone={onTyped} />
         : <div className={`concept-text${item.text ? '' : ' is-unnamed'}`} data-draw="text" style={{ fontSize: item.size, color: item.color }}>{item.text || 'Double-click to type'}{item.text.endsWith('\n') && ' '}</div>)}
       {item.kind === 'video' && isSelected && canResize && <i className="concept-corner" data-handle={item.id} title="Resize" />}

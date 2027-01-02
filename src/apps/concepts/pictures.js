@@ -169,9 +169,13 @@ export async function asPicture({ box, view, wires }, items) {
         c.restore();
       } else if (el.dataset.draw === 'video') {
         const video = el.querySelector('video');
+        c.save();
+        outline(r, style);
+        c.clip();
         c.fillStyle = '#1b1b1b';
         c.fillRect(r.x, r.y, r.w, r.h);
         if (video?.readyState > 1) c.drawImage(video, r.x, r.y, r.w, r.h);
+        c.restore();
       } else if (el.dataset.draw === 'picture') {
         const image = items.find((i) => i.id === el.dataset.picture);
         const address = await addressOf(image.src); // eslint-disable-line no-await-in-loop

@@ -1032,8 +1032,8 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .concept .port-left { left: -15px; top: 7px; }
 .concept .port-right { left: auto; right: -15px; top: 7px; }
 .concept .port:not(.port-out)::after { width: 13px; height: 13px; }
-.concept-body { display: flex; align-items: flex-start; padding: 8px 0 8px 8px; }
-.concept-picture { position: relative; flex: none; margin-right: 8px; background: #3a3a3a; user-select: none; }
+.concept-body { display: flex; align-items: flex-start; }
+.concept-picture { position: relative; flex: none; background: #3a3a3a; user-select: none; }
 .concept-picture img { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
 .concept-picture.is-collage { background: none; }
 .concept-picture.is-collage > .concept-missing { background: #3a3a3a; }
@@ -1056,7 +1056,7 @@ input[type='date'] { color-scheme: dark; appearance: none; }
 .loop-end { opacity: .7; }
 .part-number { position: absolute; min-width: 18px; padding: 0 4px; border-radius: 6px; font-size: 13px; line-height: 18px; text-align: center; transform: translate(-40%, -50%); pointer-events: none; }
 .concept-side { flex: 1; min-width: 0; }
-.concept-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--node-line); }
+.concept-list { margin: 0; padding: 0; list-style: none; }
 .concept-row .task-name { align-items: flex-start; padding: 7px 8px 7px 9px; cursor: pointer; }
 .concept-row .task-name > span { min-width: 0; }
 .concept-row .task-name span span { display: block; }
@@ -1137,7 +1137,12 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .requests-hint { margin-top: 14px; }
 
 /* Pictures of other nodes, on a collage combine or split node, and the numbers of pictures in a collage. */
-.concept-picture, .concept-tile { border-radius: 7px; }
+/* Pictures go up to the edge of their node. In a stack they lie loose. */
+.concept-node[data-flush] .concept-body:last-of-type > .concept-picture { border-bottom-left-radius: var(--round); }
+.concept-node[data-flush] .concept-body:last-of-type > .concept-picture:not(.is-video) > :not(img, svg, b, i, button, .concept-chosen, .concept-text) { border-bottom-left-radius: inherit; }
+.collage-pictures.is-flush { overflow: hidden; }
+.is-pile .concept-tile { border-radius: 7px; }
+.concept-side > .add-task:last-child { border-bottom-right-radius: var(--round); }
 .concept-picture > img { border-radius: inherit; }
 .concept-tile { position: absolute; background: #3a3a3a; overflow: hidden; }
 .concept-tile img { display: block; width: 100%; height: 100%; pointer-events: none; }
@@ -1197,7 +1202,17 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .link-open { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--round-small); background: var(--raised); color: var(--text); text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
 .link-open .icon { width: 15px; height: 15px; }
 .player { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
-.video { overflow: hidden; border-radius: 0 0 var(--round) var(--round); background: #1b1b1b; }
+.video { overflow: hidden; background: #1b1b1b; }
+.video:last-child { border-bottom-left-radius: inherit; }
+.time-strip { position: relative; height: 26px; border-bottom-left-radius: inherit; background: #1b1b1b; }
+.time-strip::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: #555; }
+.time-strip > i { position: absolute; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; background: #fff; }
+.time-strip .number-badge { position: absolute; top: 4px; min-width: 18px; height: 18px; margin: 0; padding: 0 4px; font-size: 13px; line-height: 18px; transform: translateX(-50%); cursor: pointer; }
+.time-strip .number-badge::after { content: ''; position: absolute; inset: -5px -3px; }
+.time-strip .number-badge.is-now { box-shadow: 0 0 0 2px #fff; }
+.row-time { flex: none; align-self: stretch; padding: 0 8px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-color: #777; text-underline-offset: 3px; }
+@media (hover: hover) { .row-time:hover { color: #fff; } }
+.concept-row.is-now .task-row { background: #464646; }
 .video video { display: block; width: 100%; height: 100%; }
 .concept.is-marking :is(.video video, .player) { pointer-events: none; }
 

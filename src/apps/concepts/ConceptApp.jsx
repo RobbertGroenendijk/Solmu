@@ -22,6 +22,7 @@ import { isTeam } from '../../lib/shared.js';
 import { load } from '../../lib/storage.js';
 import { resetSettings, useSettings } from '../../lib/useSettings.js';
 import { saveBackup, saveProject } from '../everything.js';
+import { momentOf } from './Extras.jsx';
 import Compare from './Compare.jsx';
 import ConceptCanvas, { letters } from './ConceptCanvas.jsx';
 import ConceptOptions from './ConceptOptions.jsx';
@@ -175,7 +176,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
     for (const f of videos) { try { made.push(await takeVideo(f)); } catch (error) { why = error.isLarge ? `A video can be ${LARGEST_VIDEO} MB at most. Put a larger one online and add a link node.` : /quota/i.test(`${error?.name} ${error?.message}`) ? 'There is no room left in this browser for this video.' : 'This browser can’t play that video. MP4 works best.'; } } // eslint-disable-line no-await-in-loop
     setBusy(false);
     const at = spot || canvas.current.spot();
-    const nodes = made.map((v, k) => { const node = c.makeVideo(v, { x: 0, y: 0 }); const { x, y } = cornerAt({ x: at.x + k * 480, y: at.y }, node.w, from); return { ...node, ...insideOf('video', { x, y }) }; });
+    const nodes = made.map((v, k) => { const node = c.makeVideo(v, { x: 0, y: 0 }); const { x, y } = cornerAt({ x: at.x + k * 760, y: at.y }, widthOf(node), from); return { ...node, ...insideOf('video', { x, y }) }; });
     if (nodes.length) { change((all) => [...all, ...nodes, ...nodes.flatMap((i) => wireTo([...all, i], from, i.id))]); setSelected(new Set(nodes.map((i) => i.id))); frameFirst(); }
     if (why) say(why);
   };
@@ -254,13 +255,18 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
   /** Drawing for an item goes on until you stop. */
   const drawForItem = (id, node = null) => {
     const on = itemAt(itemAt(id)?.on);
+    if (on?.kind === 'video') { say('An item of a video is linked to a moment. Draw on an image node instead.'); return; }
     if (on?.kind !== 'image') { say('This item is for the whole collage. Press the number of an image to add an item that you can draw for.'); return; }
     setSelected(new Set([id]));
     setMarking(id);
     frameFor(node || on.id);
   };
+  /** The player of a video node. */
+  const playerIn = (id) => document.querySelector(`[data-item="${CSS.escape(id)}"] video`);
   const addItem = (id) => {
-    const part = c.makePart({ id }, c.nextColor(listAt(whole, pathTo(whole, id)), id, pathTo(whole, id).length > 0));
+    const isVideoNode = itemAt(id)?.kind === 'video';
+    if (isVideoNode) playerIn(id)?.pause();
+    const part = { ...(isVideoNode ? { time: momentOf(playerIn(id)) } : {}), ...c.makePart({ id }, c.nextColor(listAt(whole, pathTo(whole, id)), id, pathTo(whole, id).length > 0)) };
     changeFor(id, (all) => c.settled([...all, part]));
     rename(part.id);
   };
@@ -519,7 +525,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
 
       <main>
         {items && (
-          <ConceptCanvas key={path.join()} ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} tool={tool && (tool === 'remark' ? 'remark' : 'pick')} onTool={usedTool} found={found} onVersion={nextVersion} onCopy={copyText} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={selected} focused={focused} typing={typing}
+          <ConceptCanvas key={path.join()} ref={canvas} items={items} flow={flow} isMarking={isMarking} markOn={forItem?.on} tool={tool && (tool === 'remark' ? 'remark' : 'pick')} onTool={usedTool} found={found} onVersion={nextVersion} onMoment={(id, time) => changeFor(id, (all) => all.map((i) => (i.id === id ? { ...i, time } : i)))} onCopy={copyText} pen={{ ...pen, color: forItem?.color }} settings={{ ...settings, reach: Number(settings.reach) }} selected={selected} focused={focused} typing={typing}
             onSelect={setSelected} onFocus={focus} onRename={rename} onAddPictures={addPictures} onOpen={open} onNext={(id) => change((all) => { const [top, ...others] = picturesIn(all, id).map((p) => p.id); return c.looked(all, id, { order: [...others, top] }); })} onMove={(dx, dy, drop) => move(dx, dy, null, drop)} onFlag={mark} onApprove={approve} onGo={go} tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onDepartment={(id, department) => changeFor(id, (all) => all.map((i) => { if (i.id !== id) return i; const { department: was, ...rest } = i; return department ? { ...rest, department } : rest; }))} onResize={resize}
             onMark={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} onDrawn={addMark} onConnect={connect} onAdd={addNode} onTyped={typed} onType={(id) => { setSelected(new Set([id])); setTyping(id); }} onFiles={addFiles} />
         )}
@@ -538,7 +544,7 @@ export default function ConceptApp({ app, onApp, project, projects, onOpenProjec
         </div>
       )}
       {pane && items && (
-        <ConceptPanel tool={tool && (tool === 'remark' ? 'remark' : 'pick')} picker={tool} onTool={aim} onPickColors={(id) => aim(tool === id ? null : id)} onMainColors={addMainColors} onVersions={versions} onPaletteOf={paletteOf} onComment={comment} onSaveTemplate={saveTemplate} onEditBoxes={editBoxes}
+        <ConceptPanel momentIn={(id) => momentOf(playerIn(id))} tool={tool && (tool === 'remark' ? 'remark' : 'pick')} picker={tool} onTool={aim} onPickColors={(id) => aim(tool === id ? null : id)} onMainColors={addMainColors} onVersions={versions} onPaletteOf={paletteOf} onComment={comment} onSaveTemplate={saveTemplate} onEditBoxes={editBoxes}
           onCompareNodes={(images) => setComparing({ pictures: images.map((i) => ({ src: i.src, name: nodeTitle(i) })), first: images.map((i) => i.src) })} onWords={(patch) => changeThere((all) => all.map((i) => (ids.has(i.id) && i.shape === 'text' ? c.retyped(i, patch) : i)), true, `${[...ids].join()} words`)}
           tasks={tasks} onChooseTask={(id, from) => { if (tasks) setChoosing({ id, from }); }} onOpenTask={(task) => onApp('tasks', { at: pathOf(task.graph), id: task.id })} onTell={setTelling} onAddPictures={addPictures} onArrange={(id, patch, group) => changeFor(id, (all) => c.looked(all, id, patch.pictures ? { order: patch.pictures.map((p) => p.id) } : patch), true, group && `${id} ${group}`)} onOpen={open} onTakeOut={(id) => { changeFor(id, (all) => c.removed(all, new Set([id]))); say('Deleted the image node.', true); }}
           outer={there.length ? { id: there.at(-1), items: withEnds(listAt(now, there.slice(0, -1))), flow: graphsAlong(graphs[0], there.slice(0, -1)).at(-1) } : null} items={list} flow={flowThere} onFlag={mark} onApprove={approve} onMerge={(id) => setMerging({ id })} onCombine={(id) => { const made = combined(listAt(whole, there), id); changeThere(() => made.items); setSelected(new Set([made.id])); }} onTurn={(wire) => changeThere((all) => all.map((i) => (i.id === wire.id ? wire : i)))} chosen={chosen} isMarking={isMarking} forItem={forItem} onStop={() => setMarking(null)} onAddItem={addItem} onDrawFor={drawForItem} pen={pen} onPen={(patch) => setPen({ ...pen, ...patch })} focused={focused} onFocus={focus} set={set} onAct={act} onClose={() => setPane(false)}

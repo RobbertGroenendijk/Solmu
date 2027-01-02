@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isNode, widthOf, cornerOf } from '../src/apps/concepts/cards.js';
+import { cornerOf, isNode, partsOf, widthOf } from '../src/apps/concepts/cards.js';
 import { mainColorsOf } from '../src/apps/concepts/colors.js';
 import { flowOf, tidied, withEnds } from '../src/apps/concepts/flow.js';
 import * as c from '../src/apps/concepts/items.js';
 import { READY, templateOf, withTemplate } from '../src/apps/concepts/templates.js';
 import { inOrder } from '../src/apps/concepts/tidy.js';
 import { makeBox } from '../src/lib/boxes.js';
+import { flagOf } from '../src/lib/graph.js';
 import { findTasks, litBy } from '../src/lib/search.js';
 
 const image = (id, x = 0, y = 0) => ({ id, kind: 'image', src: `s-${id}`, name: id, x, y, w: 200, h: 100 });
@@ -141,4 +142,21 @@ test('Templates give new nodes, without what was said or done', () => {
   const copy = put.items.slice(items.length);
   assert.ok(withTemplate(items, kept.inside, null).items.slice(items.length).every((i) => i.kind === 'wire' || i.y > 260)); // Below what is there.
   assert.ok(copy.every((i) => !i.status && !i.comments && !i.n) && copy[2].from === copy[0].id);
+});
+
+test('Items of a video are linked to moments, and in the order of those', () => {
+  assert.deepEqual([0, 3.5, 62, 3723.4].map(c.sayTime), ['0:00', '0:03.5', '1:02', '1:02:03.4']);
+  assert.deepEqual(['0:03.5', '75', '1:02:03', ' 1:05 ', '0:03,5'].map(c.readTime), [3.5, 75, 3723, 65, 3.5]);
+  assert.ok(['', 'soon', '1:', '-3', '1:2:3:4'].every((t) => c.readTime(t) === null));
+  const video = { ...c.makeVideo({ src: 's-v', w: 480, h: 300, name: 'Clip' }, { x: 0, y: 0 }), id: 'v' };
+  const part = (id, more) => ({ id, kind: 'part', on: 'v', color: '#ff5247', name: id, ...more });
+  const items = [video, part('none'), part('late', { time: 9 }), part('early', { time: 1.5, status: 'done' })];
+  assert.deepEqual(again(items), plain(items));
+  const { parts, numbers } = partsOf(items);
+  assert.deepEqual([parts.get('v').map((p) => p.id), numbers.get('early'), numbers.get('none')], [['early', 'late', 'none'], 1, 3]);
+  assert.equal(widthOf(video), video.w + 236);
+  // It follows its list, as an image does.
+  assert.equal(flagOf(flowOf(withEnds(items)), 'v'), 'progress');
+  assert.ok(!('time' in again([image('v'), part('a', { time: 2 })])[1])); // Only videos have moments.
+  assert.equal(again([video, part('a'), { ...c.makeRemark(video, { x: 5, y: 5 }), id: 'r' }]).length, 2);
 });

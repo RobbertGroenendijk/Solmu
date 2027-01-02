@@ -25,7 +25,7 @@ test('The example concept graph shows every feature', () => {
   has('the shape', all.filter((i) => i.kind === 'mark').map((i) => i.shape || 'free'), SHAPES.map(([id]) => id));
   const parts = all.filter((i) => i.kind === 'part' || ['image', 'collage', 'text', 'request'].includes(i.kind));
   has('the status', parts.map((i) => flagOf(flow, keyIn(items, i.id))), FLAGS.map((f) => f.id));
-  has('the field', all.flatMap((i) => Object.keys(i).filter((k) => i[k] && !(Array.isArray(i[k]) && !i[k].length))), ['about', 'fill', 'department', 'departments', 'forApproval', 'approved', 'approvals', 'order', 'priority', 'due', 'doneWhen', 'askedBy', 'task', 'sources', 'fromPin', 'color', 'width', 'inside', 'versions', 'colors', 'url', 'nodes', 'comments', 'isResolved', 'size']);
+  has('the field', all.flatMap((i) => Object.keys(i).filter((k) => i[k] && !(Array.isArray(i[k]) && !i[k].length))), ['about', 'fill', 'department', 'departments', 'forApproval', 'approved', 'approvals', 'order', 'priority', 'due', 'doneWhen', 'askedBy', 'task', 'sources', 'fromPin', 'color', 'width', 'inside', 'versions', 'colors', 'url', 'nodes', 'comments', 'isResolved', 'size', 'time']);
   has('the layout', all.map((i) => i.layout), ['optimal', 'side', 'stack', 'pile']);
   assert.ok(items.some((i) => i.inside?.some((o) => o.inside)), 'No collage is in another one');
   assert.ok(all.some((i) => i.kind === 'part' && !all.some((m) => m.of === i.id)), 'No item is only text');

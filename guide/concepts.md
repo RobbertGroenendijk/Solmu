@@ -170,6 +170,14 @@ They have a status, a department, comments and pins, just like text nodes.
 
 **A video node** plays a file of up to 50 MB. MP4 works in every browser. Put a longer video online and use a link node.
 
+It has a list, like an image node, but its items are linked to moments in the video instead of strokes:
+
+- **Add item** adds one for the moment that the video is at, and pauses it.
+- Press an item, its time, or its number on the strip below the video to go to that moment. While the video plays, the item that it is at lights up.
+- Parameters of an item has the moment, which you can type, such as `1:05`, or set to where the video is now. Without one the item is only text. The clock in its row links it to a moment.
+
+Items are numbered in the order of their moments. Each has a status, comments and a pin, as in any list, and the video follows the status of its items.
+
 ## Boxes
 
 Boxes are the same as in the [task graph](user-guide.md#group-boxes-and-comment-boxes). They only organise the board, and have no wires or status.

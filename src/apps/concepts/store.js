@@ -3,7 +3,7 @@
 //   canvases   by the id of the project: { items, rev }
 //   pictures   by their own id: { blob, w, h, at }
 //   earlier    canvases as they were before collages had a board inside
-// Version 2 has those, and 3 is from when there were palettes, links, videos, boxes and comments. A tab that is still open with an older
+// Version 2 has those, and 3 is from when there were palettes, links, videos, boxes and comments, 4 from when videos had lists. A tab that is still open with an older
 // Solmu can't save any more then, so it can't take away what it doesn't know.
 import { departmentsFor, learnDepartments } from '../../lib/departments.js';
 import { newId } from '../../lib/graph.js';
@@ -15,7 +15,7 @@ let opened = null;
 function open() {
   opened ||= new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) { reject(new Error('No storage')); return; }
-    const ask = indexedDB.open('solmu-concepts', 3);
+    const ask = indexedDB.open('solmu-concepts', 4);
     ask.onupgradeneeded = ({ oldVersion }) => {
       if (!oldVersion) { ask.result.createObjectStore('canvases'); ask.result.createObjectStore('pictures'); }
       if (oldVersion >= 2) return;

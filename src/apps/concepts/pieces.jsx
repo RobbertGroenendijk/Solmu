@@ -5,7 +5,7 @@ import { FlagMark, Icon } from '../../components/Icons.jsx';
 import { flagName } from '../../config.js';
 import { departmentOf } from '../../lib/departments.js';
 import { titleOf } from './cards.js';
-import { isClosed, lettersOn, lineOf, pathOf } from './items.js';
+import { isClosed, lettersOn, lineOf, pathOf, sayTime } from './items.js';
 import { addressOf } from './store.js';
 
 export const Port = ({ id, side }) => <span className={`port port-${side || 'out'}`} data-port={`${id}|${side || ''}`} title="Pull a wire from here" />;
@@ -48,9 +48,10 @@ export const FlagButton = ({ item, flag, onFlag }) => (
 );
 
 /** A row of the list in an image node: an item, with an output of its own. On a node that shows the
- * pictures of others it isWithin, and pin is the one it has there, if any. The pen draws on the picture for it, when there is one. */
-export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, pin, isWithin, onFlag, onDraw }) => (
-  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}`} data-row={part.id} data-within={isWithin || undefined}>
+ * pictures of others it isWithin, and pin is the one it has there, if any. The pen draws on the picture for it, when there is one. In
+ * the list of a video there is onTime instead, which goes to its moment, or links it to the one that shows. isNow is for the one that is playing. */
+export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isDim, pin, isWithin, isNow, onFlag, onDraw, onTime }) => (
+  <li className={`task concept-row${flag === 'cut' ? ' is-cut' : ''}${isSelected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${isNow ? ' is-now' : ''}`} data-row={part.id} data-within={isWithin || undefined}>
     <div className="task-row">
       <button type="button" className="task-name" data-number={part.id} aria-pressed={isFocused} title="Show this item and what it is connected to">
         <b className="number-badge" data-draw="badge" style={{ background: part.color, color: lettersOn(part.color) }}>{n}</b>
@@ -59,6 +60,8 @@ export const Row = ({ part, n, flag, dot, department, isFocused, isSelected, isD
         {department && <i className="department-dot" style={{ background: departmentOf(department).color }} title={departmentOf(department).name} />}
       </button>
       {onDraw && <button type="button" className="row-pen" title="Draw on the picture for this item" aria-label={`Draw on the picture for ${titleOf(part)}`} onClick={() => onDraw(part.id)}><Icon name="pen" /></button>}
+      {onTime && (part.time === undefined ? <button type="button" className="row-pen" title="Link this item to the moment that the video is at" aria-label={`Link ${titleOf(part)} to this moment`} onClick={() => onTime(part)}><Icon name="clock" /></button>
+        : <button type="button" className="row-time" data-draw="text" title="Go to this moment" aria-label={`Go to ${sayTime(part.time)}`} onClick={() => onTime(part)}>{sayTime(part.time)}</button>)}
       <FlagButton item={part} flag={flag} onFlag={onFlag} />
       {isWithin ? pin && <Port id={pin} /> : <Port id={part.id} />}
     </div>
