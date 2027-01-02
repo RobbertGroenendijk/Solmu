@@ -130,18 +130,26 @@ Everything is a task. A task has a name, department, owner, description, Jira li
 
 ## Payloads
 
-What a task makes can go along to the tasks after it. That is its payload.
+Payloads move along the wires, from the start of a board to its end. Every payload has a name, and holds keys with a value, like a struct. Tasks on the way add their part, and tasks further down can get it by its name.
 
-![What comes in, and what the task adds to it](images/payload.png)
+![A task that gets the payload “quest”, and adds a key to it](images/payload.png)
 
-- **Payload that comes in** lists everything from the tasks before this one, the nearest first. It comes from all the way up the line, also through other nodes and from sub-tasks. Press a task to break its payload open.
-- **Payload of this task** is what this one adds. Put in texts, links and files. A picture also shows on the card.
-- No task replaces what another one made. Every task further down can still open each payload by itself.
-- **+** behind something that came in also puts it in the payload of this task, for when you want to change it or bring it to the front. The original stays.
+For example: “Quest idea” adds `story` to the payload `quest`, and “Quest outline” adds `steps`. “Write the dialogue” comes after both, so its `quest` has a story and steps, and it can add `speakers` to that.
 
-You don't have to wait until a task is done to open its payload, but it says so when it can still change. Approval, milestone, combine and merge nodes show what comes in too. Search for `has:payload` to find what has one.
+**Add to the payload**, in the parameters of a task:
 
-Files can be up to 25 MB, and stay in this browser. They go along in a backup or when you export. In a team, put files online and add them as a link.
+1. Press **Add a payload** and give it a name. Choose a name that comes in already to add to that one, or a new name to start another.
+2. Fill in keys with a value. A value is a text for now. The address of a page becomes a link.
+
+**Payload get** has a list of every payload that comes in. Choose one, and its keys and values show in the parameters and on the card, each with the task it is from. A task can get several.
+
+- No task takes away what another one added. If two give the same key a value, the last one on the way counts, and the earlier values are still there below it.
+- A payload also goes through other nodes, such as approval and combine nodes, and in and out of the boards of tasks.
+- The start of a board shows what comes in, under **Payload in**, and the end shows everything that leaves, under **Payload out**. At the start of the main board it is empty.
+- A wire with a green-blue line in it carries a payload.
+- It is always what those tasks have now, so you can open it before they are done.
+
+Find tasks with `payload:quest`, by the name of a payload or a key, or with `has:payload`.
 
 ## Statuses
 
@@ -453,6 +461,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `due:today`, `due:week`, `due:month` | Due today, or not finished and due within a week or month. `due:none` is without a due date |
 | `due:<2027-03-01` | Due before a date. Also `>`, `<=` and `>=` |
 | `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
+| `payload:quest` | Adds to a payload with that name or key, or gets it |
 | `by:agent`, `by:person` | Who does it. Also the name of an agent |
 | `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:spent`, `has:comments`, `has:payload`, `has:due`, `has:department` and `has:description` |
 | `name:`, `key:`, `desc:` | Text in only the name, key or description |

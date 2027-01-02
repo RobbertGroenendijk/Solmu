@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BY_HAND, MOST_TRIES, NEEDS_YOU, accept, answer, briefOf, giveBack, handIn, isQuiet, madeBy, queueOf, start, tryAgain } from '../lib/agents.js';
+import { BY_HAND, MOST_TRIES, NEEDS_YOU, accept, answer, briefOf, giveBack, handIn, isQuiet, linkKeys, queueOf, start, tryAgain, usualPayload } from '../lib/agents.js';
 import { formatDate } from '../lib/dates.js';
 import { departmentOf } from '../lib/departments.js';
 import { doneByOf, hasSubTasks, nodeOf, placeOf } from '../lib/graph.js';
+import { LONGEST } from '../lib/payload.js';
 import { me } from '../lib/me.js';
 import { nameOf as projectName } from '../lib/projects.js';
 import { currentTeam, onTeam } from '../lib/team/index.js';
 import { DepartmentLabel } from './Department.jsx';
 import { Icon, PriorityMark } from './Icons.jsx';
-import { Item } from './Payload.jsx';
+import { PayloadOf } from './Payload.jsx';
 import { momentOf } from './Talk.jsx';
 
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -62,13 +63,14 @@ function Say({ label, placeholder, action, onSend, onCancel }) {
 }
 
 /** What came out of a task, in the window of the queue. */
-const Made = ({ node }) => (node.payload ? <ul className="payload-items">{node.payload.map((item) => <Item key={item.id} item={item} />)}</ul> : null);
+const Made = PayloadOf;
 /** What you pasted, as a payload: the links in it, and the text when there is more than that. */
 const handInText = (x, id, pasted) => {
   const links = [...new Set(pasted.match(/https?:\/\/[^\s<>"]+/g) || [])].map((l) => l.replace(/[.,;:)\]]+$/, ''));
+  const payload = usualPayload(nodeOf(x, id));
   const isOnlyLink = links.length === 1 && pasted.trim() === links[0];
   const note = pasted.trim().length > 200 ? `${pasted.trim().slice(0, 200)}…` : pasted.trim();
-  return handIn(x, id, { summary: note, made: madeBy(BY_HAND, isOnlyLink ? [] : [{ name: 'Result', text: pasted }], links) });
+  return handIn(x, id, { summary: note, made: [...(isOnlyLink ? [] : [{ payload, key: 'result', value: pasted.trim().slice(0, LONGEST) }]), ...linkKeys(links, payload)] });
 };
 
 function Entry({ entry, now, canEdit, onAct, onCopy, onGo, onDescribe }) {

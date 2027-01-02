@@ -5,6 +5,7 @@ import { toGrid } from '../lib/layout.js';
 import { HEAD, buildScene } from '../lib/scene.js';
 import { clamp, useCanvas } from '../lib/useCanvas.js';
 import { isLit } from '../lib/search.js';
+import { carries } from '../lib/payload.js';
 import { WIDTHS, arrowSize, drawArrow, drawWire } from '../lib/wires.js';
 import { CHARTS, TRIGGERS } from '../config.js';
 import { departments } from '../lib/departments.js';
@@ -35,7 +36,7 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
         const { d, arrow } = between(line) || {};
         // The start of a board is not a task, so it has no status to show.
         const flag = byStatus && nodeOf(line.graph, line.source).kind !== 'start' ? ` wire-${flagOf(line.graph, line.source)}` : '';
-        return d && <g key={line.id} className={`is-loose${flag}`}><path className="wire-line" d={d} />{arrow && <path className="wire-arrow" d={arrow} />}</g>;
+        return d && <g key={line.id} className={`is-loose${flag}`}><path className="wire-line" d={d} />{carries(line.graph, line.source, 'out') && <path className="wire-payload" d={d} />}{arrow && <path className="wire-arrow" d={arrow} />}</g>;
       })}
       {scene.wires.map((line) => {
         const { d, arrow } = between(line) || {};
@@ -46,6 +47,7 @@ const Wires = memo(function Wires({ scene, between, byStatus, chosen, chosenKey,
           <g key={line.id} className={`wire${met}${near}${chosen === line ? ' is-selected' : ''}`} data-wire={line.id}>
             <path className="wire-hit" d={d} />
             <path className="wire-line" d={d} />
+            {carries(line.graph, line.wire.from, 'out') && <path className="wire-payload" d={d} />}
             {arrow && <path className="wire-arrow" d={arrow} />}
           </g>
         );

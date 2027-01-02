@@ -1,18 +1,9 @@
-// Files in payloads. They are kept in this browser, in IndexedDB, because they don't fit where the tasks are. A file never
+// Files in payloads, from before those had keys. Nothing adds them now, until there is a type for files again. They are kept in this browser, in IndexedDB, because they don't fit where the tasks are. A file never
 // changes and has an id of its own, so tasks and projects can use the same one.
-import { newId } from './graph.js';
 import { filesIn } from './payload.js';
 import { isTeam } from './shared.js';
 
 const DAY = 24 * 60 * 60 * 1000;
-export const LARGEST = 25; // MB
-
-/** Pictures of the example, which are always there. */
-const svg = (inside) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">${inside}</svg>`], { type: 'image/svg+xml' });
-const EXAMPLES = {
-  'example-camp': () => svg('<rect width="480" height="300" fill="#26324a"/><circle cx="380" cy="62" r="26" fill="#f4e6b8"/><path d="M0 210 110 120 200 190 320 100 480 200V300H0z" fill="#33456a"/><path d="M0 240h480v60H0z" fill="#1d2738"/><path d="M90 250 150 160l60 90z" fill="#c98b5b"/><path d="M150 160v90l-18 0z" fill="#8f5c39"/><path d="M270 250 320 180l50 70z" fill="#b97a8a"/><path d="M320 180v70l-15 0z" fill="#7d4b59"/><path d="M232 252q-10-22 8-40 20 20 10 40z" fill="#ffb347"/><path d="M236 252q-4-12 5-22 10 11 4 22z" fill="#fff0a8"/>'),
-};
-
 let opened = null;
 function open() {
   opened ||= new Promise((resolve, reject) => {
@@ -35,12 +26,10 @@ async function using(mode, fn) {
 }
 
 /** The file as a Blob, or null when it is not in this browser. */
-export const loadFile = async (id) => EXAMPLES[id]?.() || (await using('readonly', (store) => store.get(id)).catch(() => null))?.blob || null;
-/** Keeps a file, and gives its id. */
-export async function keepFile(blob, id = newId() + newId()) {
+export const loadFile = async (id) => (await using('readonly', (store) => store.get(id)).catch(() => null))?.blob || null;
+async function keepFile(blob, id) {
   await using('readwrite', (store) => store.put({ blob, at: Date.now() }, id));
   shown.delete(id);
-  return id;
 }
 const shown = new Map();
 /** An address to show a picture with, or null when it is not there. */
@@ -69,7 +58,7 @@ const asText = (blob) => new Promise((resolve, reject) => { const r = new FileRe
 export async function filesOf(nodes, room) {
   const files = {};
   for (const id of filesIn(nodes)) {
-    const blob = EXAMPLES[id] ? null : await loadFile(id); // eslint-disable-line no-await-in-loop
+    const blob = await loadFile(id); // eslint-disable-line no-await-in-loop
     if (!blob) continue;
     if (blob.size > room.left) { room.isLacking = true; continue; }
     room.left -= blob.size;

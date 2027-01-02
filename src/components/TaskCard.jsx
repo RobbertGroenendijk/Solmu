@@ -11,7 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
-import { PayloadCount, PayloadPictures } from './Payload.jsx';
+import { PayloadEnds, PayloadRows, carries } from './Payload.jsx';
 import { AgentMark } from './Agents.jsx';
 import { ApprovalBody, ApprovalDot, countOf } from './Approval.jsx';
 import Outlook from './Outlook.jsx';
@@ -72,7 +72,7 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
     <li style={isMarked ? { '--mark': departmentOf(marked).color } : undefined}
       className={`task${isMarked ? ' is-marked' : marked ? ' is-faded' : ''}${selected ? ' is-selected' : ''}${isDim ? ' is-dim' : ''}${needs(graph, task.id).length ? ' is-waiting' : ''}${flag === 'cut' ? ' is-cut' : ''}`}>
       <div className="task-row" data-key={id}>
-        <Port id={id} side="in" label={name} />
+        <Port id={id} side="in" label={name} carries={carries(graph, task.id, 'in')} />
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
@@ -85,7 +85,7 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
         {inside && <OpenButton id={id} name={name} onEnter={onEnter} />}
         <JiraLink task={task} />
         <FlagButton id={id} name={name} flag={flag} onOpenFlag={onOpenFlag} />
-        <Port id={id} side="out" label={name} />
+        <Port id={id} side="out" label={name} carries={carries(graph, task.id, 'out')} />
       </div>
       <div className={`fold${open ? ' is-open' : ''}`} inert={!open}>
         <div>
@@ -127,7 +127,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
   const labels = others.map((d) => <DepartmentLabel key={d} id={d} {...marking(d)} />);
   return (
     <header className="node-head" data-key={id}>
-      {['work', 'done', 'notify', 'chart', 'split', 'milestone', 'approval'].includes(node.kind) && <Port id={id} side="in" label={name} />}
+      {['work', 'done', 'notify', 'chart', 'split', 'milestone', 'approval'].includes(node.kind) && <Port id={id} side="in" label={name} carries={carries(graph, node.id, 'in')} />}
       <div className="node-title">
         <button title={name}><strong><PriorityMark id={node.priority} />{name}{isTask && <AgentMark graph={graph} id={node.id} />}{isTask && <ApprovalDot graph={graph} task={node} />}</strong></button>
         {isTask && (
@@ -152,7 +152,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
         <span className={`flag flag-${flag}`} role="img" title={isApproval ? (flag === 'ready' ? 'Awaiting approval' : flag === 'done' ? 'Approved' : flagName(flag)) : isCombine || isSplit || isMilestone ? `${flagName(flag)}, like what is wired in` : isMerge ? `${flagName(flag)}, like what it merges` : flagName(flag)} aria-label={flagName(flag)}><FlagMark status={flag} /></span>
       )}
       {isNotify && <NoticeBell graph={graph} id={node.id} />}
-      {node.kind !== 'done' && !isNotify && !isSplit && <Port id={id} side="out" label={name} />}
+      {node.kind !== 'done' && !isNotify && !isSplit && <Port id={id} side="out" label={name} carries={carries(graph, node.id, 'out')} />}
     </header>
   );
 }
@@ -251,7 +251,8 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {node.kind === 'milestone' && <Outlook graph={graph} id={node.id} className="node-text" />}
       {node.kind === 'approval' && <ApprovalBody graph={graph} id={node.id} onApprove={onApprove} onGo={onGo} />}
       {node.description && <p className="node-text node-description">{node.description}</p>}
-      {isTask && <PayloadPictures node={node} />}
+      {isTask && <PayloadRows graph={graph} node={node} />}
+      {isEnd(node) && <PayloadEnds graph={graph} node={node} />}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
@@ -272,7 +273,6 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {isTask && (
         <div className="card-foot">
           <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>
-          <PayloadCount graph={graph} node={node} />
           {node.comments?.length > 0 && <span className="talk-count" title={`${node.comments.length} ${node.comments.length === 1 ? 'comment' : 'comments'}`}><Icon name="comment" />{node.comments.length}</span>}
           {due && <DueMark due={due} />}
           {hours > 0 && <span className="estimate" title={subs.length ? 'Estimated time, with its sub-tasks' : 'Estimated time'}>{formatTime(hours)}</span>}

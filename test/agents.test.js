@@ -42,9 +42,9 @@ test('A task goes to an agent, back and forth, and is only done when a person sa
   assert.equal(groups(x).a, 'ready');
   x = a.start(x, 'a', bot);
   assert.equal(run().tries, 1); // Still the same try.
-  x = a.handIn(x, 'a', { summary: 'Made it', made: a.madeBy(bot, [{ name: 'Text', text: 'Long one' }], ['https://x.fi/1']) });
+  x = a.handIn(x, 'a', { summary: 'Made it', made: [{ payload: 'lines', key: 'guard', value: 'Long one\nTwo' }, ...a.linkKeys(['https://x.fi/1'], 'lines')] });
   assert.deepEqual([groups(x).a, g.flagOf(x, 'b')], ['review', 'todo']);
-  assert.match(a.briefOf(x, 'b'), /Result: Made it[^]*From “a” \(not done yet[^]*Text:\n\n {2}Long one\n[^]*1: https:\/\/x\.fi\/1/);
+  assert.match(a.briefOf(x, 'b'), /Result: Made it[^]*### lines\n\n- guard \(from “a”, not done yet\): \n\n {4}Long one\n {4}Two\n[^]*- 1 \(.*\): https:\/\/x\.fi\/1/);
   x = a.giveBack(x, 'a', 'Too dark', anna);
   assert.match(a.briefOf(x, 'a', { project: 'Game', doneWhen: ['It shines'] }), /Project: Game[^]*It shines[^]*Bot, .*Red or blue[^]*Anna, .*Blue[^]*Too dark/);
   x = a.giveBack(a.start(x, 'a', bot), 'a', '', anna);
@@ -63,15 +63,15 @@ test('One that was allowed to start early can still start after it comes back', 
 });
 
 test('What an agent did is kept, in files and with a team, and a template starts without it', () => {
-  const x = a.handIn(a.start(graph([for_('a')]), 'a', bot), 'a', { summary: 'Made it', made: a.madeBy(bot, [], ['https://x.fi/1']) });
+  const x = a.handIn(a.start(graph([for_('a')]), 'a', bot), 'a', { summary: 'Made it', made: a.linkKeys(['https://x.fi/1'], 'a') });
   const main = mainWith([{ ...x, id: 'top' }]);
   const inside = (m) => g.nodeOf(g.boardOf(m, m.nodes.find((n) => n.kind === 'work').id), 'a');
   assert.equal(inside(readMain(JSON.parse(JSON.stringify(main))).board).run.note, 'Made it');
-  assert.deepEqual(inside(readMain(fromRows(toRows(main))).board).payload.map((i) => i.value), ['https://x.fi/1']);
+  assert.deepEqual(inside(readMain(fromRows(toRows(main))).board).payload[0].keys.map((k) => k.value), ['https://x.fi/1']);
   const alone = importInto(emptyMain(), JSON.parse(JSON.stringify(asFile(x, 'a')))).graph.nodes.find((n) => n.kind === 'work');
   assert.deepEqual([alone.doneBy, alone.run.state], ['agent', 'returned']);
   const made = fromTemplate(makeTemplate(g.nodeOf(x, 'a')));
-  assert.deepEqual([made.doneBy, made.run, made.payload], ['agent', undefined, undefined]);
+  assert.deepEqual([made.doneBy, made.run, made.payload[0].keys[0].value], ['agent', undefined, '']);
   const bad = a.readAgents({ doneBy: 'x', run: { state: 'working', by: { id: 'b' }, at: '2027-01-01', tries: -3, note: 5 } });
   assert.deepEqual([bad.doneBy, bad.run.tries, bad.run.note], [undefined, 1, '']);
   assert.deepEqual(a.readAgents({ run: { state: 'working', by: {}, at: 'x' } }), {});
@@ -130,8 +130,8 @@ test('Agents let themselves in with a code, and get to nothing but the queue', a
   assert.equal(nodeIn('a').run.note, 'Halfway');
   assert.equal((await api('POST', 'agent/hand-in', one.token, {})).status, 400);
   assert.equal((await api('POST', 'agent/hand-in', one.token, { summary: 'Made it', links: ['javascript:x'] })).status, 400);
-  assert.equal((await api('POST', 'agent/hand-in', one.token, { summary: 'Made it', payload: [{ name: 'Code', text: 'x = 1' }], links: ['https://x.fi/1'] })).status, 200);
-  assert.deepEqual([nodeIn('a').status, nodeIn('a').payload.map((i) => [i.name, i.value])], ['review', [['Code', 'x = 1'], ['1', 'https://x.fi/1']]]);
+  assert.equal((await api('POST', 'agent/hand-in', one.token, { summary: 'Made it', payload: [{ key: 'code', value: 'x = 1' }, { payload: 'hero', key: 'age', value: '30' }], links: ['https://x.fi/1'] })).status, 200);
+  assert.deepEqual([nodeIn('a').status, nodeIn('a').payload.map((x) => [x.name, x.keys.map((k) => [k.key, k.value])])], ['review', [['a', [['code', 'x = 1'], ['1', 'https://x.fi/1']]], ['hero', [['age', '30']]]]]);
   assert.equal((await api('POST', 'agent/hand-in', one.token, { summary: 'Again' })).status, 409);
   assert.equal((await api('POST', 'agent/give-back', two.token, { reason: 'No sound here' })).status, 200);
   const kept = JSON.stringify(database.rows());

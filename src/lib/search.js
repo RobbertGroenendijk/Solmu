@@ -86,6 +86,7 @@ const FILTERS = {
     test: (e, v) => readDue(v)(dueOf(e.graph, e.id)),
     bad: (v) => (readDue(v) ? null : `“${v}” is not a due date. Try due:late, due:week, due:none or due:<2027-03-01.`),
   },
+  payload: { test: (e, v) => (e.node.payload || []).some((p) => anyFits(v, [plain(p.name), ...p.keys.map((k) => plain(k.key))])) || (e.node.gets || []).some((n) => fits(v, plain(n))) },
   by: {
     test: (e, v) => anyFits(v, [...(doneByOf(e.graph, e.id) === 'agent' ? ['ai', 'agent'] : ['person']), ...(e.node.run ? [plain(e.node.run.by.name)] : [])]),
   },

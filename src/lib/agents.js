@@ -12,7 +12,7 @@ import { formatDate, toDay } from './dates.js';
 import { dependsOn } from './dependencies.js';
 import { boardsOf, canStart, departmentIdOf, doneByOf, flagOf, hasSubTasks, labelOf, nodeOf, once, pathOf, priorityOf, setFlag, trailOf, updateNode } from './graph.js';
 import { withComment } from './history.js';
-import { asLines, incomingOf, isAddress, makeItem, nameOfLink, putIn, withPayload } from './payload.js';
+import { asLines, isAddress, nameOfLink, payloadAt, putIn, withPayload } from './payload.js';
 import { formatTime, hoursIn, timeOf } from './time.js';
 
 /** After this many times it takes a person. */
@@ -101,12 +101,11 @@ export function ask(graph, id, question, now = Date.now()) {
   const { run } = nodeOf(graph, id);
   return said(withRun(graph, id, { ...run, state: 'asked', beat: isoOf(now), note: question.trim() }, 'blocked'), id, question, run.by, now);
 }
-/** What an agent made, for in a payload: [{ name, text }] or [{ name, link }], and addresses without a name. Leaves out what is neither. */
-export const madeBy = (by, items, links = [], now = Date.now()) => [
-  ...items.map(({ name = '', text, link }) => (isAddress(link) ? makeItem('link', name || nameOfLink(link), link, by, {}, new Date(now)) : text?.trim() ? makeItem('text', name || 'Result', text.trim(), by, {}, new Date(now)) : null)),
-  ...links.filter(isAddress).map((l) => makeItem('link', nameOfLink(l), l, by, {}, new Date(now))),
-].filter(Boolean);
-/** `made` goes in the payload of the task, next to what is there. */
+/** The payload that a task adds to when nobody says which: the first it has, or one with its own name. */
+export const usualPayload = (node) => node.payload?.find((p) => p.name.trim())?.name.trim() || node.name.trim().slice(0, 60) || 'Payload';
+/** Addresses as keys of a payload. */
+export const linkKeys = (links, payload) => links.filter(isAddress).map((value) => ({ payload, key: nameOfLink(value).slice(0, 60), value }));
+/** `made` are values for the payload that the task adds to: [{ payload, key, value }]. */
 export function handIn(graph, id, { summary, made = [] }, now = Date.now()) {
   const { run, payload } = nodeOf(graph, id);
   const next = withRun(graph, id, { ...run, state: 'returned', beat: isoOf(now), note: summary.trim() }, 'review');
@@ -144,8 +143,8 @@ export function briefOf(graph, id, { project = '', nameOf = (d) => d, doneWhen =
     const { description, run } = nodeOf(d.graph, d.id);
     return [`- ${d.name}${d.flag ? ` (${flagName(d.flag).toLowerCase()})` : ''}${description ? `: ${description}` : ''}`, ...(run?.state === 'returned' && run.note ? [`  Result: ${run.note}`] : [])].join('\n');
   });
-  const incoming = incomingOf(graph, id);
+  const coming = payloadAt(graph, id);
   const talk = (node.comments || []).map((c) => `- ${c.by?.name || 'Someone'}, ${shown(c.at)}: ${c.text}`);
   const part = (title, lines) => (lines.length ? `\n## ${title}\n\n${lines.join('\n')}\n` : '');
-  return `# ${node.name || 'Untitled task'}\n\n${facts.join('\n')}\n${part('What to make', node.description ? [node.description] : [])}${part('It is done when', doneWhen)}${part('What it is part of', around)}${part('What came before it', before)}${part('The payload that comes in', incoming.length ? ['What the tasks before it made, the nearest first.', ...asLines(incoming, { most, more })] : [])}${part('What was said about it', talk)}${part('When you are done', ['Give a short summary, and put what you made in the payload: texts as they are, and links to files. The tasks after this one get that. A person looks at it before it counts as done. If something important is not clear, ask instead of guessing.'])}`;
+  return `# ${node.name || 'Untitled task'}\n\n${facts.join('\n')}\n${part('What to make', node.description ? [node.description] : [])}${part('It is done when', doneWhen)}${part('What it is part of', around)}${part('What came before it', before)}${part('The payload that comes in', coming.length ? [`What the tasks before it made, as names with keys and values.${node.gets ? ` This task is about: ${node.gets.join(', ')}.` : ''}`, ...asLines(coming, { most, more })] : [])}${part('What to add to the payload', node.payload ? node.payload.filter((p) => p.name.trim()).map((p) => `- ${p.name}: ${p.keys.map((k) => k.key).filter(Boolean).join(', ') || 'choose the keys yourself'}`) : [])}${part('What was said about it', talk)}${part('When you are done', ['Give a short summary, and put what you made in the payload, as keys with a value. A value is a text, or the address of a file. The tasks after this one get that. A person looks at it before it counts as done. If something important is not clear, ask instead of guessing.'])}`;
 }

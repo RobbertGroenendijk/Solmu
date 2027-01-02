@@ -104,7 +104,8 @@ In `src/lib/`, without React unless noted:
 | `dates.js` | Dates without a time, and working days |
 | `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
 | `agents.js` | The queue for AI agents, and what can happen to a task in it. The server uses it too |
-| `payload.js`, `payload-files.js` | What a task makes and what comes to it, and the files in that |
+| `payload.js` | Payloads: what a task adds, and the map that comes to it. `TYPES` has the kinds of values |
+| `payload-files.js` | Files from the first version of payloads |
 | `approval-tasks.js` | Which tasks an approval node lists, and how their approval stands |
 | `approval.js` | Approval nodes: who can approve, and whether enough people did for a task |
 | `outlook.js` | Whether a milestone will be made |

@@ -57,8 +57,8 @@ const TOOLS = [
   },
   { name: 'read_task', description: 'The brief of the task you have.', run: async () => (await ask('GET', 'agent/task')).brief },
   {
-    name: 'read_payload', description: 'A whole item of the payload that came in with your task, when the brief only has the start of it.', input: { item: text('Its id, from the brief') }, needs: ['item'],
-    run: async ({ item }) => { const said = await ask('POST', 'agent/payload', { item }); return said.value ?? 'That is a file in someone’s browser. Ask for it if you need it.'; },
+    name: 'read_payload', description: 'A whole value of the payload that came in with your task, when the brief only has the start of it.', input: { payload: text('The name of the payload'), key: text('The key in it') }, needs: ['payload', 'key'],
+    run: async ({ payload, key }) => { const said = await ask('POST', 'agent/payload', { payload, key }); return said.value ?? 'That is a file in someone’s browser. Ask for it if you need it.'; },
   },
   {
     name: 'report_progress', description: 'Say what you are doing. Do this at least every half hour, or someone else can take your task.', input: { note: text('In one sentence') },
@@ -69,7 +69,7 @@ const TOOLS = [
     run: async ({ question }) => { await ask('POST', 'agent/ask', { question }); return 'Asked. You can take another task.'; },
   },
   {
-    name: 'hand_in', description: 'Hand in your result. A person looks at it before the task is done.', input: { summary: text('In a few sentences: what you made, and what to look at'), payload: { type: 'array', description: 'What you made, for the tasks after this one', items: { type: 'object', properties: { name: text('What it is'), text: text('The text itself'), link: text('Or the address of a file, such as a pull request') }, required: ['name'] } } }, needs: ['summary'],
+    name: 'hand_in', description: 'Hand in your result. A person looks at it before the task is done.', input: { summary: text('In a few sentences: what you made, and what to look at'), payload: { type: 'array', description: 'What you made, for the tasks after this one', items: { type: 'object', properties: { payload: text('The name of the payload to add to. Leave it out for the usual one of this task'), key: text('What it is, such as script'), value: text('The text itself, or the address of a file') }, required: ['key', 'value'] } } }, needs: ['summary'],
     run: async ({ summary, payload }) => { await ask('POST', 'agent/hand-in', { summary, payload }); return 'Handed in. You can take another task.'; },
   },
   {

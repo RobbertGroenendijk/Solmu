@@ -19,7 +19,7 @@ const said = (what, value, node, nameOf) => {
   if (value === undefined || value === null || value === '') return null;
   if (what === 'owner') return value.name || value.slack;
   if (what === 'forApproval') return value ? 'yes' : null;
-  if (what === 'payload') return value.map((i) => i.name || 'Without a name').join(', ').slice(0, 300);
+  if (what === 'payload') return value.map((p) => `${p.name || 'Without a name'} { ${p.keys.map((k) => k.key).filter(Boolean).join(', ')} }`).join(', ').slice(0, 300);
   if (what === 'approved') return value.name || 'someone';
   if (what === 'jira') return value.key || value.url || 'an issue';
   return value;

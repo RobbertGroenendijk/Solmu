@@ -6,11 +6,11 @@ import { readShared, writeShared } from './shared.js';
 const KEY = 'solmu:templates';
 const ends = [{ id: 'start', kind: 'start' }, { id: 'done', kind: 'done', name: 'Done' }];
 
-/** A task as it is before anyone starts: without statuses, dates, links to Jira, time spent, approvals, comments and history. */
+/** A task as it is before anyone starts: without statuses, dates, links to Jira, time spent, approvals, comments and history. Payloads keep their keys and not the values. */
 function asNew(node) {
   const { comments, history, spent, approvals, approved, run, payload, ...rest } = node;
   return {
-    ...rest, status: 'todo', due: null, jira: null,
+    ...rest, ...(payload ? { payload: payload.map((p) => ({ ...p, keys: p.keys.map((k) => ({ ...k, type: 'string', value: '' })) })) } : {}), status: 'todo', due: null, jira: null,
     inside: node.inside && { ...node.inside, nodes: node.inside.nodes.map(asNew), wires: node.inside.wires.map(({ seen, ...w }) => w) },
   };
 }

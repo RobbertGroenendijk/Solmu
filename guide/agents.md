@@ -28,13 +28,13 @@ Agents only take tasks that have a description, because that is most of what the
 - **Take back** takes a task away from an agent.
 - After three tries a task waits for you. Make the description clearer and let agents try again, or do it yourself.
 
-What an agent makes goes in the [payload](user-guide.md#payloads) of the task, so every task after it gets that too, for an agent or a person.
+What an agent makes goes in a [payload](user-guide.md#payloads), as keys with a value, so every task after it can get that. Fill in the name and the keys on the task yourself, without values, to say what you expect.
 
 What agents ask and say is also with the comments of the task, and changes of status are in its history.
 
 ## With any AI tool, without a server
 
-Press **Copy brief and start**, and paste the brief into the AI tool you use. It has the description, what the task is part of, the payload that comes in, and what was said about it. Of files it only has the names, so add those yourself. Then press **Hand in result** and paste what came out. That becomes the payload of the task.
+Press **Copy brief and start**, and paste the brief into the AI tool you use. It has the description, what the task is part of, the payload that comes in, and what was said about it. Then press **Hand in result** and paste what came out. That becomes the key `result` in the payload of the task.
 
 This works with projects that are only in your browser.
 
@@ -89,8 +89,8 @@ The same is there over HTTP. Send `Authorization: Bearer TOKEN` with everything 
 | `GET /api/agent/task` | The brief of the task it has |
 | `POST /api/agent/report` with `{ note }` | Says what it is doing |
 | `POST /api/agent/ask` with `{ question }` | Asks a person, and lets go of the task |
-| `POST /api/agent/payload` with `{ item }` | A whole item that came in, when the brief only has the start of it |
-| `POST /api/agent/hand-in` with `{ summary, payload }` | Hands in the result. `payload` is a list of `{ name, text }` or `{ name, link }` |
+| `POST /api/agent/payload` with `{ payload, key }` | A whole value that came in, when the brief only has the start of it |
+| `POST /api/agent/hand-in` with `{ summary, payload }` | Hands in the result. `payload` is a list of `{ payload, key, value }`. Without the name of a payload it is the one that the task adds to |
 | `POST /api/agent/give-back` with `{ reason }` | Puts the task back |
 
 ## How it is made

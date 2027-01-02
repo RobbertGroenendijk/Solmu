@@ -101,7 +101,7 @@ test('Together the examples show everything that can be on a board', () => {
   has('charts', all.flatMap((n) => chartsOf(n)).map((c) => c.view), CHARTS.map((c) => c.id));
   has('scopes', all.flatMap((n) => chartsOf(n)).map((c) => c.scope), ['before', 'wired', 'inside']);
   has('departments', all.map((n) => n.department), DEPARTMENTS.map((d) => d.id));
-  has('fields', all.flatMap((n) => Object.keys(n).filter((k) => n[k])), ['description', 'owner', 'jira', 'estimate', 'spent', 'due', 'comments', 'history', 'forApproval', 'approved', 'approvals', 'need', 'doneBy', 'run', 'payload']);
+  has('fields', all.flatMap((n) => Object.keys(n).filter((k) => n[k])), ['description', 'owner', 'jira', 'estimate', 'spent', 'due', 'comments', 'history', 'forApproval', 'approved', 'approvals', 'need', 'doneBy', 'run', 'payload', 'gets']);
   has('milestones', all.filter((n) => n.kind === 'milestone').map((n) => outlookOf(n.graph, n.id).state), ['fine', 'short']);
   has('dots', all.filter((n) => n.forApproval).map((n) => approvalFor(n.graph, n.key)?.isApproved), [true, false]);
   has('boxes', g.boardsOf(board).flatMap((x) => x.boxes || []).map((b) => `${b.kind} ${b.opacity} ${b.align}`), ['group 25 left', 'group 0 center', 'note 100 left']);

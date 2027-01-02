@@ -1261,34 +1261,49 @@ textarea.concept-text:focus-visible { outline: 2px solid var(--ready); outline-o
 .entry-name { padding: 0; text-align: left; font: inherit; }
 .entry-name:hover { text-decoration: underline; }
 
-/* Payloads: what comes to a task, and what it makes. */
-.payload-sources, .payload-items { margin: 6px 0 0; padding: 0; list-style: none; }
-.payload-source { border-radius: var(--round-small); background: var(--node); margin-bottom: 4px; }
-.payload-from { display: flex; align-items: center; }
-.payload-from > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 9px; text-align: left; }
-.payload-from > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.payload-from small { color: var(--muted); }
-.payload-from span small { display: block; }
-.payload-from .chevron { flex: none; }
-.payload-from [aria-expanded='true'] .chevron { transform: rotate(90deg); }
-.payload-source > .hint { margin: 0 10px 4px; }
-.payload-source .payload-items { margin: 0; padding: 0 8px 8px; }
-.payload-item { display: grid; gap: 4px; margin-bottom: 4px; padding: 6px 8px 8px 10px; border-radius: var(--round-small); background: var(--node-row); }
-.payload-head { display: flex; align-items: center; gap: 7px; min-height: 30px; }
-.payload-head > .icon { flex: none; color: var(--muted); }
-.payload-head > b, .payload-head > a { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.payload-head > a { color: #9ccbff; }
-.payload-head small, .payload-by { color: var(--muted); }
-.payload-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Payloads: a map with names, keys and values. */
+:root { --payload: #4fd1c5; }
+.struct { margin-top: 6px; border-radius: var(--round-small); background: var(--node-row); overflow: hidden; }
+.struct > header { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 4px 0 9px; background: var(--node); }
+.struct > header > .icon { flex: none; color: var(--payload); }
+.struct > header > b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.struct > header input { flex: 1; min-width: 0; margin: 4px 0; font-weight: 600; }
+.struct dl { margin: 0; padding: 2px 10px 4px; }
+.struct dl > div { display: grid; grid-template-columns: minmax(60px, 32%) 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--node); }
+.struct dl > div:last-child { border-bottom: 0; }
+.struct dt { color: #cfcfcf; overflow-wrap: anywhere; }
+.struct dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.struct a { color: #9ccbff; }
+.struct summary { color: var(--muted); font-size: 14px; cursor: pointer; }
+.struct details > div { padding: 4px 0 4px 10px; border-left: 2px solid var(--node); margin-top: 4px; }
+.struct > .stopped, .struct > .hint { margin: 6px 10px; }
+.struct > .text-button { margin: 2px 10px 8px; min-height: 30px; }
+.struct + select, .struct + .button { margin-top: 6px; }
+.payload-from { display: block; padding: 0; color: var(--muted); font-size: 14px; text-align: left; }
+button.payload-from:hover { color: var(--text); text-decoration: underline; }
+.payload-text { display: block; white-space: pre-wrap; }
 .payload-text.is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
-.payload-item .text-button { justify-self: start; min-height: 28px; }
-.payload-picture { padding: 0; border-radius: var(--round-small); overflow: hidden; background: #1b1b1b; min-height: 60px; cursor: zoom-in; }
-.payload-picture img { display: block; width: 100%; max-height: 260px; object-fit: contain; }
-.payload-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.payload-editor { display: grid; gap: 6px; margin-top: 6px; }
-.payload-strip { display: flex; gap: 2px; height: 96px; overflow: hidden; }
-.payload-strip img { flex: 1; min-width: 0; height: 100%; object-fit: cover; }
-.large-picture { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 0; border-radius: var(--round); overflow: hidden; background: #1b1b1b; }
-.large-picture::backdrop { background: #000c; }
-.large-picture img { display: block; min-width: min(600px, 80vw); max-width: 100%; max-height: calc(100dvh - 24px); object-fit: contain; cursor: zoom-out; }
-.large-picture .icon-button { position: absolute; top: 8px; right: 8px; background: #000a; }
+.payload-file { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; }
+.payload-file img { max-width: 100%; max-height: 160px; border-radius: var(--round-small); }
+.key-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr 30px; gap: 4px; align-items: start; padding: 4px 4px 4px 10px; }
+.key-row > p { grid-column: 1 / -1; }
+.key-row textarea { min-height: 34px; padding-top: 6px; resize: none; }
+.key-row .icon-button { width: 30px; }
+.payload-rows { position: relative; padding: 7px 14px 8px; background: var(--node-row); border-top: 1px solid var(--node-line); }
+.payload-rows h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 400; color: #cfcfcf; }
+.payload-rows h4 .icon { flex: none; width: 15px; height: 15px; color: var(--payload); }
+.payload-rows h4 b { color: var(--text); }
+.payload-rows dl { margin: 3px 0 0; font-size: 14px; }
+.payload-rows dl > div { display: grid; grid-template-columns: minmax(50px, 36%) 1fr; gap: 8px; line-height: 1.45; }
+.payload-rows dt, .payload-rows dd { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.payload-rows dt { color: var(--muted); }
+.payload-rows small { color: var(--muted); }
+.payload-rows:last-child { border-radius: 0 0 var(--round) var(--round); }
+.node-start .payload-rows { padding-left: 22px; }
+.node-start .payload-rows:last-child { border-bottom-left-radius: 24px; }
+.node-done .payload-rows:last-child { border-bottom-right-radius: 24px; }
+.payload-stub { position: absolute; top: 16px; left: -46px; width: 46px; height: var(--wire); background: #6a6a6a; }
+.payload-stub::after { content: ''; position: absolute; right: -6px; top: calc(50% - 6px); width: 12px; height: 12px; border: 2px solid #1e1e1e; background: #8f8f8f; transform: rotate(45deg); }
+.is-filled > .payload-stub, .is-filled > .payload-stub::after { background: var(--payload); }
+.wires .wire-payload { stroke: var(--payload); stroke-width: max(1.2px, calc(var(--wire) * .42)); pointer-events: none; }
+.port.has-payload::after { background: var(--payload); }

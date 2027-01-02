@@ -3,7 +3,7 @@ import Typed from './Typed.jsx';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { toApprove, toApproveAlone } from '../lib/approval-tasks.js';
-import { Incoming, PayloadFields } from './Payload.jsx';
+import { PayloadFields, PayloadHere } from './Payload.jsx';
 import { DoneByField } from './Agents.jsx';
 import { ApprovalField, ApprovalFields, WaitingForApproval } from './Approval.jsx';
 import { DepartmentField } from './Department.jsx';
@@ -93,7 +93,7 @@ function MergedInto({ graph, id, onGo }) {
 }
 
 /** A merge node has nothing of its own but its source. */
-function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove, onOpen, onMessage }) {
+function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove, onOpen }) {
   const node = g.nodeOf(graph, id);
   const merged = g.mergedOf(graph, id);
   const source = g.sourceOf(graph, id);
@@ -114,7 +114,7 @@ function MergeFields({ graph, id, path, editAt, onGo, onChangeSource, onRemove, 
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {source?.node.description && <div className="field"><span>Description of the source</span><p>{source.node.description}</p></div>}
       <p className="hint">{merged.length > 1 ? 'It is done when all of these are.' : 'A merge node follows its source.'} Change the {merged.length > 1 ? 'tasks' : 'task'} there.</p>
-      <Incoming graph={graph} id={id} onOpen={onOpen} onMessage={onMessage} />
+      <PayloadHere graph={graph} id={id} onOpen={onOpen} />
       <DescriptionField node={g.nodeOf(graph, id)} onChange={(description) => editAt(path, (x) => g.updateNode(x, id, { description }), `${path.join('/')}/${id}:description`)} />
       <Visualisers node={g.nodeOf(graph, id)} onChange={(patch) => editAt(path, (x) => g.updateNode(x, id, patch))} />
       <div className="pane-actions">
@@ -182,7 +182,7 @@ function SplitPanel({ graph, id, path, editAt, onGo, onRemove }) {
 }
 
 /** A combine node: only what is wired in. */
-function CombinePanel({ graph, id, path, editAt, onRemove, onOpen, onMessage }) {
+function CombinePanel({ graph, id, path, editAt, onRemove, onOpen }) {
   const node = g.nodeOf(graph, id);
   const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const flag = g.flagOf(graph, id);
@@ -197,7 +197,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove, onOpen, onMessage }) 
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       <DependsOn graph={graph} id={id} editAt={editAt} label="Combines" />
       <p className="hint">{isUsed ? 'What comes after this node waits for all of these.' : 'Pull wires from tasks into this node. What comes after it waits for all of them.'}</p>
-      <Incoming graph={graph} id={id} onOpen={onOpen} onMessage={onMessage} />
+      <PayloadHere graph={graph} id={id} onOpen={onOpen} />
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <Visualisers node={node} onChange={(patch) => set(patch)} />
       <div className="pane-actions"><button className="button is-quiet" onClick={() => onRemove(path, id)}>Delete combine node</button></div>
@@ -206,7 +206,7 @@ function CombinePanel({ graph, id, path, editAt, onRemove, onOpen, onMessage }) 
 }
 
 /** A milestone: its date, and what has to be done by then. */
-function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, onOpen, onMessage }) {
+function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, onOpen }) {
   const node = g.nodeOf(graph, id);
   const set = (patch, field) => editAt(path, (x) => g.updateNode(x, id, patch), field && `${path.join('/')}/${id}:${field}`);
   const flag = g.flagOf(graph, id);
@@ -223,7 +223,7 @@ function MilestonePanel({ graph, id, path, editAt, isTraced, onTrace, onRemove, 
       {isUsed && <div className="field"><span>Status</span><p className="merge-status"><i className={`dot flag-${flag}`}><FlagMark status={flag} /></i>{flagName(flag)}</p></div>}
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
       {!isUsed && <p className="hint">Pull wires into it from the tasks that have to be done by this date, or add them below. What comes before those counts too.</p>}
-      <Incoming graph={graph} id={id} onOpen={onOpen} onMessage={onMessage} />
+      <PayloadHere graph={graph} id={id} onOpen={onOpen} />
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <Visualisers node={node} onChange={(patch) => set(patch)} />
       <Dependencies graph={graph} id={id} before="Has to be done by then" editAt={editAt} onOpen={onOpen} />
@@ -245,7 +245,7 @@ function ApprovalPanel({ graph, id, path, people, editAt, onApprove, onRemove, o
       </label>
       <ApprovalFields graph={graph} id={id} people={people} set={set} onApprove={onApprove} onGo={onGo} />
       {reason && <p className="stopped cut-reason">Blocked because {reason}.</p>}
-      <Incoming graph={graph} id={id} onOpen={onOpen} onMessage={onMessage} />
+      <PayloadHere graph={graph} id={id} onOpen={onOpen} />
       <DescriptionField node={node} onChange={(description) => set({ description }, 'description')} />
       <Visualisers node={node} onChange={(patch) => set(patch)} />
       <Dependencies graph={graph} id={id} before="Has to be done first" editAt={editAt} onOpen={onOpen} />
@@ -366,8 +366,8 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       {kind === 'work' && <DoneByField graph={graph} id={id} board={board} set={set} onQueue={onQueue} />}
       {kind === 'work' && <ApprovalField graph={graph} id={id} set={set} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
-      {kind === 'work' && <PayloadFields graph={graph} id={id} change={(fn) => edit((x) => g.updateNode(x, id, fn(g.nodeOf(x, id))))} onOpen={onOpen} onMessage={onMessage} />}
-      {(kind === 'done' || (kind === 'start' && !g.isMain(graph))) && <Incoming graph={kind === 'done' ? graph : graph.context.outer} id={kind === 'done' ? id : graph.context.id} onOpen={onOpen} onMessage={onMessage} />}
+      {kind === 'work' && <PayloadFields graph={graph} id={id} change={(fn, group) => edit((x) => g.updateNode(x, id, fn(g.nodeOf(x, id))), group && `${path.join('/')}/${id}:${group}`)} onOpen={onOpen} />}
+      {['start', 'done'].includes(kind) && <PayloadHere graph={graph} id={id} onOpen={onOpen} label={kind === 'start' ? 'Payload in' : 'Payload out'} empty={kind === 'done' ? 'Empty. Tasks on this board can add to it.' : g.isMain(graph) ? 'Empty, because everything begins here. Tasks add to it on the way.' : 'Empty. Nothing before this task adds to it.'} />}
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}
       {kind === 'work' && withTime && <SpentField key={`spent ${path.join('/')}/${id}`} graph={graph} task={task} onChange={(spent) => set({ spent }, 'spent')} />}
       {kind === 'work' && withTime && dueOf(graph, id)?.isLate && <Decided graph={graph} id={id} onOpen={onOpen} isShown={isTraced} onShow={onTrace} />}

@@ -1,212 +1,192 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { flagName } from '../config.js';
 import { downloadBlob } from '../lib/files.js';
-import { labelOf, nodeOf, pathOf, placeOf, trailOf } from '../lib/graph.js';
-import { me } from '../lib/me.js';
-import { LONGEST, MOST_ITEMS, fromInside, incomingOf, isAddress, isPicture, makeItem, nameOfLink, takeOver, withPayload } from '../lib/payload.js';
-import { LARGEST, addressOf, keepFile, loadFile } from '../lib/payload-files.js';
-import { isTeam } from '../lib/shared.js';
-import { FlagMark, Icon } from './Icons.jsx';
-import { momentOf, nameOf } from './Talk.jsx';
+import { nodeOf, pathOf, trailOf } from '../lib/graph.js';
+import { LONGEST, MOST_KEYS, carries, countKeys, gotten, isAddress, isPicture, makeKey, makePayload, payloadAt, structOf, withGets, withPayload } from '../lib/payload.js';
+import { addressOf, loadFile } from '../lib/payload-files.js';
+import { Icon } from './Icons.jsx';
+import Typed from './Typed.jsx';
 
-const ICONS = { text: 'text', link: 'link', file: 'file' };
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-const sizeOf = (bytes) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
-const isWeb = /^https?:/;
 
-/** The address of a picture, null when it is not in this browser, and undefined until that is known. */
-function useAddress(id) {
+/** A file from before payloads had keys. It is only saved and never opened, because a page in it could act as if it were Solmu. */
+function OldFile({ name, value, type }) {
   const [address, setAddress] = useState(undefined);
-  useEffect(() => { let isHere = true; addressOf(id).then((a) => { if (isHere) setAddress(a); }); return () => { isHere = false; }; }, [id]);
-  return address;
-}
-function Picture({ item, onOpen }) {
-  const address = useAddress(item.value);
-  if (address === null) return <p className="hint">This picture is not in this browser.</p>;
-  return <button type="button" className="payload-picture" title="Show it larger" aria-label={`Show ${item.name} larger`} onClick={() => address && onOpen({ address, name: item.name })}>{address && <img src={address} alt={item.name} draggable={false} />}</button>;
-}
-function Large({ picture, onClose }) {
-  const dialog = useRef(null);
-  useEffect(() => { dialog.current.showModal(); }, []);
-  return (
-    <dialog ref={dialog} className="large-picture" aria-label={picture.name} onClose={onClose} onKeyDown={(e) => e.stopPropagation()} onClick={() => dialog.current.close()}>
-      <img src={picture.address} alt={picture.name} />
-      <button className="icon-button" aria-label="Close"><Icon name="close" /></button>
-    </dialog>
-  );
-}
-
-/** One thing in a payload. `children` are buttons for it. */
-export function Item({ item, children, onLarge, onMessage = () => {} }) {
-  const [isWhole, setWhole] = useState(false);
-  const { kind, name, value } = item;
-  const isLong = kind === 'text' && (value.length > 240 || value.split('\n').length > 5);
-  const copy = async () => { try { await navigator.clipboard.writeText(value); onMessage('Copied.'); } catch { onMessage('This browser did not allow copying.'); } };
-  // Files are only saved and never opened here, because a page in a file could do things as if it were Solmu.
+  const isShown = isPicture({ type, value });
+  useEffect(() => { if (isShown) addressOf(value.id).then(setAddress); }, [value.id]);
   const save = async () => {
-    const blob = await loadFile(value);
-    const [, title, type] = name.match(/^(.+)\.([a-z0-9]{1,8})$/i) || [null, name, item.type.split('/')[1].replace('svg+xml', 'svg').replace('octet-stream', 'bin')];
-    if (blob) downloadBlob(blob, title, type); else onMessage('This file is not in this browser. It stays with whoever added it.');
+    const blob = await loadFile(value.id);
+    const [, title, ending] = name.match(/^(.+)\.([a-z0-9]{1,8})$/i) || [null, name, 'bin'];
+    if (blob) downloadBlob(blob, title, ending);
   };
-  return (
-    <li className="payload-item">
-      <div className="payload-head">
-        <Icon name={ICONS[kind]} />
-        {kind === 'link' ? <a href={isWeb.test(value) ? value : undefined} target="_blank" rel="noreferrer" title={value}>{name || value}</a> : <b>{name || (kind === 'text' ? 'Text' : 'File')}</b>}
-        {kind === 'file' && <small>{sizeOf(item.size)}</small>}
-        {kind === 'text' && <button type="button" className="icon-button" title="Copy" aria-label={`Copy ${name || 'this text'}`} onClick={copy}><Icon name="copy" /></button>}
-        {kind === 'file' && <button type="button" className="icon-button" title="Save this file" aria-label={`Save ${name}`} onClick={save}><Icon name="download" /></button>}
-        {children}
-      </div>
-      {kind === 'text' && <p className={`payload-text${isLong && !isWhole ? ' is-cut' : ''}`}>{value}</p>}
-      {isLong && <button type="button" className="text-button" onClick={() => setWhole(!isWhole)}>{isWhole ? 'Show less' : 'Show all'}</button>}
-      {isPicture(item) && onLarge && <Picture item={item} onOpen={onLarge} />}
-      <small className="payload-by">{[item.by && nameOf(item.by), momentOf(item.at), item.from && `from “${item.from.name}”`].filter(Boolean).join(', ')}</small>
-    </li>
-  );
+  if (address === null) return <span className="hint">This file is not in this browser.</span>;
+  return <button type="button" className="payload-file" title="Save this file" onClick={save}>{address ? <img src={address} alt={name} /> : <><Icon name="download" />Save file</>}</button>;
 }
 
-/** What one task made, closed until you break it open. */
-function Source({ source, isOpen, onToggle, onOpen, onTake, taken, here, ...rest }) {
-  const { name, trail, flag, items } = source;
+/** A value as it can be looked at. */
+function Value({ name, type, value }) {
+  const [isWhole, setWhole] = useState(false);
+  if (type === 'file') return <OldFile name={name} type={type} value={value} />;
+  if (!value) return <span className="hint">Empty</span>;
+  if (isAddress(value.trim())) return <a href={value.trim()} target="_blank" rel="noreferrer">{value}</a>;
+  const isLong = value.length > 240 || value.split('\n').length > 5;
+  return <><span className={`payload-text${isLong && !isWhole ? ' is-cut' : ''}`}>{value}</span>{isLong && <button type="button" className="text-button" onClick={() => setWhole(!isWhole)}>{isWhole ? 'Show less' : 'Show all'}</button>}</>;
+}
+
+const From = ({ source, here, onOpen }) => {
+  const trail = source.trail.join(' / ');
+  const said = `From ${source.name}${source.flag === 'done' ? '' : `, ${flagName(source.flag).toLowerCase()}`}`;
+  return onOpen ? <button type="button" className="payload-from" title={`Go to ${source.name}${trail === here ? '' : ` in ${trail}`}`} onClick={() => onOpen(pathOf(source.graph), source.id)}>{said}</button> : <small className="payload-from">{said}</small>;
+};
+
+/** One payload, opened: its keys and their values. */
+export function Struct({ payload: { name, keys }, here, onOpen, onClose }) {
   return (
-    <li className="payload-source">
-      <div className="payload-from">
-        <button type="button" aria-expanded={isOpen} onClick={onToggle}>
-          <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
-          <i className={`dot flag-${flag}`} title={flagName(flag)}><FlagMark status={flag} /></i>
-          <span>{name}{trail.join(' / ') !== here && <small>{trail.join(' / ')}</small>}</span>
-          <small>{items.length}</small>
-        </button>
-        <button type="button" className="icon-button" title="Go to this task" aria-label={`Go to ${name}`} onClick={() => onOpen(pathOf(source.graph), source.id)}><Icon name="next" /></button>
-      </div>
-      {isOpen && flag !== 'done' && <p className="hint">{flagName(flag)}, so this can still change.</p>}
-      {isOpen && (
-        <ul className="payload-items">
-          {items.map((item) => (
-            <Item key={item.id} item={item} {...rest}>
-              {onTake && <button type="button" className="icon-button" disabled={taken(item)} title={taken(item) ? 'In the payload of this task' : 'Use it in the payload of this task'} aria-label={`Use ${item.name || 'this'} in the payload of this task`} onClick={() => onTake(item, source)}><Icon name={taken(item) ? 'check' : 'plus'} /></button>}
-            </Item>
+    <section className="struct" aria-label={`Payload ${name}`}>
+      <header><Icon name="payload" /><b>{name}</b>{onClose && <button type="button" className="icon-button" title="Stop getting this" aria-label={`Stop getting ${name}`} onClick={onClose}><Icon name="close" /></button>}</header>
+      {!keys && <p className="stopped">Nothing with this name comes in now.</p>}
+      {keys && (
+        <dl>
+          {keys.map((k) => (
+            <div key={k.key}>
+              <dt>{k.key}</dt>
+              <dd>
+                <Value name={k.key} type={k.type} value={k.value} />
+                {k.source.graph && <From source={k.source} here={here} onOpen={onOpen} />}
+                {k.others?.length > 0 && (
+                  <details><summary>{count(k.others.length, 'earlier value')}</summary>
+                    {k.others.map((o, i) => <div key={i}><Value name={k.key} type={o.type} value={o.value} /><From source={o.source} here={here} onOpen={onOpen} /></div>)}
+                  </details>
+                )}
+              </dd>
+            </div>
           ))}
-        </ul>
+        </dl>
       )}
-    </li>
-  );
-}
-function Sources({ list, ...rest }) {
-  const [opened, setOpened] = useState([]);
-  const places = list.map((s) => placeOf(s.graph, s.id));
-  const isAll = places.every((p) => opened.includes(p));
-  return (
-    <>
-      <ul className="payload-sources">
-        {list.map((source, i) => <Source key={places[i]} source={source} isOpen={opened.includes(places[i])} onToggle={() => setOpened(opened.includes(places[i]) ? opened.filter((p) => p !== places[i]) : [...opened, places[i]])} {...rest} />)}
-      </ul>
-      {list.length > 1 && <button type="button" className="text-button" onClick={() => setOpened(isAll ? [] : places)}>{isAll ? 'Close all' : 'Open all'}</button>}
-    </>
+    </section>
   );
 }
 
-/** What comes to a node from everything before it. */
-export function Incoming({ graph, id, title = 'Payload that comes in', empty = null, onOpen, onMessage, ...rest }) {
-  const [large, setLarge] = useState(null);
-  const list = incomingOf(graph, id);
-  if (!list.length && !empty) return null;
+/** Everything that comes to a node, for nodes that only look at it. */
+export function PayloadHere({ graph, id, onOpen, label = 'Payload that comes in', empty = null }) {
+  const all = payloadAt(graph, id);
+  if (!all.length && !empty) return null;
   return (
-    <div className="field"><span>{title}{list.length > 0 && ` (${list.reduce((n, s) => n + s.items.length, 0)})`}</span>
-      {list.length ? <Sources list={list} here={trailOf(graph).join(' / ')} onOpen={onOpen} onLarge={setLarge} onMessage={onMessage} {...rest} /> : <p className="hint">{empty}</p>}
-      {large && <Large picture={large} onClose={() => setLarge(null)} />}
+    <div className="field"><span>{label}</span>
+      {all.map((p) => <Struct key={p.name} payload={p} here={trailOf(graph).join(' / ')} onOpen={onOpen} />)}
+      {!all.length && <p className="hint">{empty}</p>}
     </div>
   );
 }
 
-/** To write a text or paste a link, or to change one. */
-function Editor({ kind, item, onSave, onCancel }) {
-  const [name, setName] = useState(item?.name || '');
-  const [value, setValue] = useState(item?.value || '');
-  const said = kind === 'link' ? value.trim() : value;
-  const isGood = kind === 'link' ? isAddress(said) : Boolean(said.trim());
-  const save = () => onSave({ name: name.trim() || (kind === 'link' ? nameOfLink(said) : 'Text'), value: said });
+/** Chooses payloads from what comes in, by their name. */
+function PayloadGet({ graph, id, change, onOpen }) {
+  const coming = payloadAt(graph, id);
+  const got = gotten(graph, id);
+  const left = coming.filter((p) => !got.some((o) => o.name === p.name));
+  const set = (fn) => change((n) => withGets(fn(n.gets || [])));
   return (
-    <div className="payload-editor">
-      {kind === 'link' && <input autoFocus type="url" aria-label="Address" placeholder="https://" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && isGood) save(); }} />}
-      <input autoFocus={kind === 'text'} aria-label="Name" placeholder={kind === 'link' ? 'Name, if you like' : 'Name'} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && isGood) save(); }} />
-      {kind === 'text' && <textarea rows={5} maxLength={LONGEST} aria-label="Text" placeholder="Text" value={value} onChange={(e) => setValue(e.target.value)} />}
-      {kind === 'link' && value.trim() && !isGood && <p className="hint">This looks like https://example.com/file.</p>}
-      <div className="request-acts">
-        <button type="button" className="button is-main" disabled={!isGood} onClick={save}>{item ? 'Save' : 'Add'}</button>
-        <button type="button" className="button is-quiet" onClick={onCancel}>Cancel</button>
-      </div>
+    <div className="field"><span>Payload get</span>
+      {got.map((p) => <Struct key={p.name} payload={p} here={trailOf(graph).join(' / ')} onOpen={onOpen} onClose={() => set((all) => all.filter((n) => n !== p.name))} />)}
+      {left.length > 0 && (
+        <select aria-label="Payload get" value="" onChange={(e) => { const name = e.target.value; set((all) => [...all, name]); }}>
+          <option value="" disabled>{got.length ? 'Get another payload…' : 'Get a payload…'}</option>
+          {left.map((p) => <option key={p.name} value={p.name}>{p.name} ({count(p.keys.length, 'key')})</option>)}
+        </select>
+      )}
+      {!coming.length && <p className="hint">No payload comes in yet. Tasks before this one can add to it.</p>}
     </div>
   );
 }
 
-/** In the parameters of a task: what comes in, and what it passes on next to that. */
-export function PayloadFields({ graph, id, change, onOpen, onMessage }) {
-  const [editing, setEditing] = useState(null); // { kind, id }, without an id for something new.
-  const [large, setLarge] = useState(null);
-  const file = useRef(null);
-  const node = nodeOf(graph, id);
-  const items = node.payload || [];
-  const inside = fromInside(graph, id);
-  const edit = (fn) => change((n) => withPayload(fn(n.payload || []).slice(0, MOST_ITEMS)));
-  const add = (...news) => { edit((all) => [...all, ...news]); setEditing(null); };
-  const isFull = items.length >= MOST_ITEMS;
-  const addFiles = async (e) => {
-    const picked = [...e.target.files];
-    e.target.value = '';
-    const good = picked.filter((f) => f.size <= LARGEST * 1e6);
-    try {
-      const made = [];
-      for (const f of good) made.push(makeItem('file', f.name, await keepFile(new Blob([f], { type: f.type })), me(), { type: f.type || 'application/octet-stream', size: f.size })); // eslint-disable-line no-await-in-loop
-      if (made.length) add(...made);
-      if (good.length < picked.length) onMessage(`Files can be up to ${LARGEST} MB. Put a larger one online, and add a link.`);
-    } catch { onMessage('There is no room left in this browser for that file. Put it online, and add a link.'); }
-  };
+const focusSoon = (find) => setTimeout(() => find()?.focus(), 30);
+
+/** What this task adds: one or more payloads, each with its keys. */
+function PayloadAdd({ graph, id, change }) {
+  const list = useId();
+  const box = useRef(null);
+  const own = nodeOf(graph, id).payload || [];
+  const coming = payloadAt(graph, id);
+  const isFull = countKeys(own) >= MOST_KEYS;
+  const edit = (fn, group) => change((n) => withPayload(fn(n.payload || [])), group);
+  const editOne = (at, fn, group) => edit((all) => all.map((p) => (p.id === at ? fn(p) : p)), group);
+  const addPayload = () => { edit((all) => [...all, makePayload()]); focusSoon(() => [...box.current.querySelectorAll('[data-name]')].at(-1)); };
+  const addKey = (at) => { editOne(at, (p) => ({ ...p, keys: [...p.keys, makeKey()] })); focusSoon(() => [...box.current.querySelectorAll(`[data-of="${at}"]`)].at(-1)); };
   return (
-    <>
-      <Incoming graph={graph} id={id} onOpen={onOpen} onMessage={onMessage} empty="Nothing yet. What the tasks before this one make shows here."
-        onTake={isFull ? null : (item, source) => add(takeOver(item, source, me()))} taken={(item) => items.some((i) => i.value === item.value)} />
-      <div className="field"><span>Payload of this task{items.length > 0 && ` (${items.length})`}</span>
-        {items.length > 0 && (
-          <ul className="payload-items">
-            {items.map((item) => (editing?.id === item.id ? (
-              <li key={item.id}><Editor kind={item.kind} item={item} onCancel={() => setEditing(null)} onSave={(next) => { edit((all) => all.map((i) => (i.id === item.id ? { ...i, ...next, by: { id: me().id, name: me().name }, at: new Date().toISOString() } : i))); setEditing(null); }} /></li>
-            ) : (
-              <Item key={item.id} item={item} onLarge={setLarge} onMessage={onMessage}>
-                {item.kind !== 'file' && <button type="button" className="icon-button" title="Change" aria-label={`Change ${item.name}`} onClick={() => setEditing({ kind: item.kind, id: item.id })}><Icon name="pen" /></button>}
-                <button type="button" className="icon-button" title="Remove" aria-label={`Remove ${item.name}`} onClick={() => edit((all) => all.filter((i) => i.id !== item.id))}><Icon name="close" /></button>
-              </Item>
-            )))}
-          </ul>
-        )}
-        {inside.length > 0 && <><p className="hint">What its sub-tasks made goes along:</p><Sources list={inside} here={[...trailOf(graph), labelOf(graph, id)].join(' / ')} onOpen={onOpen} onLarge={setLarge} onMessage={onMessage} /></>}
-        {editing && !editing.id ? <Editor key={editing.kind} kind={editing.kind} onCancel={() => setEditing(null)} onSave={({ name, value }) => add(makeItem(editing.kind, name, value, me()))} /> : !isFull && (
-          <div className="payload-add">
-            <button type="button" className="button" onClick={() => setEditing({ kind: 'text' })}><Icon name="text" />Text</button>
-            <button type="button" className="button" onClick={() => setEditing({ kind: 'link' })}><Icon name="link" />Link</button>
-            {!isTeam() && <button type="button" className="button" onClick={() => file.current.click()}><Icon name="file" />File</button>}
-            <input ref={file} type="file" multiple hidden onChange={addFiles} />
-          </div>
-        )}
-        <p className="hint">{isFull ? `A task can have ${MOST_ITEMS} of these.` : `Every task after this one can open it, next to what came before.${isTeam() ? ' In a team, add files as a link.' : ''}`}</p>
-        {large && <Large picture={large} onClose={() => setLarge(null)} />}
-      </div>
-    </>
+    <div className="field" ref={box}><span>Add to the payload</span>
+      <datalist id={list}>{coming.map((p) => <option key={p.name} value={p.name} />)}</datalist>
+      {own.map((p) => {
+        const there = coming.find((c) => c.name === p.name.trim());
+        return (
+          <section key={p.id} className="struct is-own" aria-label={`Adds to ${p.name || 'a payload'}`}>
+            <header>
+              <Icon name="payload" />
+              <Typed data-name maxLength={60} list={list} autoComplete="off" aria-label="Name of the payload" placeholder="Name of the payload" value={p.name} onType={(name) => editOne(p.id, (x) => ({ ...x, name }), `payload ${p.id}`)} />
+              <button type="button" className="icon-button" title="Remove" aria-label={`Remove ${p.name || 'this payload'}`} onClick={() => edit((all) => all.filter((x) => x.id !== p.id))}><Icon name="close" /></button>
+            </header>
+            {p.name.trim() && <p className="hint">{there ? `Comes in with ${there.keys.map((k) => k.key).slice(0, 4).join(', ')}${there.keys.length > 4 ? ' and more' : ''}. This adds to it.` : 'Starts here.'}</p>}
+            {p.keys.map((k) => {
+              const set = (patch, field) => editOne(p.id, (x) => ({ ...x, keys: x.keys.map((o) => (o.id === k.id ? { ...o, ...patch } : o)) }), `payload ${k.id} ${field}`);
+              const before = k.key.trim() && there?.keys.find((o) => o.key === k.key.trim());
+              const isTwice = k.key.trim() && p.keys.find((o) => o.key.trim() === k.key.trim()) !== k;
+              return (
+                <div key={k.id} className="key-row">
+                  <Typed data-of={p.id} maxLength={60} autoComplete="off" aria-label="Key" placeholder="Key" value={k.key} onType={(key) => set({ key }, 'key')} />
+                  {k.type === 'file' ? <OldFile name={k.key} type={k.type} value={k.value} />
+                    : <Typed as="textarea" rows={Math.min(8, Math.max(1, k.value.split('\n').length, Math.ceil(k.value.length / 26)))} maxLength={LONGEST} aria-label={`Value of ${k.key || 'this key'}`} placeholder="Value" value={k.value} onType={(value) => set({ value }, 'value')} />}
+                  <button type="button" className="icon-button" title="Remove this key" aria-label={`Remove ${k.key || 'this key'}`} onClick={() => editOne(p.id, (x) => ({ ...x, keys: x.keys.filter((o) => o.id !== k.id) }))}><Icon name="close" /></button>
+                  {isTwice && <p className="stopped">This key is here twice. Only the last one counts.</p>}
+                  {before && <p className="hint">Has a value from “{before.source.name}” already. For the tasks after this one yours counts, and they can still open the earlier one.</p>}
+                </div>
+              );
+            })}
+            <button type="button" className="text-button" disabled={isFull} onClick={() => addKey(p.id)}>Add a key</button>
+          </section>
+        );
+      })}
+      <button type="button" className="button" disabled={isFull} onClick={addPayload}><Icon name="plus" />{own.length ? 'Another payload' : 'Add a payload'}</button>
+      {isFull && <p className="hint">A task can add {MOST_KEYS} keys.</p>}
+    </div>
   );
 }
 
-/** On a card: the pictures a task made. */
-function Thumb({ item }) {
-  const address = useAddress(item.value);
-  return address ? <img src={address} alt={item.name} title={item.name} draggable={false} /> : null;
+/** In the parameters of a task. `change` takes a function from the task to what changes on it, and a name for edits that are one undo step. */
+export const PayloadFields = (props) => <><PayloadGet {...props} /><PayloadAdd {...props} /></>;
+
+// ---- On a card ----
+
+const SHOWN = 4;
+const short = ({ type, value }) => (type === 'file' ? 'File' : value.trim().split('\n')[0] || 'Empty');
+function Rows({ title, name, keys }) {
+  const some = keys?.filter((k) => k.key.trim()) || [];
+  return (
+    <div className="payload-rows">
+      <h4><Icon name="payload" /><span>{title} <b>{name}</b></span></h4>
+      {!keys && <p className="stopped">Does not come in</p>}
+      {some.length > 0 && <dl>{some.slice(0, SHOWN).map((k, i) => <div key={i}><dt>{k.key}</dt><dd title={k.type === 'string' ? k.value.slice(0, 300) : undefined}>{short(k)}</dd></div>)}</dl>}
+      {some.length > SHOWN && <small>{some.length - SHOWN} more</small>}
+    </div>
+  );
 }
-export function PayloadPictures({ node }) {
-  const pictures = (node.payload || []).filter(isPicture);
-  return pictures.length ? <div className="payload-strip">{pictures.slice(0, 3).map((item) => <Thumb key={item.id} item={item} />)}</div> : null;
+/** What a task gets and what it adds. */
+export function PayloadRows({ graph, node }) {
+  const own = (node.payload || []).filter((p) => p.name.trim());
+  if (!own.length && !node.gets) return null;
+  return <>{gotten(graph, node.id).map((p) => <Rows key={`get ${p.name}`} title="Get" {...p} />)}{own.map((p) => <Rows key={p.id} title="Add to" name={p.name} keys={p.keys} />)}</>;
 }
-/** And how much there is. */
-export function PayloadCount({ graph, node }) {
-  const n = (node.payload?.length || 0) + fromInside(graph, node.id).reduce((sum, s) => sum + s.items.length, 0);
-  return n ? <span className="talk-count" title={`${count(n, 'thing')} in its payload`}><Icon name="payload" />{n}</span> : null;
+/** On the start and the end of a board: every payload that is in the map there. */
+export function PayloadEnds({ graph, node }) {
+  const all = payloadAt(graph, node.id);
+  const isStart = node.kind === 'start';
+  return (
+    <div className={`payload-rows is-${node.kind}${all.length ? ' is-filled' : ''}`}>
+      {isStart && <i className="payload-stub" aria-hidden="true" />}
+      <h4><Icon name="payload" /><span>Payload {isStart ? 'in' : 'out'}{!all.length && ': empty'}</span></h4>
+      {all.length > 0 && <dl>{all.slice(0, 8).map((p) => <div key={p.name}><dt>{p.name}</dt><dd title={p.keys.map((k) => k.key).join(', ')}>{p.keys.map((k) => k.key).join(', ')}</dd></div>)}</dl>}
+      {all.length > 8 && <small>{all.length - 8} more</small>}
+    </div>
+  );
 }
+/** What one task added, as it is in its own list. */
+export const PayloadOf = ({ node }) => structOf(node.payload ? [{ payload: node.payload }] : []).map((p) => <Struct key={p.name} payload={p} />);
+export { carries };
