@@ -333,6 +333,10 @@ Either way the request is fulfilled and leaves the list. One task fulfils a requ
 
 The window is also under **Task requests** in the `...` menu. Requests stay in the browser where they were made, just like the rest of the concept graph. A team doesn't share them yet.
 
+## AI agents
+
+Set **Done by** to **An AI agent** in the parameters of a task, and it goes in the agent queue. Open that with **Agents** at the top. There you answer questions, and accept results or send them back. See [AI agents](agents.md).
+
 ## Progress
 
 The bar at the bottom shows how many tasks of the open board have each status. With [time estimates](#tasks-and-sub-tasks), a second bar shows the time per department. On a phone the bars are thin lines: tap them to see the numbers. A task with sub-tasks is counted as those sub-tasks. What was cut no longer counts towards how much is done in a visualiser.
@@ -434,6 +438,7 @@ The **i** in the search bar explains all of this too, with examples to click.
 | `due:today`, `due:week`, `due:month` | Due today, or not finished and due within a week or month. `due:none` is without a due date |
 | `due:<2027-03-01` | Due before a date. Also `>`, `<=` and `>=` |
 | `owner:anna`, `jira:GAME-12` | An owner or Jira issue, or `none` for tasks without one |
+| `by:agent`, `by:person` | Who does it. Also the name of an agent |
 | `has:subtasks` | Also `has:owner`, `has:jira`, `has:estimate`, `has:spent`, `has:comments`, `has:due`, `has:department` and `has:description` |
 | `name:`, `key:`, `desc:` | Text in only the name, key or description |
 

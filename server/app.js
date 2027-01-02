@@ -4,7 +4,8 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Refused, accountsIn, asAccount } from './accounts.js';
+import { AGENT, Refused, accountsIn, asAccount } from './accounts.js';
+import { agentsIn } from './agents.js';
 import { maySee } from '../src/lib/team/access.js';
 
 const MOST_BYTES = 8 * 1024 * 1024;
@@ -69,6 +70,7 @@ function readBody(request) {
  */
 export function makeServer({ database, origins = [], files = null, log = console.error }) {
   const accounts = accountsIn(database);
+  const agents = agentsIn({ database, accounts });
   const open = new Set(); // Everyone who listens: { response, person, view }.
   const sendTo = (listener, message) => listener.response.write(`data: ${JSON.stringify(message)}\n\n`);
   const projectOf = (space) => space.slice('board-'.length);
@@ -83,6 +85,17 @@ export function makeServer({ database, origins = [], files = null, log = console
       if (person && view !== l.view) { l.view = view; sendTo(l, { reload: true }); }
     }
   };
+  /** Tells everyone who sees it what changed. */
+  const tell = ({ rev, rows }) => {
+    const now = accounts.allAccess();
+    for (const l of rows.length ? open : []) {
+      const person = accounts.person(l.person);
+      const theirs = person ? rows.filter((r) => sightOf(person, now)(r.space)) : [];
+      if (theirs.length) sendTo(l, { rev, rows: theirs });
+    }
+  };
+  /** What an agent does to a task: changes it, and answers the agent. */
+  const act = (what) => ({ needs: AGENT, run: ({ me, body }) => { const { done, said } = agents[what](me, body); if (done) tell(done); return said; } });
   const drop = (id) => open.forEach((l) => { if (l.person === id) l.response.end(); });
   const beat = setInterval(() => open.forEach((l) => l.response.write(': still here\n\n')), 25000);
   beat.unref();
@@ -107,14 +120,9 @@ export function makeServer({ database, origins = [], files = null, log = console
         if (hidden.some((space) => database.isKnown(space) || access.has(projectOf(space)))) refuse(403, 'You don’t have access to that project.');
         hidden.forEach((space) => accounts.choose(projectOf(space), me.id));
         if (hidden.length) look();
-        const { rev, rows } = database.change(changes);
-        const now = accounts.allAccess();
-        for (const l of rows.length ? open : []) {
-          const person = accounts.person(l.person);
-          const theirs = person ? rows.filter((r) => sightOf(person, now)(r.space)) : [];
-          if (theirs.length) sendTo(l, { rev, rows: theirs });
-        }
-        return { rev };
+        const done = database.change(changes);
+        tell(done);
+        return { rev: done.rev };
       },
     },
     'GET people': { run: () => ({ people: accounts.people() }) },
@@ -123,11 +131,25 @@ export function makeServer({ database, origins = [], files = null, log = console
     'PUT projects/*/access': { needs: 'admin', run: ({ id, body }) => { accounts.setProjectAccess(id, body); look(); return {}; } },
     'PUT people/*/access': { needs: 'admin', run: ({ id, body }) => { accounts.setPersonAccess(id, body); look(); return {}; } },
     'POST people/*/reset': { needs: 'admin', run: ({ id }) => ({ code: accounts.resetFor(id) }) },
+    'GET agents': { run: ({ me }) => ({ agents: agents.list(me) }) },
+    'POST agent-code': { needs: 'admin', run: ({ body }) => ({ code: accounts.inviteAgents(body.projects) }) },
+    'DELETE agent-code': { needs: 'admin', run: () => { accounts.stopAgents(); return {}; } },
+    'PATCH agents/*': { needs: 'admin', run: ({ id, body }) => { agents.pause(id, body.isPaused); return {}; } },
+    'DELETE agents/*': { needs: 'admin', run: ({ id }) => { agents.remove(id); return {}; } },
+    // For the agents themselves. They get nothing else.
+    'POST agents': { isOpen: true, run: ({ body }) => agents.join(body) },
+    'GET agent/queue': { needs: AGENT, run: ({ me }) => agents.queue(me) },
+    'GET agent/task': { needs: AGENT, run: ({ me }) => agents.current(me) },
+    'POST agent/take': act('take'),
+    'POST agent/report': act('report'),
+    'POST agent/ask': act('ask'),
+    'POST agent/hand-in': act('handIn'),
+    'POST agent/give-back': act('giveBack'),
     // Their app connects again after this, and finds out what they may do now.
     'PATCH people/*': { needs: 'admin', run: ({ id, body }) => { accounts.setRole(id, body.role); drop(id); return {}; } },
     'DELETE people/*': { needs: 'admin', run: ({ id }) => { accounts.remove(id); drop(id); return {}; } },
   };
-  const may = (role, needs) => !needs || role === 'admin' || role === needs;
+  const may = (role, needs) => (role === AGENT || needs === AGENT ? role === needs : !needs || role === 'admin' || role === needs);
 
   function listen(request, response, me, since, view) {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
@@ -144,12 +166,12 @@ export function makeServer({ database, origins = [], files = null, log = console
   async function answerApi(request, response, url) {
     const path = url.pathname.slice('/api/'.length);
     const token = request.headers.authorization?.replace(/^Bearer /, '');
-    const [, id] = path.match(/^(?:people|projects)\/([\w-]{1,90})/) || [];
-    const answer = path === 'events' ? { run: null } : answers[`${request.method} ${path.replace(/^(people|projects)\/[\w-]{1,90}/, '$1/*')}`];
+    const [, id] = path.match(/^(?:people|projects|agents)\/([\w-]{1,90})/) || [];
+    const answer = path === 'events' ? { run: null } : answers[`${request.method} ${path.replace(/^(people|projects|agents)\/[\w-]{1,90}/, '$1/*')}`];
     if (!answer) refuse(404, 'There is nothing here.');
     const me = answer.isOpen ? null : accounts.whose(token) || refuse(401, 'Sign in first.');
-    if (path === 'events') { listen(request, response, me, Number(url.searchParams.get('since')) || 0, url.searchParams.get('view')); return; }
-    if (!may(me?.role, answer.needs)) refuse(403, answer.needs === 'admin' ? 'Only someone who manages the team can do that.' : 'You can view this, but not change it.');
+    if (path === 'events' && me.role !== AGENT) { listen(request, response, me, Number(url.searchParams.get('since')) || 0, url.searchParams.get('view')); return; }
+    if (!answer.isOpen && !may(me.role, answer.needs)) refuse(403, me.role === AGENT ? 'An agent can’t do that.' : answer.needs === AGENT ? 'Only an agent can do that.' : answer.needs === 'admin' ? 'Only someone who manages the team can do that.' : 'You can view this, but not change it.');
     const said = Buffer.from(JSON.stringify(await answer.run({ me, id, token, body: request.method === 'GET' ? {} : await readBody(request) })));
     const isSmall = said.length < 2000 || !/\bgzip\b/.test(request.headers['accept-encoding']);
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(isSmall ? {} : { 'Content-Encoding': 'gzip' }) });

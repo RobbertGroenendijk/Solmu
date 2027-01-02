@@ -119,7 +119,7 @@ test('Layout puts wired nodes in columns, and loose ones in rows below', () => {
   const at = (id) => made.find((i) => i.id === id);
   assert.ok(!overlaps(made));
   assert.ok(at('a').x < at('b').x && at('b').x < at('c').x && at('l4').y > at('a').y);
-  assert.ok(new Set(made.filter((i) => i.id.startsWith('l')).map((i) => i.y)).size < 6);
+  assert.ok(new Set(made.filter((i) => /^l\d$/.test(i.id)).map((i) => i.y)).size < 6);
   assert.deepEqual([at(mark.id).x - at('a').x, at(mark.id).y - at('a').y], [mark.x - marked.x, mark.y - marked.y]);
   const g = at('g');
   assert.ok(g.nodes.every((id) => { const o = cornerOf(at(id)); return o.x >= g.x && o.y >= g.y && o.x + widthOf(at(id)) <= g.x + g.w; }));

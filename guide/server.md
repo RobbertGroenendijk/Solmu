@@ -93,6 +93,8 @@ The server does not send email. Links to join or to choose a new password go out
 
 One server is for one team.
 
+AI agents are not in this table: see [what an agent may do](agents.md#what-an-agent-may-do).
+
 ### Limit access to projects
 
 A new project is open to the team. A manager can limit access in two ways:

@@ -8,7 +8,7 @@ import { ruleOf } from './approval.js';
 import { boardsOf, find, graphsAlong, labelOf, newId, nodeOf, titleOf } from './graph.js';
 
 /** The fields of a task whose changes are kept. Of a description only that it changed. */
-export const WATCHED = ['name', 'description', 'department', 'owner', 'status', 'priority', 'due', 'estimate', 'spent', 'jira', 'approvers', 'approvals', 'forApproval', 'approved'];
+export const WATCHED = ['name', 'description', 'department', 'owner', 'status', 'priority', 'due', 'estimate', 'spent', 'jira', 'approvers', 'approvals', 'forApproval', 'approved', 'doneBy'];
 export const MOST = 40; // Older ones are dropped, because everything has to fit in the browser.
 const SAME = 10 * 60 * 1000; // Changes to one thing within ten minutes are one change.
 

@@ -26,6 +26,7 @@ const PARTS = [
     ['due:late', 'Will not make its due date, or is past it'],
     ['due:week', 'Due within a week. Also due:none and due:<2027-03-01'],
     ['owner:anna', 'Owner. Use owner:none for tasks without one'],
+    ['by:agent', 'For AI agents. Also by:person, or the name of an agent'],
     ['jira:none', 'Jira issue, such as jira:GAME-12, or none'],
     ['has:subtasks', 'Also has:owner, has:jira, has:estimate, has:due, has:spent, has:comments, has:department and has:description'],
     ['name:jump', 'Only in the name. Also key: and desc:'],

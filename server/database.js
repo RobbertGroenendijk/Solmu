@@ -15,6 +15,8 @@ export function openDatabase(file) {
     CREATE TABLE IF NOT EXISTS limits (project TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS access (project TEXT NOT NULL, person TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY (project, person)) WITHOUT ROWID;
   `);
+  // What an AI agent is besides a row in people. Its role there is 'agent', and it never has a password.
+  db.exec("CREATE TABLE IF NOT EXISTS agents (person TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, about TEXT NOT NULL, departments TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL)");
   // From before people could be limited to some projects.
   const hasColumn = (table, name) => db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().some((c) => c.name === name);
   if (!hasColumn('people', 'guest')) db.exec('ALTER TABLE people ADD COLUMN guest INTEGER NOT NULL DEFAULT 0');
@@ -36,6 +38,8 @@ export function openDatabase(file) {
     ask,
     together,
     lastRev,
+    /** The rows of one space: a Map of an id to its fields. */
+    rowsIn: (space) => new Map(ask('SELECT id, fields FROM rows WHERE space = ? AND gone = 0 ORDER BY id').all(space).map((r) => [r.id, JSON.parse(r.fields)])),
     rowOf: (space, id) => { const row = ask('SELECT * FROM rows WHERE space = ? AND id = ? AND gone = 0').get(space, id); return row && JSON.parse(row.fields); },
     /** Whether anything was ever kept there. */
     isKnown: (space) => Boolean(ask('SELECT 1 FROM rows WHERE space = ? LIMIT 1').get(space)),

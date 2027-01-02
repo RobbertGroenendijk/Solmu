@@ -3,6 +3,7 @@ import Typed from './Typed.jsx';
 import * as g from '../lib/graph.js';
 import { downstreamOf } from '../lib/notify.js';
 import { toApprove, toApproveAlone } from '../lib/approval-tasks.js';
+import { DoneByField } from './Agents.jsx';
 import { ApprovalField, ApprovalFields, WaitingForApproval } from './Approval.jsx';
 import { DepartmentField } from './Department.jsx';
 import BoxPanel from './BoxPanel.jsx';
@@ -28,7 +29,7 @@ import { Visualisers, VisualiserFields } from './Visualiser.jsx';
 function DescriptionField({ node, onChange }) {
   return (
     <label className="field"><span>Description</span>
-      <Typed key={node.id} as="textarea" rows={3} value={node.description} onType={onChange} />
+      <Typed id="description" key={node.id} as="textarea" rows={3} value={node.description} onType={onChange} />
     </label>
   );
 }
@@ -324,7 +325,7 @@ function Overview({ graph, path, withTime, onOpen }) {
 }
 
 /** Everything about one task. It is the same for a task on the canvas and for a sub-task in its list. */
-function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage, requests = [], onShowRequest, onUnlinkRequest }) {
+function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, isSub, people, editAt, onAdd, onOpen, onRemove, onEnter, onNotify, onMove, onGo, onMessage, requests = [], onShowRequest, onUnlinkRequest, board, onQueue }) {
   const task = g.nodeOf(graph, id);
   const { kind } = task;
   const edit = (fn, group) => editAt(path, fn, group);
@@ -357,6 +358,7 @@ function TaskFields({ graph, id, path, withTime, isTraced, onTrace, onTemplate, 
       )}
       {kind === 'work' && <DueField key={`due ${path.join('/')}/${id} ${task.due}`} graph={graph} id={id} onChange={(due) => set({ due })} />}
       {isTask && <OwnerField id="node-owner" owner={task.owner} fallback={graph.context?.owner} people={people} onChange={(owner) => set({ owner })} />}
+      {kind === 'work' && <DoneByField graph={graph} id={id} board={board} set={set} onQueue={onQueue} />}
       {kind === 'work' && <ApprovalField graph={graph} id={id} set={set} />}
       <DescriptionField node={task} onChange={(description) => set({ description }, 'description')} />
       {kind === 'work' && withTime && <EstimateField key={`${path.join('/')}/${id}`} graph={graph} task={task} onChange={(estimate) => set({ estimate }, 'estimate')} />}

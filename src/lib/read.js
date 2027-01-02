@@ -1,5 +1,6 @@
 // Reads boards from the browser's storage and from files, in any form they ever had. Nothing in them is trusted.
 import { readApproval, readApproved } from './approval.js';
+import { readAgents } from './agents.js';
 import { readBoxes } from './boxes.js';
 import { CHARTS, FLAGS, PRIORITIES, SCOPES, TRIGGERS } from '../config.js';
 import { addWires, newId, sharedTask, splitKey } from './graph.js';
@@ -48,6 +49,8 @@ function readCharts({ charts, chart, kind }) {
 
 const KINDS = ['start', 'done', 'merge', 'notify', 'chart', 'combine', 'split', 'milestone', 'approval']; // Anything else is a task.
 
+const canHave = ({ kind }) => kind === 'start' || !KINDS.includes(kind);
+
 // The start of a board was once a request.
 const kindOf = ({ kind }) => (kind === 'request' ? 'start' : KINDS.includes(kind) ? kind : 'work');
 
@@ -74,8 +77,9 @@ export function readGraph(input, place = null) {
     due: readDate(n.due),
     priority: PRIORITIES.find((p) => p.id === n.priority)?.id || null,
     ...(readHours(n.spent) ? { spent: readHours(n.spent) } : {}),
-    ...(n.forApproval === true && !KINDS.includes(n.kind) ? { forApproval: true } : {}),
-    ...(KINDS.includes(n.kind) ? {} : readApproved(n)),
+    // In a file, the start of a board has what belongs to its task.
+    ...(n.forApproval === true && canHave(n) ? { forApproval: true } : {}),
+    ...(!canHave(n) ? {} : { ...readApproved(n), ...readAgents(n) }),
     ...readTalk(n),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,

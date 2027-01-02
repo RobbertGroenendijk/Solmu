@@ -12,7 +12,7 @@
 import { PRIORITIES, flagName } from '../config.js';
 import { departmentOf } from './departments.js';
 import { readDate, today, toDay } from './dates.js';
-import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, hasSubTasks, once, ownerOf, pathOf, priorityOf, trailOf } from './graph.js';
+import { boardsOf, departmentIdOf, departmentIdsOf, flagOf, doneByOf, hasSubTasks, once, ownerOf, pathOf, priorityOf, trailOf } from './graph.js';
 import { issueKey, readIssue } from './jira.js';
 import { dueOf } from './schedule.js';
 import { spentOn, timeOf } from './time.js';
@@ -84,6 +84,9 @@ const FILTERS = {
   due: {
     test: (e, v) => readDue(v)(dueOf(e.graph, e.id)),
     bad: (v) => (readDue(v) ? null : `“${v}” is not a due date. Try due:late, due:week, due:none or due:<2027-03-01.`),
+  },
+  by: {
+    test: (e, v) => anyFits(v, [...(doneByOf(e.graph, e.id) === 'agent' ? ['ai', 'agent'] : ['person']), ...(e.node.run ? [plain(e.node.run.by.name)] : [])]),
   },
   jira: { test: (e, v) => orNone(e.node.jira ? [plain(issueKey(e.node.jira))] : [])(v) },
   key: { test: (e, v) => fits(v, plain(e.node.key)) },

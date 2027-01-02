@@ -5,9 +5,11 @@ import { newId } from './database.js';
 import { maySee } from '../src/lib/team/access.js';
 
 export const ROLES = ['admin', 'editor', 'viewer'];
+export const AGENT = 'agent'; // For AI agents, see agents.js.
 const DAY = 24 * 60 * 60 * 1000;
 const SESSION = 60 * DAY; // Without a visit.
 const CODE = 7 * DAY;
+const MOST_AGENTS = 50;
 const TRIES = 10; // Wrong passwords for one address, within the time below.
 const TRIES_FOR = 15 * 60 * 1000;
 
@@ -62,6 +64,8 @@ export function accountsIn({ ask, together }, now = Date.now) {
     }
     return all;
   };
+  /** Someone with an account. An agent is not: it has no password, and its role can't change. */
+  const human = (id) => { const found = person(id); return found?.role === AGENT ? undefined : found; };
   const choose = (project, id) => ask('INSERT OR IGNORE INTO access (project, person) VALUES (?, ?)').run(project, id);
   const makeCode = ({ role = null, id = null, guest = false, projects = [] }) => {
     const code = newSecret();
@@ -81,18 +85,19 @@ export function accountsIn({ ask, together }, now = Date.now) {
     setProjectAccess: (project, { limited, people }) => together(() => {
       const ids = readIds(people);
       if (readChoice(limited)) ask('INSERT OR IGNORE INTO limits (project) VALUES (?)').run(project); else ask('DELETE FROM limits WHERE project = ?').run(project);
-      ask('DELETE FROM access WHERE project = ?').run(project);
-      ids.filter(person).forEach((id) => choose(project, id));
+      // Agents are chosen in the window of the queue, so they stay.
+      ask("DELETE FROM access WHERE project = ? AND person NOT IN (SELECT id FROM people WHERE role = 'agent')").run(project);
+      ids.filter(human).forEach((id) => choose(project, id));
     }),
     setPersonAccess: (id, { guest, projects }) => together(() => {
-      if (!person(id)) refuse(404, 'That person is not in the team.');
+      if (!human(id)) refuse(404, 'That person is not in the team.');
       const chosen = readIds(projects);
       ask('UPDATE people SET guest = ? WHERE id = ?').run(readChoice(guest) ? 1 : 0, id);
       ask('DELETE FROM access WHERE person = ?').run(id);
       chosen.forEach((project) => choose(project, id));
     }),
 
-    people: () => ask('SELECT * FROM people ORDER BY name COLLATE NOCASE').all().map(asAccount),
+    people: () => ask("SELECT * FROM people WHERE role != 'agent' ORDER BY name COLLATE NOCASE").all().map(asAccount),
     byEmail: (email) => ask('SELECT * FROM people WHERE email = ?').get(readEmail(email)),
 
     /** The person that a session belongs to, or null. */
@@ -119,10 +124,10 @@ export function accountsIn({ ask, together }, now = Date.now) {
     signOut: (token) => ask('DELETE FROM sessions WHERE hash = ?').run(hashOf(token)),
 
     invite: ({ role, guest = false, projects = [] }) => makeCode({ role: readRole(role), guest: readChoice(guest), projects: readIds(projects) }),
-    resetFor: (id) => (person(id) ? makeCode({ id }) : refuse(404, 'That person is not in the team.')),
+    resetFor: (id) => (human(id) ? makeCode({ id }) : refuse(404, 'That person is not in the team.')),
     /** Uses a code: for a new account, or for a new password. */
     async join({ code, email, name, password }) {
-      const find = () => ask('SELECT * FROM codes WHERE hash = ? AND until > ?').get(hashOf(code), now()) || refuse(403, 'This link was used before or is too old. Ask for a new one.');
+      const find = () => ask("SELECT * FROM codes WHERE hash = ? AND until > ? AND role IS NOT 'agent'").get(hashOf(code), now()) || refuse(403, 'This link was used before or is too old. Ask for a new one.');
       const isNew = !find().person;
       const asked = isNew ? { email: readEmail(email), name: readName(name) } : null;
       const kept = await hashPassword(readPassword(password));
@@ -143,9 +148,33 @@ export function accountsIn({ ask, together }, now = Date.now) {
       });
     },
 
+    // ---- Agents ----
+
+    /** One code at a time. Unlike a link for a person it works more than once, because agents add themselves with it. */
+    inviteAgents: (projects) => together(() => {
+      const chosen = readIds(projects);
+      if (!chosen.length) refuse(400, 'Choose a project.');
+      ask('DELETE FROM codes WHERE role = ?').run(AGENT);
+      return makeCode({ role: AGENT, guest: true, projects: chosen });
+    }),
+    stopAgents: () => ask('DELETE FROM codes WHERE role = ?').run(AGENT),
+    addAgent: ({ code, name, about, departments }) => together(() => {
+      const found = ask('SELECT * FROM codes WHERE hash = ? AND until > ? AND role = ?').get(hashOf(code), now(), AGENT) || refuse(403, 'This code is too old, or there is a newer one. Ask someone who manages the team for a new one.');
+      const called = readName(name);
+      const all = ask('SELECT name FROM people WHERE role = ?').all(AGENT);
+      if (all.some((a) => a.name.toLowerCase() === called.toLowerCase())) refuse(409, `There is already an agent called ${called}. Choose another name.`);
+      if (all.length >= MOST_AGENTS) refuse(409, 'There are too many agents. Someone who manages the team has to remove one first.');
+      const id = newId();
+      // Without an @ nobody can sign in with it.
+      ask('INSERT INTO people (id, email, name, role, password, made, guest) VALUES (?, ?, ?, ?, ?, ?, 1)').run(id, `agent ${id}`, called, AGENT, '', new Date(now()).toISOString());
+      ask('INSERT INTO agents (person, about, departments, seen) VALUES (?, ?, ?, ?)').run(id, about, JSON.stringify(departments), now());
+      JSON.parse(found.projects).forEach((project) => choose(project, id));
+      return { id, token: signInAs(id).token };
+    }),
+
     rename: (id, name) => { ask('UPDATE people SET name = ? WHERE id = ?').run(readName(name), id); return asAccount(person(id)); },
     setRole: (id, role) => together(() => {
-      if (!person(id)) refuse(404, 'That person is not in the team.');
+      if (!human(id)) refuse(404, 'That person is not in the team.');
       ask('UPDATE people SET role = ? WHERE id = ?').run(readRole(role), id);
       checkAdmins();
     }),

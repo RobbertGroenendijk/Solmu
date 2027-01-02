@@ -26,7 +26,7 @@ const DAYS = {
   'example-3-nodes': { layout: 1, 'build/blockout': 2, 'build/props': 4, 'build/light': 1, 'build/sound': 1, routes: 0.5, mix: 1, place: 0.5, test: 1 },
   'example-4-tasks': {
     idea: 1, intro: 0.5, dialogue: 2, 'states/todo': 1, 'states/ready': 0.5, 'states/early': 0.5, 'states/progress': 1, 'states/review': 0.5, 'states/blocked': 1, 'states/done': 1, 'states/cut': 2, 'states/after': 1,
-    camp: 2, map: 2, charts: 0, 'charts/one': 1, 'charts/two': 1, 'charts/three': 1, 'charts/four': 1, 'charts/five': 1, 'deep/a/b/c': 1, 'deep/a/next': 1, music: 0.5,
+    camp: 2, map: 2, charts: 0, 'charts/one': 1, 'charts/two': 1, 'charts/three': 1, 'charts/four': 1, 'charts/five': 1, 'deep/a/b/c': 1, 'deep/a/next': 1, music: 0.5, 'agents/guards': 0.5, 'agents/items': 1, 'agents/names': 0.5, 'agents/log': 1, 'agents/check': 0.25,
   },
 };
 const withTime = (nodes, days, path = '') => nodes.map((n) => ({
@@ -44,6 +44,7 @@ const inDays = (n) => toDate(workDay(today(), n));
 const ago = (n, time = '09:30') => `${toDate(today() - n)}T${time}:00.000Z`;
 const by = (name) => ({ id: name.toLowerCase(), name });
 const said = (id, name, at, text) => ({ id, at, by: by(name), text });
+const ranBy = (name, state, note) => ({ state, by: { id: `agent-${name.toLowerCase()}`, name }, at: new Date(Date.now() - 36e5).toISOString(), beat: new Date(Date.now() - 6e5).toISOString(), tries: 1, note });
 const did = (id, name, at, what, from = null, to = null) => ({ id, at, by: by(name), what, from, to });
 
 function example(id, name, description, doneText, tasks, wires) {
@@ -216,6 +217,11 @@ const everyTaskBoard = () => dated({
   'states/early': { priority: 'low' },
   'charts/one': { approved: { id: 'anna', name: 'Anna', at: ago(2) } },
   map: { owner: CLEO, jira: 'https://example.atlassian.net/browse/QUEST-12' },
+  agents: { doneBy: 'agent' },
+  'agents/items': { run: ranBy('Writer', 'working', 'Halfway: the first 20 of 40 items.') },
+  'agents/names': { run: ranBy('Writer', 'asked', 'Should the names sound old, or like names of today? I would go for old.'), comments: [{ id: 'c1', at: ago(0, '06:00'), by: { id: 'agent-writer', name: 'Writer' }, text: 'Should the names sound old, or like names of today? I would go for old.' }] },
+  'agents/log': { run: { ...ranBy('Writer', 'returned', 'Twelve texts for the quest log, each under 60 words.'), links: ['https://example.com/quest-log'] } },
+  'agents/check': { doneBy: 'person' },
   charts: { charts: ['ring', 'bar', 'status', 'departments', 'tiles', 'number'].map((view) => ({ view, scope: 'inside' })) },
 }, example(TASKS_ID, 'How every task feature works', 'Shows what a task can have. Click a card and look at Parameters on the right.', 'Everything on this board is done.', [
   task('idea', 'narrative', 'Quest idea', 'Comments and history: scroll down in Parameters to read what Anna and Ben said, and what changed when.', 'done'),
@@ -250,6 +256,13 @@ const everyTaskBoard = () => dated({
       sub('next', 'Escape', 'todo', 'Starts when the map is stolen.'),
     ], [['b', 'next']])),
   ])),
+  task('agents', 'narrative', 'Small texts', 'Done by an AI agent: its sub-tasks go to agents, unless they say otherwise. See them under Agents at the top. “Writer” is made up.', 'todo', holds([
+    sub('guards', 'Lines for the guards', 'todo', 'Ready for an agent to take: twenty things a bored guard says at night, each under ten words. No jokes about the king.'),
+    sub('items', 'Item descriptions', 'progress', 'An agent works on it: one sentence for each of the 40 items in the camp.'),
+    sub('names', 'Names for the merchants', 'blocked', 'An agent asked a question about this, and waits for an answer.'),
+    sub('log', 'Texts for the quest log', 'review', 'An agent handed this in. Accept it, or send it back with what should be different.'),
+    sub('check', 'Read everything aloud', 'todo', 'Done by a person, although the task around it is for agents.'),
+  ], [['guards', 'check'], ['items', 'check'], ['names', 'check'], ['log', 'check']])),
   task('music', 'audio', 'Quest music', 'To use a task again, press Save as template at the bottom of Parameters. Add it with Add node > From a template.', 'todo'),
   {
     id: 'tell', kind: 'notify', name: 'Tell Cleo', when: ['all'], people: [{ id: 'cleo', name: 'Cleo', slack: CLEO.slack }],
@@ -258,7 +271,7 @@ const everyTaskBoard = () => dated({
   { id: 'near', kind: 'chart', view: 'tiles', scope: 'wired', name: 'Before the test', description: 'Only counts the tasks that are wired in, not what comes before those.' },
 ], [
   ['start', 'idea'], ['start', 'intro'], ['idea', 'story'], ['intro', 'story'], ['story', 'dialogue'], ['story', 'map'],
-  ['start', 'states'], ['start', 'camp'], ['camp', 'guards'], ['guards', 'demo'], ['dialogue', 'demo'], ['map', 'demo'], ['start', 'deep'], ['start', 'music'],
+  ['start', 'states'], ['start', 'camp'], ['camp', 'guards'], ['guards', 'demo'], ['dialogue', 'demo'], ['map', 'demo'], ['start', 'deep'], ['start', 'music'], ['start', 'agents'], ['agents', 'near'],
   ['deep', 'near'], ['music', 'near'], ['near', 'charts'], ['demo', 'charts'], ['charts', 'done'],
   ['dialogue', 'tell', 'todo'], ['map', 'tell', 'todo'],
 ]));

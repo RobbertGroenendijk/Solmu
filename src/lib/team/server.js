@@ -86,6 +86,7 @@ export function serverConnection({ address = '' } = {}) {
 
   return {
     kind: 'server',
+    address: address || globalThis.location?.origin,
     /** Who is signed in, or null. */
     account: async () => (token ? ask('GET', 'me').then((r) => { role = r.account.role; return r.account; }).catch((e) => { if (e.kind === 'offline') throw e; return null; }) : null),
     /** Calls back with null when you were signed out, or with your account when someone changed what you may do. */
@@ -118,6 +119,14 @@ export function serverConnection({ address = '' } = {}) {
     resetFor: (id) => ask('POST', `people/${id}/reset`).then((r) => r.code),
     setRole: (id, role) => ask('PATCH', `people/${id}`, { role }),
     removePerson: (id) => ask('DELETE', `people/${id}`),
+
+    // A connection without these has no agents that add themselves, and the window of the queue says so.
+    agents: () => ask('GET', 'agents').then((r) => r.agents),
+    /** A code that agents join these projects with. It replaces the one there was. */
+    agentCode: (projects) => ask('POST', 'agent-code', { projects }).then((r) => r.code),
+    stopAgentCode: () => ask('DELETE', 'agent-code'),
+    pauseAgent: (id, isPaused) => ask('PATCH', `agents/${id}`, { isPaused }),
+    removeAgent: (id) => ask('DELETE', `agents/${id}`),
   };
 }
 

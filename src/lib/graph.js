@@ -158,6 +158,7 @@ export const boardOf = (graph, id) => once(graph, `inside ${id}`, () => {
       owner: ownerOf(graph, id),
       department: departmentIdOf(graph, id),
       priority: priorityOf(graph, id),
+      doneBy: doneByOf(graph, id),
       get site() { return siteOf(graph); },
       cut: Boolean(graph.context?.cut || task.status === 'cut'),
       /** Names of cut work before this task. */
@@ -218,6 +219,8 @@ export const departmentIdOf = (graph, key) => at(graph, key, (g, id) => {
   if (node.kind === 'merge') return shared(follow(node, 'department', g, (s) => departmentIdOf(s.graph, s.id), null));
   return node.department || g.context?.department || null;
 });
+/** Who does a task: 'agent' for an AI agent, or 'person'. Also taken over from the task it is in. */
+export const doneByOf = (graph, id) => nodeOf(graph, id).doneBy || graph.context?.doneBy || 'person';
 /** How soon a task has to happen. A sub-task follows the task it is in, unless it says otherwise. */
 export const priorityOf = (graph, id) => nodeOf(graph, id).priority || graph.context?.priority || 'normal';
 

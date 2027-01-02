@@ -11,6 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
+import { AgentMark } from './Agents.jsx';
 import { ApprovalBody, ApprovalDot, countOf } from './Approval.jsx';
 import Outlook from './Outlook.jsx';
 import { chartsOf, tasksAt } from '../lib/progress.js';
@@ -74,6 +75,7 @@ function SubTaskRow({ graph, task, id, selected, marked, isDim, onOpenFlag, onEn
         <button className="task-name" aria-expanded={open} onClick={() => setOpen(!open)}>
           <svg className="chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="m3 1.5 4 3.5-4 3.5" /></svg>
           <span>{name}</span>
+          <AgentMark graph={graph} id={task.id} />
           <ApprovalDot graph={graph} task={task} />
           <PriorityMark id={task.priority} />
           {due?.isLate && <DueMark due={due} onlyIcon />}
@@ -126,7 +128,7 @@ function Head({ graph, node, id, isFrame, markable = [], marked, onMark, onOpenF
     <header className="node-head" data-key={id}>
       {['work', 'done', 'notify', 'chart', 'split', 'milestone', 'approval'].includes(node.kind) && <Port id={id} side="in" label={name} />}
       <div className="node-title">
-        <button title={name}><strong><PriorityMark id={node.priority} />{name}{isTask && <ApprovalDot graph={graph} task={node} />}</strong></button>
+        <button title={name}><strong><PriorityMark id={node.priority} />{name}{isTask && <AgentMark graph={graph} id={node.id} />}{isTask && <ApprovalDot graph={graph} task={node} />}</strong></button>
         {isTask && (
           <div className="labels">
             {(departmentId || !labels.length) && <DepartmentLabel id={departmentId} task={name} onOpen={(rect) => onOpenDepartment(id, rect)} {...marking(departmentId)} />}

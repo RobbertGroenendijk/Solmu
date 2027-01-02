@@ -8,6 +8,7 @@ import BoardView from '../../components/BoardView.jsx';
 import ProgressBar from '../../components/ProgressBar.jsx';
 import { NoticeDialog } from '../../components/Notify.jsx';
 import NotifyDialog from '../../components/NotifyDialog.jsx';
+import AgentQueue, { QueueButton } from '../../components/Agents.jsx';
 import RequestsDialog from '../../components/Requests.jsx';
 import Parameters from '../../components/Parameters.jsx';
 import { ListLimit } from '../../components/ListLimit.jsx';
@@ -100,6 +101,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
   // What the concept graph asks for. Its tasks are only looked up when there are any.
   const { items: concepts, link } = useRequests(project.id);
   const [asking, setAsking] = useState(false); // Whether the window with requests is open.
+  const [onQueue, setOnQueue] = useState(false); // Whether the agent queue is open.
   const hasRequests = concepts.some(isRequest);
   const requests = useMemo(() => (hasRequests ? checked(concepts, g.tasksByKey(board)) : concepts), [concepts, hasRequests, board]);
   const openRequests = useMemo(() => openIn(requests).length, [requests]);
@@ -252,6 +254,9 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     setTimeout(() => canvas.current.frame([task.id]), 80);
     say(`Made “${task.name || 'Untitled task'}”. The request is fulfilled.`, true);
   };
+  /** Changes a task from the agent queue. */
+  const actOnQueue = ({ graph: at, id }, fn) => editAt(g.pathOf(at), (x) => fn(x, id));
+  const describe = ({ graph: at, id }) => { setPane(true); goToFound({ graph: at, id }); focusSoon('description'); };
   const showRequest = (id) => onApp('concepts', { id });
 
   const pickTemplate = (template) => {
@@ -590,6 +595,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
           <button className="button bell-button" title="Updates to send" aria-label={`Updates to send: ${updates}`} onClick={() => setSending('all')}><Icon name="bell" />{updates}</button>
         )}
         {openRequests > 0 && <button className="button requests-button" title="Task requests from the concept graph" aria-label={`Open task requests: ${openRequests}`} onClick={() => setAsking(true)}><Icon name="request" /><span className="wide-only">Requests</span>{openRequests}</button>}
+        <QueueButton board={board} onOpen={() => setOnQueue(true)} />
         <MoreMenu onManage={onManage} onSettings={() => setSettingsOpen(true)}>
           {!onMain && <button onClick={exportTask}>Export this task</button>}
           {!onMain && <button onClick={() => askMove(path.slice(0, -1), path.at(-1))}>Move this task</button>}
@@ -600,6 +606,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
           <button onClick={() => file.current.click()}>Import a file</button>
           <hr />
           <button onClick={() => setAsking(true)}>Task requests</button>
+          <button onClick={() => setOnQueue(true)}>Agent queue</button>
           <button onClick={() => setPicking({})}>Templates</button>
           <button onClick={newExamples}>Reset the examples</button>
         </MoreMenu>
@@ -649,13 +656,15 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
       </div>
 
       {pane && (
-        <Parameters requests={requests} onShowRequest={showRequest} onUnlinkRequest={(id) => linkRequest(id, null)} onRemoveBox={deleteBox} onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
+        <Parameters board={board} onQueue={() => setOnQueue(true)} requests={requests} onShowRequest={showRequest} onUnlinkRequest={(id) => linkRequest(id, null)} onRemoveBox={deleteBox} onApprove={approve} graph={graph} withTime={settings.time === 'on'} people={people} contacts={contacts} onSendNotice={(level, id) => setSending(g.placeOf(level, id))} selected={selected} isTraced={isTraced} onTrace={() => setTraced(isTraced ? null : selected.key)} onTemplate={saveTemplate} editAt={editAt}
           onGo={(place) => goTo.current(place)} onChangeSource={(at, id) => setMerging({ graph: at, id })} onMessage={say}
           onAdd={addInside} onRemove={removeTask} onMove={askMove} onOpen={openTask} onNotify={(at, id) => setNotifying({ path: at, id })}
           onEnter={(at) => { dive(() => at); setSelected(null); }} onClose={() => setPane(false)} />
       )}
 
       {asking && <RequestsDialog items={requests} tasks={g.tasksByKey(board)} boardName={onMain ? 'Main board' : g.titleOf(graph)} canMake={canChange()} onMake={fulfil} onLink={linkRequest} onShow={showRequest} onClose={() => setAsking(false)} />}
+      {onQueue && <AgentQueue board={board} project={project} canEdit={canChange()} onAct={actOnQueue} onDescribe={describe} onGo={goToFound} onClose={() => setOnQueue(false)}
+        doneWhen={(key) => requests.filter((r) => isRequest(r) && r.task === key && r.doneWhen).map((r) => r.doneWhen)} />}
       {picking && <TemplateDialog onPick={pickTemplate} onClose={() => setPicking(null)} />}
       {merging && <MergeDialog sources={g.mergeSources(merging.graph, merging)} current={merging.id && g.nodeOf(merging.graph, merging.id).sources} onPick={pickSources} onClose={() => setMerging(null)} />}
       {toMove && <MoveDialog name={g.labelOf(g.graphsAlong(board, toMove.path).at(-1), toMove.id)} boards={boardsFor(board, toMove.path, toMove.id)} onPick={moveTask} onClose={() => setToMove(null)} />}

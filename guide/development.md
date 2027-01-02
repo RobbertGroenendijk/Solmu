@@ -103,6 +103,7 @@ In `src/lib/`, without React unless noted:
 | `time.js` | Time estimates: reading, writing and adding up |
 | `dates.js` | Dates without a time, and working days |
 | `schedule.js` | When work can be ready, what is late, and the rows of the timeline |
+| `agents.js` | The queue for AI agents, and what can happen to a task in it. The server uses it too |
 | `approval-tasks.js` | Which tasks an approval node lists, and how their approval stands |
 | `approval.js` | Approval nodes: who can approve, and whether enough people did for a task |
 | `outlook.js` | Whether a milestone will be made |
