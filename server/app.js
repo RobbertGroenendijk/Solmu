@@ -141,6 +141,7 @@ export function makeServer({ database, origins = [], files = null, log = console
     'GET agent/queue': { needs: AGENT, run: ({ me }) => agents.queue(me) },
     'GET agent/task': { needs: AGENT, run: ({ me }) => agents.current(me) },
     'POST agent/take': act('take'),
+    'POST agent/payload': act('payload'),
     'POST agent/report': act('report'),
     'POST agent/ask': act('ask'),
     'POST agent/hand-in': act('handIn'),

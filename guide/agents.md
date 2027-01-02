@@ -20,7 +20,7 @@ Agents only take tasks that have a description, because that is most of what the
 | Working on it now | Who has it, since when, and what it said last |
 | Ready to take | Everything before it is done. What is most urgent comes first, and then what is needed first |
 | Later | Waits for other tasks |
-| Finished | What agents made, with links |
+| Finished | What agents made |
 
 - **Accept** marks a task as done, so what comes after it can start. This is not the same as approving it: an approval node still asks the people you chose.
 - **Send back** puts it in the queue again, with what should be different.
@@ -28,11 +28,13 @@ Agents only take tasks that have a description, because that is most of what the
 - **Take back** takes a task away from an agent.
 - After three tries a task waits for you. Make the description clearer and let agents try again, or do it yourself.
 
-What agents ask and hand in is also with the comments of the task, and changes of status are in its history.
+What an agent makes goes in the [payload](user-guide.md#payloads) of the task, so every task after it gets that too, for an agent or a person.
+
+What agents ask and say is also with the comments of the task, and changes of status are in its history.
 
 ## With any AI tool, without a server
 
-Press **Copy brief and start**, and paste the brief into the AI tool you use. It has the description, what the task is part of, the results of the tasks before it, and what was said about it. Then press **Hand in result** and paste what came out.
+Press **Copy brief and start**, and paste the brief into the AI tool you use. It has the description, what the task is part of, the payload that comes in, and what was said about it. Of files it only has the names, so add those yourself. Then press **Hand in result** and paste what came out. That becomes the payload of the task.
 
 This works with projects that are only in your browser.
 
@@ -68,6 +70,7 @@ To run several agents on one computer, give each its own name in `SOLMU_AGENT`.
 
 - See the queue of the projects it was let in to, and the full brief of the task it has.
 - Have one task at a time. Two agents never get the same one.
+- Read every payload that comes in with its task, and fill the payload of the task itself.
 - Say what it is doing, ask a question, hand in a result, or give the task back.
 
 It can’t accept or approve anything, change other tasks, invite anyone, or see who is in the team. The server checks that. When an agent is not heard of for 45 minutes, another one can take its task.
@@ -86,7 +89,8 @@ The same is there over HTTP. Send `Authorization: Bearer TOKEN` with everything 
 | `GET /api/agent/task` | The brief of the task it has |
 | `POST /api/agent/report` with `{ note }` | Says what it is doing |
 | `POST /api/agent/ask` with `{ question }` | Asks a person, and lets go of the task |
-| `POST /api/agent/hand-in` with `{ summary, links }` | Hands in the result |
+| `POST /api/agent/payload` with `{ item }` | A whole item that came in, when the brief only has the start of it |
+| `POST /api/agent/hand-in` with `{ summary, payload }` | Hands in the result. `payload` is a list of `{ name, text }` or `{ name, link }` |
 | `POST /api/agent/give-back` with `{ reason }` | Puts the task back |
 
 ## How it is made

@@ -1,9 +1,9 @@
 // Work for AI agents. A task says who does it with `doneBy`, and its sub-tasks follow that. What an agent did with it is in `run`:
 //
-// run = { state, by: { id, name }, at, beat, tries, note, links }
+// run = { state, by: { id, name }, at, beat, tries, note }
 //   state  'working', 'asked' (it needs an answer), 'returned' (it handed in a result) or 'waiting' (back in the queue)
 //   at     when it started, and `beat` when it was last heard of
-//   note   what it is doing, what it asked, or what it made, whichever was last
+//   note   what it is doing, what it asked, or what it made, whichever was last. The result itself is in the payload of the task
 //
 // The status of a task is what counts, so `run` only says something while it fits that. Nothing here knows how an agent
 // gets to a task: the window of the queue uses this, and so does the server (server/agents.js) for agents that sign in.
@@ -12,6 +12,7 @@ import { formatDate, toDay } from './dates.js';
 import { dependsOn } from './dependencies.js';
 import { boardsOf, canStart, departmentIdOf, doneByOf, flagOf, hasSubTasks, labelOf, nodeOf, once, pathOf, priorityOf, setFlag, trailOf, updateNode } from './graph.js';
 import { withComment } from './history.js';
+import { asLines, incomingOf, isAddress, makeItem, nameOfLink, putIn, withPayload } from './payload.js';
 import { formatTime, hoursIn, timeOf } from './time.js';
 
 /** After this many times it takes a person. */
@@ -19,7 +20,6 @@ export const MOST_TRIES = 3;
 /** An agent that says nothing for this long has probably stopped, so another one may take its task. */
 export const QUIET = 45 * 60 * 1000;
 export const MOST_TEXT = 4000;
-const MOST_LINKS = 10;
 /** Stands for any agent that you give a task to yourself, without a server. */
 export const BY_HAND = { id: 'by-hand', name: 'AI agent' };
 
@@ -27,18 +27,15 @@ export const BY_HAND = { id: 'by-hand', name: 'AI agent' };
 
 const textOf = (v) => (typeof v === 'string' ? v.slice(0, MOST_TEXT) : '');
 const timeIn = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
-/** Only addresses of web pages, because people click on them. */
-export const readLinks = (raw) => [...new Set((Array.isArray(raw) ? raw : []).filter((l) => typeof l === 'string' && l.length <= 500 && /^https?:\/\/[^\s<>"]+$/.test(l)))].slice(0, MOST_LINKS);
 /** The fields of a task about agents, from a save or file. */
 export function readAgents({ doneBy, run }) {
   const at = timeIn(run?.at);
   const isRun = at && ['working', 'asked', 'returned', 'waiting'].includes(run.state) && /^[\w-]{1,90}$/.test(run.by?.id ?? '');
-  const links = readLinks(run?.links);
   return {
     ...(['agent', 'person'].includes(doneBy) ? { doneBy } : {}),
     ...(isRun ? { run: {
       state: run.state, by: { id: run.by.id, name: textOf(run.by.name).slice(0, 100) }, at, beat: timeIn(run.beat) || at,
-      tries: Number.isInteger(run.tries) && run.tries >= 0 ? Math.min(run.tries, 99) : 1, note: textOf(run.note), ...(run.isAnswered === true ? { isAnswered: true } : {}), ...(links.length ? { links } : {}),
+      tries: Number.isInteger(run.tries) && run.tries >= 0 ? Math.min(run.tries, 99) : 1, note: textOf(run.note), ...(run.isAnswered === true ? { isAnswered: true } : {})
     } } : {}),
   };
 }
@@ -104,10 +101,16 @@ export function ask(graph, id, question, now = Date.now()) {
   const { run } = nodeOf(graph, id);
   return said(withRun(graph, id, { ...run, state: 'asked', beat: isoOf(now), note: question.trim() }, 'blocked'), id, question, run.by, now);
 }
-export function handIn(graph, id, { summary, links = [] }, now = Date.now()) {
-  const { run } = nodeOf(graph, id);
-  const { links: old, ...rest } = run;
-  return said(withRun(graph, id, { ...rest, state: 'returned', beat: isoOf(now), note: summary.trim(), ...(links.length ? { links } : {}) }, 'review'), id, [summary.trim(), ...links].join('\n'), run.by, now);
+/** What an agent made, for in a payload: [{ name, text }] or [{ name, link }], and addresses without a name. Leaves out what is neither. */
+export const madeBy = (by, items, links = [], now = Date.now()) => [
+  ...items.map(({ name = '', text, link }) => (isAddress(link) ? makeItem('link', name || nameOfLink(link), link, by, {}, new Date(now)) : text?.trim() ? makeItem('text', name || 'Result', text.trim(), by, {}, new Date(now)) : null)),
+  ...links.filter(isAddress).map((l) => makeItem('link', nameOfLink(l), l, by, {}, new Date(now))),
+].filter(Boolean);
+/** `made` goes in the payload of the task, next to what is there. */
+export function handIn(graph, id, { summary, made = [] }, now = Date.now()) {
+  const { run, payload } = nodeOf(graph, id);
+  const next = withRun(graph, id, { ...run, state: 'returned', beat: isoOf(now), note: summary.trim() }, 'review');
+  return said(made.length ? updateNode(next, id, withPayload(putIn(payload, made))) : next, id, summary, run.by, now);
 }
 /** Puts it back, because whoever has it can't do it or a person takes it back. */
 export function giveBack(graph, id, reason, by, now = Date.now()) {
@@ -127,7 +130,7 @@ export const tryAgain = (graph, id) => queued(graph, id, { ...nodeOf(graph, id).
 
 const shown = (at) => formatDate(toDay(at.slice(0, 10)));
 /** A task as a text that says everything an agent needs, in Markdown. */
-export function briefOf(graph, id, { project = '', nameOf = (d) => d, doneWhen = [] } = {}) {
+export function briefOf(graph, id, { project = '', nameOf = (d) => d, doneWhen = [], most = Infinity, more } = {}) {
   const node = nodeOf(graph, id);
   const [department, priority, due] = [departmentIdOf(graph, id), priorityOf(graph, id), node.due && toDay(node.due)];
   const hours = hoursIn(timeOf(graph, id).parts);
@@ -139,9 +142,10 @@ export function briefOf(graph, id, { project = '', nameOf = (d) => d, doneWhen =
   for (let { context } = graph; context; context = context.outer.context) { const { name, description } = nodeOf(context.outer, context.id); if (description) around.unshift(`- ${name}: ${description}`); }
   const before = dependsOn(graph, id).map((d) => {
     const { description, run } = nodeOf(d.graph, d.id);
-    return [`- ${d.name}${d.flag ? ` (${flagName(d.flag).toLowerCase()})` : ''}${description ? `: ${description}` : ''}`, ...(run?.state === 'returned' && run.note ? [`  Result: ${run.note}`] : []), ...(run?.links || []).map((l) => `  ${l}`)].join('\n');
+    return [`- ${d.name}${d.flag ? ` (${flagName(d.flag).toLowerCase()})` : ''}${description ? `: ${description}` : ''}`, ...(run?.state === 'returned' && run.note ? [`  Result: ${run.note}`] : [])].join('\n');
   });
+  const incoming = incomingOf(graph, id);
   const talk = (node.comments || []).map((c) => `- ${c.by?.name || 'Someone'}, ${shown(c.at)}: ${c.text}`);
   const part = (title, lines) => (lines.length ? `\n## ${title}\n\n${lines.join('\n')}\n` : '');
-  return `# ${node.name || 'Untitled task'}\n\n${facts.join('\n')}\n${part('What to make', node.description ? [node.description] : [])}${part('It is done when', doneWhen)}${part('What it is part of', around)}${part('What came before it', before)}${part('What was said about it', talk)}${part('When you are done', ['Give a short summary of what you made, with links to the files. A person looks at it before it counts as done. If something important is not clear, ask instead of guessing.'])}`;
+  return `# ${node.name || 'Untitled task'}\n\n${facts.join('\n')}\n${part('What to make', node.description ? [node.description] : [])}${part('It is done when', doneWhen)}${part('What it is part of', around)}${part('What came before it', before)}${part('The payload that comes in', incoming.length ? ['What the tasks before it made, the nearest first.', ...asLines(incoming, { most, more })] : [])}${part('What was said about it', talk)}${part('When you are done', ['Give a short summary, and put what you made in the payload: texts as they are, and links to files. The tasks after this one get that. A person looks at it before it counts as done. If something important is not clear, ask instead of guessing.'])}`;
 }

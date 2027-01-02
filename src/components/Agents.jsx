@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BY_HAND, MOST_TRIES, NEEDS_YOU, accept, answer, briefOf, giveBack, handIn, isQuiet, queueOf, readLinks, start, tryAgain } from '../lib/agents.js';
+import { BY_HAND, MOST_TRIES, NEEDS_YOU, accept, answer, briefOf, giveBack, handIn, isQuiet, madeBy, queueOf, start, tryAgain } from '../lib/agents.js';
 import { formatDate } from '../lib/dates.js';
 import { departmentOf } from '../lib/departments.js';
 import { doneByOf, hasSubTasks, nodeOf, placeOf } from '../lib/graph.js';
@@ -8,6 +8,7 @@ import { nameOf as projectName } from '../lib/projects.js';
 import { currentTeam, onTeam } from '../lib/team/index.js';
 import { DepartmentLabel } from './Department.jsx';
 import { Icon, PriorityMark } from './Icons.jsx';
+import { Item } from './Payload.jsx';
 import { momentOf } from './Talk.jsx';
 
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -60,7 +61,15 @@ function Say({ label, placeholder, action, onSend, onCancel }) {
   );
 }
 
-const Links = ({ run }) => run?.links?.map((l) => <p key={l}><a href={l} target="_blank" rel="noreferrer">{l}</a></p>) || null;
+/** What came out of a task, in the window of the queue. */
+const Made = ({ node }) => (node.payload ? <ul className="payload-items">{node.payload.map((item) => <Item key={item.id} item={item} />)}</ul> : null);
+/** What you pasted, as a payload: the links in it, and the text when there is more than that. */
+const handInText = (x, id, pasted) => {
+  const links = [...new Set(pasted.match(/https?:\/\/[^\s<>"]+/g) || [])].map((l) => l.replace(/[.,;:)\]]+$/, ''));
+  const isOnlyLink = links.length === 1 && pasted.trim() === links[0];
+  const note = pasted.trim().length > 200 ? `${pasted.trim().slice(0, 200)}…` : pasted.trim();
+  return handIn(x, id, { summary: note, made: madeBy(BY_HAND, isOnlyLink ? [] : [{ name: 'Result', text: pasted }], links) });
+};
 
 function Entry({ entry, now, canEdit, onAct, onCopy, onGo, onDescribe }) {
   const { node: { run, description }, group, why, name, trail, priority, due } = entry;
@@ -79,7 +88,7 @@ function Entry({ entry, now, canEdit, onAct, onCopy, onGo, onDescribe }) {
         {due !== null && group !== 'done' && <span>Needed by {formatDate(due)}</span>}
       </p>
       {group === 'asked' && <><p className="hint">{run.by.name} asks:</p><p>{run.note}</p></>}
-      {['review', 'done'].includes(group) && <>{run?.state === 'returned' ? <><p className="hint">{run.by.name}, {momentOf(run.beat)}:</p><p>{run.note}</p><Links run={run} /></> : <p className="hint">{group === 'review' ? 'A person put it in review.' : 'Done by a person.'}</p>}</>}
+      {['review', 'done'].includes(group) && <>{run?.state === 'returned' ? <><p className="hint">{run.by.name}, {momentOf(run.beat)}:</p>{run.by.id !== BY_HAND.id && <p>{run.note}</p>}</> : <p className="hint">{group === 'review' ? 'A person put it in review.' : 'Done by a person.'}</p>}<Made node={entry.node} /></>}
       {group === 'stopped' && <p>Agents tried this {times(run.tries)}. Make the description clearer, or do it yourself.{run.note && ` The last that was said: ${run.note}`}</p>}
       {group === 'describe' && <p className="hint">Agents only take tasks that have a description.</p>}
       {group === 'ready' && <p className="agent-brief">{description}</p>}
@@ -89,7 +98,7 @@ function Entry({ entry, now, canEdit, onAct, onCopy, onGo, onDescribe }) {
       {why && <p className="hint">{why}</p>}
       {saying === 'answer' && <Say label="Your answer" placeholder="Your answer. The next agent reads it in the brief" action="Answer" onSend={say((x, id, t) => answer(x, id, t, me()))} onCancel={() => setSaying(null)} />}
       {saying === 'back' && <Say label="What should be different" placeholder="What should be different" action="Send back" onSend={say((x, id, t) => giveBack(x, id, t, me()))} onCancel={() => setSaying(null)} />}
-      {saying === 'result' && <Say label="What the agent made" placeholder="Paste what the agent made, or a link to it" action="Hand in" onSend={say((x, id, t) => handIn(x, id, { summary: t, links: readLinks(t.match(/https?:\/\/[^\s<>"]+/g)) }))} onCancel={() => setSaying(null)} />}
+      {saying === 'result' && <Say label="What the agent made" placeholder="Paste what the agent made, or a link to it" action="Hand in" onSend={say(handInText)} onCancel={() => setSaying(null)} />}
       {!saying && (
         <div className="request-acts">
           {group === 'asked' && button('Answer', () => setSaying('answer'), 'is-main')}

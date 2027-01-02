@@ -2,7 +2,7 @@
 // sees only the tasks in the queue of the projects it was let in to, and can only change the one it has. It can hand
 // something in, but never call it done. See guide/agents.md.
 import { AGENT, Refused } from './accounts.js';
-import { MOST_TEXT, ask, briefOf, canTake, giveBack, handIn, queueOf, readLinks, report, start } from '../src/lib/agents.js';
+import { MOST_TEXT, ask, briefOf, canTake, giveBack, handIn, madeBy, queueOf, report, start } from '../src/lib/agents.js';
 import { tidyApprovals } from '../src/lib/approval-tasks.js';
 import { readMain } from '../src/lib/board.js';
 import { toDate } from '../src/lib/dates.js';
@@ -11,6 +11,7 @@ import { editInside, pathOf } from '../src/lib/graph.js';
 import { withHistory } from '../src/lib/history.js';
 import { settle } from '../src/lib/notices.js';
 import { maySee } from '../src/lib/team/access.js';
+import { LONGEST, incomingOf } from '../src/lib/payload.js';
 import { diffRows, fromRows, toRows } from '../src/lib/team/rows.js';
 
 const refuse = (status, text) => { throw new Refused(status, text); };
@@ -21,6 +22,7 @@ const readText = (value, name, isNeeded = true) => {
 };
 /** Only this goes into a project: never the rest of the row in people. */
 const asAuthor = ({ id, name }) => ({ id, name });
+const MOST_MADE = 20; // Items in a payload at once.
 const plain = (text) => text.trim().toLowerCase();
 
 export function agentsIn({ database, accounts }, now = Date.now) {
@@ -65,7 +67,8 @@ export function agentsIn({ database, accounts }, now = Date.now) {
     task: e.task, name: e.name, project: e.projectName, partOf: e.trail.join(' / '), department: e.department ? names.get(e.department) || e.department : null,
     priority: e.priority, due: e.due === null ? null : toDate(e.due), tries: e.node.run?.tries || 0,
   });
-  const brief = (e, names = departments()) => ({ ...tell(e, names), brief: briefOf(e.graph, e.id, { project: e.projectName, nameOf: (d) => names.get(d) || d }) });
+  const MOST_IN_BRIEF = 2000; // Characters of one text that came in. Reading the rest is a separate question.
+  const brief = (e, names = departments()) => ({ ...tell(e, names), brief: briefOf(e.graph, e.id, { project: e.projectName, nameOf: (d) => names.get(d) || d, most: MOST_IN_BRIEF, more: (i) => `This is the start of it. The rest is in item ${i.id} of the payload.` }) });
   const mine = (me) => entriesFor(me).find(isMine(me)) || refuse(409, 'You have no task now. Take one from the queue first. If you had one, someone took it back.');
   const on = (me, fn) => { seen(me); return { done: change(me, mine(me), fn), said: {} }; };
 
@@ -101,9 +104,23 @@ export function agentsIn({ database, accounts }, now = Date.now) {
       const done = change(me, entry, (x, id) => start(x, id, asAuthor(me), now()));
       return { done, said: brief(entriesFor(me).find((e) => e.task === entry.task)) };
     },
+    /** One whole item that came in with the task it has. */
+    payload(me, { item }) {
+      seen(me);
+      const { graph, id } = mine(me);
+      const found = incomingOf(graph, id).flatMap((s) => s.items).find((i) => i.id === item) || refuse(404, 'That item does not come in with your task.');
+      return { done: null, said: { name: found.name, kind: found.kind, value: found.kind === 'file' ? null : found.value } };
+    },
     report: (me, { note }) => on(me, (x, id) => report(x, id, readText(note, 'a note', false), now())),
     ask: (me, { question }) => { const text = readText(question, 'your question'); return on(me, (x, id) => ask(x, id, text, now())); },
-    handIn: (me, { summary, links }) => { const text = readText(summary, 'a summary'); return on(me, (x, id) => handIn(x, id, { summary: text, links: readLinks(links) }, now())); },
+    handIn(me, { summary, payload = [], links = [] }) {
+      const text = readText(summary, 'a summary');
+      if (!Array.isArray(payload) || !Array.isArray(links) || payload.length + links.length > MOST_MADE) refuse(400, `The payload has to be a list of at most ${MOST_MADE} items.`);
+      for (const i of payload) if (!i || typeof i !== 'object' || (typeof i.text !== 'string') === (typeof i.link !== 'string') || (i.name !== undefined && typeof i.name !== 'string') || i.text?.length > LONGEST) refuse(400, `Each item of the payload has a name, and a text of at most ${LONGEST} characters or a link.`);
+      const made = madeBy(asAuthor(me), payload, links, now());
+      if (made.length < payload.length + links.length) refuse(400, 'Something in the payload is empty, or a link is not the address of a page.');
+      return on(me, (x, id) => handIn(x, id, { summary: text, made }, now()));
+    },
     giveBack: (me, { reason }) => { const text = readText(reason, 'the reason'); return on(me, (x, id) => giveBack(x, id, text, asAuthor(me), now())); },
 
     /** For people, with only the projects that they see themselves. */

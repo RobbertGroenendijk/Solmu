@@ -23,6 +23,7 @@ import { APP_NAME } from '../../config.js';
 import { isBackup } from '../../lib/backups.js';
 import { download } from '../../lib/files.js';
 import { checked, isRequest, openIn, taskFor } from '../concepts/requests.js';
+import { roomForVideos } from '../concepts/store.js';
 import { useRequests } from '../concepts/useRequests.js';
 import { saveBackup, saveProject } from '../everything.js';
 import { fromTemplate, loadTemplates, makeTemplate, saveTemplates } from '../../lib/templates.js';
@@ -30,6 +31,7 @@ import { departments, departmentsFor, learnDepartments } from '../../lib/departm
 import { decidedBy, fillTimes, withoutTime } from '../../lib/schedule.js';
 import { DAY } from '../../lib/time.js';
 import { resetExamples } from '../../lib/examples.js';
+import { filesOf, putFiles, tidyFiles } from '../../lib/payload-files.js';
 import { asFile, importInto, withBoard } from '../../lib/board.js';
 import { loadFolds, saveFolds } from '../../lib/folds.js';
 import { chartsOf, withCharts } from '../../lib/progress.js';
@@ -113,6 +115,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
   const file = useRef(null);
   const search = useRef(null);
 
+  useEffect(() => { const timer = setTimeout(() => tidyFiles().catch(() => {}), 5000); return () => clearTimeout(timer); }, []);
   const say = useCallback((text, canBeUndone = false) => setMessage({ text, undo: canBeUndone }), []);
 
   // "Undo" in a message belongs to the edit it reports, so the message goes once something else changes.
@@ -486,7 +489,13 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
     if (graph.auto) say('Auto layout is off, because you moved a task.', true);
   };
 
-  const exportTask = () => { const file = asFile(graphs.at(-2), path.at(-1)); download({ ...file, departments: departmentsFor(file) }, g.titleOf(file)); };
+  const exportTask = async () => {
+    const file = asFile(graphs.at(-2), path.at(-1));
+    const room = roomForVideos();
+    const files = await filesOf([g.nodeOf(graphs.at(-2), path.at(-1))], room).catch(() => null);
+    download({ ...file, departments: departmentsFor(file), ...(files ? { files } : {}) }, g.titleOf(file));
+    if (room.isLacking) say('There was no room in the file for all payload files. Keep the originals of those yourself.');
+  };
   const exportAll = async () => { const lacks = await saveProject(project, board); if (lacks) say(lacks); };
 
   const fillEstimates = () => {
@@ -510,6 +519,7 @@ export default function TaskApp({ app, onApp, project, projects, onOpenProject, 
       if (isBackup(said)) { say('That is a backup of everything. Restore it with Manage projects in this menu.'); return; }
       const { graph: next, added } = importInto(graph, said, board);
       learnDepartments(said.departments);
+      await putFiles(said.files).catch(() => {});
       editGraph(() => next);
       setSelected(added.length === 1 ? { type: 'node', key: added[0] } : null);
       say(`Added ${added.length === 1 ? `“${g.labelOf(next, added[0])}”` : `${added.length} nodes`} to this board.`, true);

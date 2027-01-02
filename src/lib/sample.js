@@ -45,6 +45,7 @@ const ago = (n, time = '09:30') => `${toDate(today() - n)}T${time}:00.000Z`;
 const by = (name) => ({ id: name.toLowerCase(), name });
 const said = (id, name, at, text) => ({ id, at, by: by(name), text });
 const ranBy = (name, state, note) => ({ state, by: { id: `agent-${name.toLowerCase()}`, name }, at: new Date(Date.now() - 36e5).toISOString(), beat: new Date(Date.now() - 6e5).toISOString(), tries: 1, note });
+const madeBy = (id, who, days, kind, name, value, more = {}) => ({ id, kind, name, value, at: ago(days, '06:00'), by: by(who), ...more });
 const did = (id, name, at, what, from = null, to = null) => ({ id, at, by: by(name), what, from, to });
 
 function example(id, name, description, doneText, tasks, wires) {
@@ -207,27 +208,28 @@ const everyTask = () => ({
 });
 const everyTaskBoard = () => dated({
   idea: {
+    payload: [madeBy('p1', 'Anna', 3, 'text', 'Story in short', 'A thief steals the map of the valley, and hides in the camp of the guards. Help the merchant get it back, before the guards find out what it shows.'), madeBy('p2', 'Anna', 3, 'link', 'Mood board', 'https://example.com/mood-board')],
     owner: ANNA, spent: 6, forApproval: true,
     comments: [said('c1', 'Ben', ago(3), 'Love it. Can the thief be someone we met before?'), said('c2', 'Anna', ago(3, '11:05'), 'Yes, the merchant from the first village.')],
     history: [did('h1', 'Anna', ago(6), 'created'), did('h2', 'Anna', ago(5), 'status', 'todo', 'progress'), did('h3', 'Anna', ago(4), 'estimate', 16, 8), did('h4', 'Anna', ago(3, '15:20'), 'status', 'progress', 'done')],
   },
-  intro: { owner: BEN, spent: 5, forApproval: true },
+  intro: { payload: [madeBy('p1', 'Ben', 2, 'text', 'Steps', '1. Talk to the merchant\n2. Sneak into the camp\n3. Open the chest\n4. Get out, with or without a fight')], owner: BEN, spent: 5, forApproval: true },
   dialogue: { owner: CLEO },
-  camp: { owner: BEN, priority: 'urgent', due: inDays(1), spent: 18 },
+  camp: { payload: [madeBy('p1', 'Ben', 1, 'file', 'Camp at night.svg', 'example-camp', { type: 'image/svg+xml', size: 1100 })], owner: BEN, priority: 'urgent', due: inDays(1), spent: 18 },
   'states/early': { priority: 'low' },
   'charts/one': { approved: { id: 'anna', name: 'Anna', at: ago(2) } },
   map: { owner: CLEO, jira: 'https://example.atlassian.net/browse/QUEST-12' },
   agents: { doneBy: 'agent' },
   'agents/items': { run: ranBy('Writer', 'working', 'Halfway: the first 20 of 40 items.') },
   'agents/names': { run: ranBy('Writer', 'asked', 'Should the names sound old, or like names of today? I would go for old.'), comments: [{ id: 'c1', at: ago(0, '06:00'), by: { id: 'agent-writer', name: 'Writer' }, text: 'Should the names sound old, or like names of today? I would go for old.' }] },
-  'agents/log': { run: { ...ranBy('Writer', 'returned', 'Twelve texts for the quest log, each under 60 words.'), links: ['https://example.com/quest-log'] } },
+  'agents/log': { run: ranBy('Writer', 'returned', 'Twelve texts for the quest log, each under 60 words.'), payload: [madeBy('p1', 'Writer', 0, 'text', 'The first two', 'A map for a merchant: The merchant lost her map to a thief in a red hood. She says he went north.\n\nSmoke in the hills: There is a camp past the old bridge. The guards change when the fires burn low.'), madeBy('p2', 'Writer', 0, 'link', 'All twelve', 'https://example.com/quest-log')] },
   'agents/check': { doneBy: 'person' },
   charts: { charts: ['ring', 'bar', 'status', 'departments', 'tiles', 'number'].map((view) => ({ view, scope: 'inside' })) },
 }, example(TASKS_ID, 'How every task feature works', 'Shows what a task can have. Click a card and look at Parameters on the right.', 'Everything on this board is done.', [
   task('idea', 'narrative', 'Quest idea', 'Comments and history: scroll down in Parameters to read what Anna and Ben said, and what changed when.', 'done'),
   task('intro', 'design', 'Quest outline', 'Include in approval process is ticked here, so the approval node lists this task. The orange dot says that it is not approved yet.', 'done'),
   { id: 'story', kind: 'approval', name: 'Story approved', approvers: [by('Anna'), by('Ben'), by('Cleo')], approvals: [{ id: 'anna', task: keyFor(`${TASKS_ID}/idea`), at: ago(1) }], description: 'Anna approved the idea, and the others still have to. To try it, add your own name in Parameters and in Settings. Then you can tick the boxes.' },
-  task('dialogue', 'narrative', 'Write the dialogue', 'Owner and Slack: Cleo owns this, with a link to a Slack profile. It can’t start before the story is approved.', 'todo'),
+  task('dialogue', 'narrative', 'Write the dialogue', 'Payload: open what comes in, in Parameters. The idea and the outline each put something in, and both get here past the approval. Cleo owns this, with a link to a Slack profile.', 'todo'),
   task('states', 'level', 'Every status', 'A task follows its sub-tasks. One of these is blocked, so all of it shows as blocked.', 'todo', holds([
     sub('todo', 'To do', 'todo', 'Waits for something that is not done yet.'),
     sub('ready', 'Awaiting', 'todo', 'Comes by itself, because everything before it is done.'),
@@ -239,7 +241,7 @@ const everyTaskBoard = () => dated({
     sub('cut', 'Secret cave', 'cut', 'Cut: no longer part of the quest.', null, 'art3d'),
     sub('after', 'Blocked by a cut', 'todo', 'Waits for something that was cut. Remove the wire, or bring the cut task back.', null, 'art3d'),
   ], [['done', 'ready'], ['progress', 'todo'], ['progress', 'early'], ['cut', 'after']])),
-  task('camp', 'art3d', 'Build the camp', 'Time: this took longer than its estimate, so nobody knows when it is ready. It is also urgent and has a due date.', 'progress'),
+  task('camp', 'art3d', 'Build the camp', 'Payload: has a picture, for the tasks after it. Time: this took longer than its estimate, so nobody knows when it is ready. It is also urgent and has a due date.', 'progress'),
   task('guards', 'animation', 'Animate the guards', 'Has no time estimate yet. The milestone after it counts those, because they make its date uncertain.', 'todo'),
   { id: 'demo', kind: 'milestone', name: 'Quest in the demo', due: inDays(2), description: 'Runs short: Cleo has more work before it than fits, and does one thing at a time. “What decides the date” in Parameters shows which tasks that comes from.' },
   task('map', 'ui', 'Quest on the map', 'Jira: linked to an issue. The key on the card opens it. The address is made up.', 'todo'),

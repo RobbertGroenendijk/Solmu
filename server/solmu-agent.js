@@ -57,6 +57,10 @@ const TOOLS = [
   },
   { name: 'read_task', description: 'The brief of the task you have.', run: async () => (await ask('GET', 'agent/task')).brief },
   {
+    name: 'read_payload', description: 'A whole item of the payload that came in with your task, when the brief only has the start of it.', input: { item: text('Its id, from the brief') }, needs: ['item'],
+    run: async ({ item }) => { const said = await ask('POST', 'agent/payload', { item }); return said.value ?? 'That is a file in someone’s browser. Ask for it if you need it.'; },
+  },
+  {
     name: 'report_progress', description: 'Say what you are doing. Do this at least every half hour, or someone else can take your task.', input: { note: text('In one sentence') },
     run: async ({ note }) => { await ask('POST', 'agent/report', { note }); return 'Noted.'; },
   },
@@ -65,8 +69,8 @@ const TOOLS = [
     run: async ({ question }) => { await ask('POST', 'agent/ask', { question }); return 'Asked. You can take another task.'; },
   },
   {
-    name: 'hand_in', description: 'Hand in your result. A person looks at it before the task is done.', input: { summary: text('What you made, and what to look at'), links: list('Addresses of the files, such as a pull request') }, needs: ['summary'],
-    run: async ({ summary, links }) => { await ask('POST', 'agent/hand-in', { summary, links }); return 'Handed in. You can take another task.'; },
+    name: 'hand_in', description: 'Hand in your result. A person looks at it before the task is done.', input: { summary: text('In a few sentences: what you made, and what to look at'), payload: { type: 'array', description: 'What you made, for the tasks after this one', items: { type: 'object', properties: { name: text('What it is'), text: text('The text itself'), link: text('Or the address of a file, such as a pull request') }, required: ['name'] } } }, needs: ['summary'],
+    run: async ({ summary, payload }) => { await ask('POST', 'agent/hand-in', { summary, payload }); return 'Handed in. You can take another task.'; },
   },
   {
     name: 'give_back', description: 'Put your task back in the queue, because you can’t do it.', input: { reason: text('Why, for whoever takes it next') }, needs: ['reason'],

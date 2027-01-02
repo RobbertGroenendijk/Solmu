@@ -11,6 +11,7 @@ import { isLit } from '../lib/search.js';
 import { DepartmentLabel } from './Department.jsx';
 import { FlagMark, Icon, PriorityMark } from './Icons.jsx';
 import { DueMark, LateNote } from './Due.jsx';
+import { PayloadCount, PayloadPictures } from './Payload.jsx';
 import { AgentMark } from './Agents.jsx';
 import { ApprovalBody, ApprovalDot, countOf } from './Approval.jsx';
 import Outlook from './Outlook.jsx';
@@ -250,6 +251,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {node.kind === 'milestone' && <Outlook graph={graph} id={node.id} className="node-text" />}
       {node.kind === 'approval' && <ApprovalBody graph={graph} id={node.id} onApprove={onApprove} onGo={onGo} />}
       {node.description && <p className="node-text node-description">{node.description}</p>}
+      {isTask && <PayloadPictures node={node} />}
       {!isAside && <Reasons graph={graph} id={node.id} className="node-text" />}
       <Chart graph={graph} node={node} />
       {node.kind === 'merge' && node.sources.length > 1 && <MergedList graph={graph} id={node.id} cardKey={id} onGo={onGo} />}
@@ -270,6 +272,7 @@ function TaskCard({ graph, node, id, x, y, pins, selected, isFolded, lit, onFold
       {isTask && (
         <div className="card-foot">
           <button className="add-task" onClick={() => onAddSubTask(id)}>Add sub-task</button>
+          <PayloadCount graph={graph} node={node} />
           {node.comments?.length > 0 && <span className="talk-count" title={`${node.comments.length} ${node.comments.length === 1 ? 'comment' : 'comments'}`}><Icon name="comment" />{node.comments.length}</span>}
           {due && <DueMark due={due} />}
           {hours > 0 && <span className="estimate" title={subs.length ? 'Estimated time, with its sub-tasks' : 'Estimated time'}>{formatTime(hours)}</span>}

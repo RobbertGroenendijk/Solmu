@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_NAME } from '../config.js';
 import { COLORS, allDepartments, currentDepartments, departmentOf, learnDepartments, makeDepartment, nameOf as departmentName, setDepartments } from '../lib/departments.js';
 import { copyExtras, forgetExtras, putExtras, putTemplates, saveBackup, saveProject } from '../apps/everything.js';
+import { putFiles } from '../lib/payload-files.js';
 import { browserBackup, isBackup, readBackup } from '../lib/backups.js';
 import { loadTemplates, saveTemplates } from '../lib/templates.js';
 import { momentOf } from './Talk.jsx';
@@ -116,6 +117,7 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
     }));
     const failed = list.filter((p) => !save({ board: p.board, path: [] }, p.id));
     putTemplates(restoring).catch(() => {});
+    putFiles(restoring.files).catch(() => {});
     list.forEach((p) => putExtras(p.id, p).catch(() => onMessage('There was no room in this browser for the concept graphs.')));
     setRestoring(null);
     onRefresh();
@@ -145,6 +147,7 @@ function Projects({ all, stats, onRefresh, onChange, onOpen, onMessage }) {
       const { name, board, departments, uses } = readProjectFile(said);
       learnDepartments(departments);
       const made = makeProject(name, uses);
+      await putFiles(said.files).catch(() => {});
       if (add(made, board)) await putExtras(made.id, said);
     } catch {
       onMessage(`“${picked.name}” is not a project from ${APP_NAME}. To add a single task, open a project and import it there.`);

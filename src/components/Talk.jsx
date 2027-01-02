@@ -22,6 +22,7 @@ const FIELDS = {
   estimate: ['Time estimate', formatTime],
   spent: ['Time spent', formatTime],
   jira: ['Jira issue', (v) => v],
+  payload: ['Payload', (v) => v],
   doneBy: ['Done by', (v) => (v === 'agent' ? 'an AI agent' : 'a person')],
 };
 const say = (as, value) => { try { return as(value); } catch { return value; } };

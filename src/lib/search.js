@@ -53,6 +53,7 @@ const orNone = (texts) => (value) => (value === 'none' ? !texts.length : anyFits
 
 const HAS = {
   subtasks: (e) => hasSubTasks(e.node), items: (e) => hasSubTasks(e.node), owner: (e) => Boolean(e.owner), jira: (e) => Boolean(e.node.jira),
+  payload: (e) => Boolean(e.node.payload),
   description: (e) => Boolean(e.node.description), estimate: (e) => timeOf(e.graph, e.id).parts.length > 0, department: (e) => departmentIdsOf(e.graph, e.id).length > 0,
   due: (e) => Boolean(e.node.due), comments: (e) => Boolean(e.node.comments?.length), spent: (e) => spentOn(e.node) > 0,
 };

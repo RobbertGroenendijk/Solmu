@@ -9,6 +9,7 @@ import { readHours } from './time.js';
 import { readIssue } from './jira.js';
 import { keyFor, newKey, readKey } from './keys.js';
 import { readTalk } from './history.js';
+import { readPayload } from './payload.js';
 import { readOwner, readRecipient } from './people.js';
 
 /**
@@ -79,7 +80,7 @@ export function readGraph(input, place = null) {
     ...(readHours(n.spent) ? { spent: readHours(n.spent) } : {}),
     // In a file, the start of a board has what belongs to its task.
     ...(n.forApproval === true && canHave(n) ? { forApproval: true } : {}),
-    ...(!canHave(n) ? {} : { ...readApproved(n), ...readAgents(n) }),
+    ...(!canHave(n) ? {} : { ...readApproved(n), ...readAgents(n), ...readPayload(n) }),
     ...readTalk(n),
     x: Number(n.x) || 0,
     y: Number(n.y) || 0,
